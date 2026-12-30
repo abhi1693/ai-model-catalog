@@ -9,7 +9,7 @@
     "generate": "orval --config orval.config.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "playwright test",
-    "test:architecture": "node --test tests/atomic-architecture.test.mjs",
+    "test:architecture": "node --test tests/*.test.mjs",
     "test:ci": "playwright test --config playwright.ci.config.ts",
     "ci:generate": "(cd ../backend && uv run --locked --no-build python export_openapi.py) && npm run generate",
     "ci:build": "BROWSER_COVERAGE=1 npm run build && BROWSER_COVERAGE=1 npm run test:ci && node tests/coverage/report.mjs && node --test tests/coverage/reports.test.mjs"

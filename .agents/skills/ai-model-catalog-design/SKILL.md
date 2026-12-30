@@ -5,8 +5,8 @@ description: Audit, propose, implement or verify AI Model Catalog interface chan
 
 # Design a catalog interaction
 
-Read [the shared UI guide](../../../frontend/src/ui/README.md) and
-[accessibility guidance](../../../ACCESSIBILITY.md). Confirm the served revision and data source.
+Read [the shared UI guide](../../../docs/content/documentation/interface.mdx) and
+[accessibility guidance](../../../docs/content/documentation/interface.mdx#report-an-accessibility-barrier). Confirm the served revision and data source.
 Keep analysis and proposals read-only unless implementation is requested.
 
 ## Establish the task
@@ -22,7 +22,7 @@ afterwards. A single control fix needs only the relevant consumers and interacti
 
 ## Apply the shared system
 
-- Compose the [atomic layers](../../../frontend/src/ui/README.md). Reuse tokens, interaction
+- Compose the [atomic layers](../../../docs/content/documentation/interface.mdx). Reuse tokens, interaction
   patterns and accessible names. Keep display logic for units, provider IDs and retirement
   notices in the catalog. Hide unsupported options without losing evidence in the API.
 - Keep the name, provider and price basis easy to scan. Label modalities, units and thresholds.

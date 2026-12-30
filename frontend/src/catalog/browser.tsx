@@ -17,7 +17,7 @@ import {
 } from "../api/catalog";
 import { Models } from "./browse/models";
 
-import { CatalogLayout, type Section } from "./layout";
+import type { Section } from "./layout";
 
 export function Browser({
   apiOrigin,
@@ -61,10 +61,7 @@ export function Browser({
     .sort()
     .at(0);
   return (
-    <CatalogLayout
-      apiOrigin={apiOrigin}
-      section={scoped ? "Providers" : section}
-    >
+    <>
       <div className={scoped ? "title profile-title" : "title"}>
         {scoped ? (
           <Link className="back" href="/providers">
@@ -123,6 +120,6 @@ export function Browser({
           change={setFilters}
         />
       )}
-    </CatalogLayout>
+    </>
   );
 }

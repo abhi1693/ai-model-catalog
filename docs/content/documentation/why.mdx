@@ -1,0 +1,40 @@
+---
+title: "Why use AI Model Catalog?"
+slug: /why/
+sidebar_class_name: doc-providers-overview
+description: "Compare a catalog integration with a bundled price list, a single provider API or a raw directory, and choose the right source for your application."
+sidebar_label: Why use the catalog?
+---
+
+import ServerCode from "@site/src/ServerCode";
+
+A provider changes a price on Friday. Your gateway releases on Tuesday. With a price file in the gateway image, the old price can stay in use until the next release. A gateway that imports catalog updates can accept a checked rate as soon as the catalog publishes it, on its own polling schedule.
+
+The same lookup answers three practical questions. **What does this host charge? Can this version handle my request? Is there a retirement date?**
+
+## Follow a real listing
+
+<ServerCode language="bash" title="Look up Inkling 2 Small on Cerebras">{`curl -fsS '{server}/v1/model?provider=cerebras&upstream_id=inkling-2-small'`}</ServerCode>
+
+Cerebras publishes prompt and completion prices per token. The catalog converts those amounts to USD per million tokens and keeps the [source URL](https://api.cerebras.ai/public/v1/models). If the directory lacks a price, the direct feed can still supply it. An exact directory match can add protocol details without displacing the direct rate.
+
+You can use that listing to [estimate a request](./prices.mdx), check support for tools and vision, and [compare it with another listing](./find-and-compare.mdx#compare-listings). If a source check fails, you can see which information might be old.
+
+## Choose the right source
+
+| Start with | When it fits |
+| --- | --- |
+| A bundled price file | You need a fixed, reproducible table that only changes with a software release. |
+| A provider’s own API or billing console | You need a private rate, actual account access, regional availability or the amount charged for a request. |
+| [Models.dev](https://github.com/anomalyco/models.dev) | You want its original provider records, lab metadata or experimental provider files in their native format. |
+| [OpenRouter’s catalog](https://openrouter.ai/docs/api-reference/list-available-models) | You route through OpenRouter and need its endpoint-specific routing information or modality-specific catalogs. |
+| AI Model Catalog | You need one provider-aware lookup across these sources, visible freshness, exact-ID price precedence, retirement notices and a feed you can validate before import. |
+
+## What the catalog adds
+
+- **Traceability.** See which source supplied the price, which supplied the notice and when each was checked. [Follow the merge rules](./sources.mdx).
+- **A way to handle gaps.** A reviewed price can fill a missing table and expire automatically. Variable rates can stay unknown. [See when a correction applies](./corrections.mdx).
+- **Selective updates.** Poll an index and fetch only changed provider files. A new check time alone leaves unchanged file hashes intact. [Try a gateway import](./gateway.mdx).
+- **A migration path.** Look up a retirement date and suggested successors, then compare the exact limits and capabilities your application uses. [Plan a replacement](./retirements.mdx).
+
+The catalog is read-only. It cannot grant model access, send inference traffic or change a gateway’s routing. Integration still requires a consumer that accepts or rejects each update.

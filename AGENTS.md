@@ -71,7 +71,7 @@ requires explicit approval.
 - `backend/overrides/` contains reviewed corrections. Keep downloaded data, snapshots, credentials,
   local environment files and diagnostics out of Git.
 - `frontend/src/app/` contains Next.js App Router pages. Keep catalog interactions in
-  `frontend/src/catalog/` by feature. Build reusable controls in [the atomic UI](frontend/src/ui/README.md).
+  `frontend/src/catalog/` by feature. Build reusable controls in [the atomic UI](docs/content/documentation/interface.mdx).
   Keep atoms, molecules, organisms and templates independent of the catalog and its API.
   Use strict TypeScript, PascalCase components and kebab-case filenames.
   The browser calls FastAPI directly. Keep backend routes out of Next.js rewrites.
@@ -94,7 +94,7 @@ requires explicit approval.
 - Use fixed public HTTPS sources. Verify official examples and redistribution rights. Corrections
   require evidence and a review deadline. Avoid network access in deterministic collector tests.
 - Keep the versioned JSON API compatible with consumers. Trace the impact on downstream clients
-  and document breaking changes. Keep examples and startup instructions current in README.md.
+  and document breaking changes in the affected guide or reference page.
 
 ## Development and documentation
 
@@ -105,9 +105,15 @@ those callers and limit changes to the task.
 
 Read [Documentation][documentation] for public docs and every behavioral change. Check the rendered
 GoModel quickstart, configuration and API reference before writing public instructions. Keep the
-catalog's examples original. Lead with a working request, check sample data and links, and update
-[README.md](README.md) and the affected discovery pages together. If no instructions changed, explain
-why in the verification summary. Keep internal reports under ignored `artifacts/`.
+catalog's examples original. Lead with a working request and check sample data and links.
+
+For every change, check the impact on users, API consumers and operators. If an instruction,
+example, response, default or guarantee changes, update only the affected pages in
+[`docs/content/documentation/`](docs/content/documentation/) in the same change. Add a page to
+[`docs/sidebars.js`](docs/sidebars.js) only for a distinct task. The API reference is generated from
+`frontend/openapi.json` and [operation examples](docs/src/openapi/guide.js). Keep the README as an
+entry point. Do not add parallel guides elsewhere. If no instructions changed, explain why in the
+verification summary without editing unrelated docs. Keep internal reports under ignored `artifacts/`.
 
 ## API and browser
 
@@ -124,7 +130,7 @@ keyboard access, focus return, long model IDs, narrow screens and zoom. Review r
 desktop and mobile pages using real data. For substantial visual work, compare equivalent
 production builds before and after with at least three Lighthouse runs per page and device.
 Check performance, accessibility, best practices, SEO and agentic browsing where supported.
-Keep reports local. Include the affected journey and [accessibility checks](ACCESSIBILITY.md).
+Keep reports local. Include the affected journey and [accessibility checks](docs/content/documentation/interface.mdx#report-an-accessibility-barrier).
 
 ## Verification
 
@@ -143,8 +149,10 @@ integrated tests. Never call paid inference endpoints or use private provider cr
   for drift and type checks, then `npm --prefix frontend run test:architecture` for layer boundaries.
 - Use `npm --prefix frontend test` against the running preview. With ports 3000 and 8100 free,
   `npm --prefix frontend run ci:build` builds Next.js, runs Playwright against a local fixture-backed
-  API and generates client and server coverage. See [setup and checks](CONTRIBUTING.md#development).
-  For container changes check `docker compose config -q`, build both services and verify Watch.
+  API and generates client and server coverage. See [setup and checks](docs/content/documentation/contributing.mdx#development).
+- Run `npm --prefix docs run ci:coverage` for published instructions, API examples, navigation,
+  search, agent exports and browser interactions. Run `npm --prefix docs run build` for a public build.
+  For container changes check `docker compose config -q`, build the services and verify Watch.
 - Use meaningful fixtures from generated API types for UI tests. Keep the real server, API, refresh,
   search and navigation in integrated tests. Replace upstream HTTP responses at the network boundary.
   Use isolated inputs per test. Report skipped checks and reasons. For configuration or generated

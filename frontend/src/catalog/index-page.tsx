@@ -2,7 +2,7 @@ import { getGetCatalogUrl, type BrowsePage } from "../api/catalog";
 import { publicApiOrigin } from "../api/endpoints";
 import { notFound } from "next/navigation";
 import { modelPath } from "./format";
-import type { Section } from "./layout";
+import { CatalogLayout, type Section } from "./layout";
 import { Browser } from "./browser";
 import { origin, firstPage } from "./site";
 import { collection, Structured } from "./structured";
@@ -71,13 +71,19 @@ export async function IndexPage({
           )}
         />
       )}
-      <Browser
+      <CatalogLayout
+        site={base}
         apiOrigin={api}
-        section={section}
-        initial={initial}
-        key={section + provider}
-        selectedProvider={provider}
-      />
+        section={provider ? "Providers" : section}
+      >
+        <Browser
+          apiOrigin={api}
+          section={section}
+          initial={initial}
+          key={section + provider}
+          selectedProvider={provider}
+        />
+      </CatalogLayout>
     </>
   );
 }

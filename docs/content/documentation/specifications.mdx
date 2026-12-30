@@ -1,0 +1,35 @@
+---
+title: "Read a model specification"
+slug: /specifications/
+sidebar_class_name: doc-compare
+description: "Check request formats, protocol support, reasoning controls, feature flags, weights and reported benchmark scores on a provider listing."
+sidebar_label: Model specifications
+---
+
+import { CatalogLink } from "@site/src/server";
+
+Open <CatalogLink path="/models/cerebras/gpt-oss-120b">OpenAI GPT OSS on Cerebras</CatalogLink> or select a model ID in the catalog. A full specification brings together what the host offers and what the model’s developer has published.
+
+## Check a request before routing it
+
+1. **Input and output.** A model that accepts images may only return text. Check `inputs` and `outputs` separately. Use `details.input_formats` and `details.output_formats` for specific formats such as `application/pdf`.
+2. **Size.** Check the context window, any separate input limit and the maximum output. For uploads, look for `details.request_bytes` and `details.file_limits`. An omitted limit means the catalog has no value for it.
+3. **Features.** Require the capabilities your application uses, such as `tools` or `structured_outputs`. Check request parameters independently. Tool support alone does not establish that a particular tool choice or response format is available.
+4. **Reasoning.** Check `reasoning_efforts` for accepted effort levels. Use `details.reasoning` for additional constraints where available.
+5. **Billing.** Confirm the [applicable rates](./prices.mdx#choose-the-right-rate) after choosing a request mode, service tier and cache policy.
+
+## Choose a protocol
+
+Look up `details.recommended_api` in `details.protocols` on [Get model](/api-reference/models/get-model/). The matching entry can include a base URL, path, SDK names, capability details and compatibility notes. Another protocol for the same listing may use different settings.
+
+For example, a chat client that requires a specific tool choice should inspect the protocol’s tool options. If the catalog has no protocol details, check the provider documentation before sending traffic. A public listing does not test your credentials or guarantee access.
+
+## Separate model facts from host settings
+
+`canonical_id` can connect several listings to the same model. Use it to look up [lab metadata](/api-reference/models/get-model-metadata/) such as family, release date, knowledge cutoff, license and links to weights. Keep the host’s own limits, prices and capabilities when making a routing decision.
+
+A model with open weights can still have a paid hosted API. Check the license before downloading or redistributing weights.
+
+## Interpret benchmarks
+
+Where a source reports benchmarks, check the metric, date, dataset, harness and variant alongside the score. Two results with the same test name can use different reasoning budgets or scoring rules. Follow the original result link before comparing them. The catalog displays supplied results and does not run its own evaluations.

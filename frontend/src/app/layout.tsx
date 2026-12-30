@@ -1,6 +1,6 @@
 import localFont from "next/font/local";
 import { publicApiOrigin } from "../api/endpoints";
-import { origin } from "../catalog/site";
+import { docsUrl, origin } from "../catalog/site";
 import { Queries } from "./queries";
 import "./globals.css";
 import type { ReactNode } from "react";
@@ -16,10 +16,24 @@ export const metadata = {
     "Compare model prices, capabilities, parameters and lifecycle across AI providers.",
 };
 export default async function Layout({ children }: { children: ReactNode }) {
-  const api = publicApiOrigin(await origin());
+  const site = await origin();
+  const api = publicApiOrigin(site);
+  const container = process.env.CATALOG_GTM_ID;
   return (
     <html lang="en" className={inter.variable} data-api-origin={api}>
       <head>
+        {container && /^GTM-[A-Z0-9]+$/.test(container) && (
+          <>
+            <script
+              async
+              src={"https://www.googletagmanager.com/gtm.js?id=" + container}
+            />
+            <script>{`window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());`}</script>
+          </>
+        )}
+        <link rel="help" href={docsUrl(site)} />
         <link
           rel="service-desc"
           type="application/json"

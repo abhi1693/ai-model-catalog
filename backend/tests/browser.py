@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -271,4 +272,9 @@ if __name__ == "__main__":
     with TemporaryDirectory() as snapshots:
         application.DATA = Path(snapshots)
         application.transport = upstreams()
-        uvicorn.run(application.app, host="127.0.0.1", port=8100, access_log=False)
+        uvicorn.run(
+            application.app,
+            host="127.0.0.1",
+            port=int(os.getenv("TEST_API_PORT", "8100")),
+            access_log=False,
+        )

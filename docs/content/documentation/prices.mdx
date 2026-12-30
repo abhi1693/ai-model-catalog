@@ -1,0 +1,39 @@
+---
+title: "Prices and limits"
+slug: /prices/
+sidebar_class_name: doc-pricing
+description: "Calculate a request cost and distinguish token tiers, cache charges, media rates, missing prices and free tokens."
+---
+
+Select a model name to see its rates, context window, maximum output and supported features. The provider link at the bottom leads to the source. The timestamp tells you when the catalog last checked it.
+
+![Inkling 2 Small on Cerebras showing the billing unit, token limits, capabilities, parameters and source](./images/rates.png)
+
+## Estimate a text request
+
+At the example rates above, a request with 10,000 input tokens and 2,000 output tokens costs **$0.0049** before any additional charges.
+
+| Component | Calculation | USD |
+| --- | --- | ---: |
+| Input | 10,000 × $0.19 ÷ 1,000,000 | $0.0019 |
+| Output | 2,000 × $1.50 ÷ 1,000,000 | $0.0030 |
+
+Use the current [Cerebras listing](https://api.cerebras.ai/public/v1/models) for a quote. The example assumes uncached text and the base rate. Keep decimal precision when you calculate a bill.
+
+## Choose the right rate
+
+The [model response](/api-reference/models/get-model/) contains a `models` array with one listing.
+
+- **Text tokens** use `prices.input` and `prices.output`. Each amount is a decimal string in USD per million tokens. A zero is an explicit rate. A missing or null price means the table is unavailable.
+- **Long context** can change the price. A tier applies when the token count is strictly greater than `above_tokens`. At a threshold of 272,000, a prompt of 272,000 tokens still uses the preceding tier.
+- **Cache reads and writes** can have different prices. Check the duration and conditions in `details.rates` before substituting a cache rate for the base input price.
+- **Images, audio and other units** may have no paired text price. Read `base_rates` on search results and the full `details.rates` on the listing. Check each rate’s modality, direction, quantity and unit. Speech can use text input and audio output.
+- **Modes and service tiers** can have separate overrides or multipliers. Check `details.multipliers` before applying a base rate.
+
+The price sort compares per-million-token amounts. Prices in other units appear after comparable rates.
+
+## Interpret limits and support
+
+`context` and `output_limit` describe different constraints. A large context window does not guarantee the same maximum output. Check `inputs` and `outputs` separately.
+
+The UI shows supported capabilities and parameters. In the API, `false` means unsupported and an omitted key means unknown. A listing alone cannot confirm that your account has access or that your gateway supports its protocol.

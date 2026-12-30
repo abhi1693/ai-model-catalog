@@ -11,7 +11,7 @@ Write the first failing test at the layer that owns the decision.
 
 ## Providers and publication
 
-- Choose a provider, notice or directory feed using the [adapter guide](../../../CONTRIBUTING.md#add-a-source).
+- Choose a provider, notice or directory feed using the [adapter guide](../../../docs/content/documentation/contributing.mdx#add-a-source).
   Register the feed in `backend/catalog/sources/registry.py`. Keep URLs fixed and public. Parse numbers
   with decimal precision and validate the upstream unit before converting. Retain request, duration,
   image and token units separately. Attach evidence for deprecations and replacements.
@@ -29,7 +29,7 @@ in `backend/catalog/api/`. Check HTTP discovery, MCP, browser tools, JSON and Ma
 Regenerate OpenAPI, Orval and tool schemas with `npm --prefix frontend run ci:generate`.
 Use the generated operations, query keys and types. The browser talks directly to FastAPI.
 
-Read [the UI guide](../../../frontend/src/ui/README.md) and the installed Next.js docs before
+Read [the UI guide](../../../docs/content/documentation/interface.mdx) and the installed Next.js docs before
 changing rendering. Keep status, rate and provider semantics in the feature. Follow the
 [design](../ai-model-catalog-design/SKILL.md) and [verification](../ai-model-catalog-verify/SKILL.md)
 guides. Check whether the user-facing examples need updating.

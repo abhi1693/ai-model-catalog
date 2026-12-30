@@ -1,0 +1,48 @@
+---
+title: "How often does the catalog sync?"
+slug: /freshness/
+sidebar_class_name: doc-refresh
+description: "The backend checks upstream sources on startup and every 30 minutes after a refresh. Learn how to detect stale, missing and unchanged data."
+sidebar_label: Sync and freshness
+---
+
+import ServerCode from "@site/src/ServerCode";
+
+The backend checks its sources **at startup and 30 minutes after each refresh finishes**. It fetches direct feeds, the directory and retirement notices concurrently. While a scheduled refresh runs, readers continue to see the previous catalog.
+
+## When will I see a change?
+
+Suppose a refresh finishes at 10:00 UTC and a provider publishes a price at 10:02. The next check starts at 10:30. If the source now reports the new rate and validation succeeds, the API can serve it when that refresh completes.
+
+An open catalog tab has a separate 30-minute refresh interval for active queries. Reopening the page reads the latest published data. Reading the API, opening a model or refreshing the browser never starts an upstream check.
+
+The interval is a polling schedule. A provider can publish late, a directory can lag behind a provider and a failed check can leave the previous data in use. There is no fixed maximum age.
+
+## Check freshness yourself
+
+<ServerCode language="bash" title="Inspect all source checks with jq">{`curl -fsS '{server}/v1/index.json' | jq '.sources[] | {name, checked_at, stale}'`}</ServerCode>
+
+To check just one price, use [Get model](/api-reference/models/get-model/) and match the listing’s `price_source` to `sources[].url`. For a migration, repeat the check with `notice_source`. Those feeds can succeed or fail independently.
+
+| What you see | Meaning |
+| --- | --- |
+| `stale: false` with a timestamp | The last check succeeded. The timestamp can advance even when the content is identical. |
+| `stale: true` with a timestamp | The latest refresh failed for that source. The catalog has retained an earlier validated copy. |
+| `stale: true` with `checked_at: null` | The source has no usable snapshot. Data from other sources may still be available. |
+
+`checked_at` is the time the catalog successfully checked the feed. A listing’s `last_updated` describes the model information supplied upstream. Neither field tells you when a new price first took effect.
+
+## What happens on a failure?
+
+The collector writes validated source data to a temporary file and replaces the previous file in one operation. On a network, parsing or validation failure it tries to load the previous valid snapshot. Reuse preserves its original check time.
+
+- One stale source can coexist with fresh listings from another source. Check each source relevant to your decision.
+- An unavailable feed with no valid copy contributes no records. The [change index](/api-reference/downloads/get-change-index/) shows all source checks, including those outside a single model response.
+- If there are no usable listings, catalog reads return HTTP `503`. Invalid price corrections can also cause a `503`.
+- The next successful check clears that source’s stale flag. In Docker Compose the `snapshots` volume keeps prior copies across container restarts.
+
+## Decide whether to accept an update
+
+For an automated importer, set a maximum age appropriate to your workload. Check both `stale` and `checked_at`. For example, an old timestamp with `stale: false` can mean your saved index is out of date. If a source fails your policy, keep the last accepted revision and alert on its age.
+
+Use [source matching](./sources.mdx#trace-one-listing) to identify which checks matter. A new check time alone does not require downloading every provider again. See [how updates are validated](./validation.mdx) and [how to sync a gateway](./gateway.mdx).

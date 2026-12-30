@@ -83,7 +83,7 @@ export default async function Page({ params }: Props) {
           },
         }}
       />
-      <CatalogLayout section="Models" apiOrigin={api} standalone>
+      <CatalogLayout section="Models" site={base} apiOrigin={api} standalone>
         <div className="profile-tools">
           <div className="trail">
             <Link href="/">Models</Link>

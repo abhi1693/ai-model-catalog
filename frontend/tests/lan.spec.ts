@@ -6,6 +6,65 @@ import { getBrowseCatalogUrl, getGetCatalogUrl } from "../src/api/catalog";
 const requestBody = { jsonrpc: "2.0", id: 1, method: "tools/list" };
 const accept = "application/json, text/event-stream";
 
+test("the app and agent index link directly to the documentation on the LAN", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const docs = new URL("/models/", baseURL);
+  docs.port = "3100";
+  for (const path of ["/", "/models/cerebras/inkling-2-small"]) {
+    await page.goto(path);
+    const link = page.getByRole("link", { name: "Catalog docs", exact: true });
+    await expect(link).toHaveAttribute("href", docs.href);
+    await expect(page.locator('link[rel="help"]')).toHaveAttribute(
+      "href",
+      docs.href,
+    );
+    for (const width of [320, 390, 768, 850, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(link).toBeInViewport();
+      expect(
+        await page
+          .locator("header .wrap")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+    }
+  }
+  const guide = await request.get("/llms.txt", {
+    headers: { host: "192.168.42.16:3000" },
+  });
+  expect(await guide.text()).toContain(
+    "http://192.168.42.16:3100/models/llms.txt",
+  );
+});
+
+test("model pages negotiate Markdown without changing normal and RSC navigation", async ({
+  request,
+}) => {
+  const path = "/models/cerebras/inkling-2-small";
+  for (const [accept, format] of [
+    ["text/html", "text/html"],
+    ["text/html, text/markdown;q=0.00", "text/html"],
+    ["text/markdown-extra", "text/html"],
+    ["application/json, text/markdown; q=0.7", "text/markdown"],
+    ["Text/Markdown", "text/markdown"],
+  ]) {
+    const response = await request.get(path, { headers: { accept } });
+    expect(response.status(), accept).toBe(200);
+    expect(response.headers()["content-type"], accept).toContain(format);
+    // App Router renders dynamic HTML with no-store. Reusable Markdown
+    // responses must vary by the client's requested representation.
+    if (format === "text/html")
+      expect(response.headers()["cache-control"]).toContain("no-store");
+    else expect(response.headers().vary?.split(/,\s*/i)).toContain("Accept");
+  }
+  const rsc = await request.get(path, {
+    headers: { rsc: "1", accept: "text/markdown" },
+  });
+  expect(rsc.headers()["content-type"]).toContain("text/x-component");
+});
+
 test("Markdown and its canonical link keep the requested LAN origin", async ({
   request,
 }) => {

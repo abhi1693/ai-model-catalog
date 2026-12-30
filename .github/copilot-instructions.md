@@ -1,3 +1,8 @@
+Check documentation impact on every change. When user-visible behavior, setup, data rules or API
+examples change, update the affected guide under `docs/content/documentation/` or the reference
+source in `docs/src/openapi/`. Register new guides in `docs/sidebars.js` only when a separate page
+is useful. Leave unrelated pages alone and explain when no update is needed.
+
 Keep submission files within the current working directory. When opening or editing an issue,
 choose the matching form in `.github/ISSUE_TEMPLATE/` and provide every required
 field. For CLI or API submissions, preserve the form's field labels and order in the issue body. Run

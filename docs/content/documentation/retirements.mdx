@@ -1,0 +1,28 @@
+---
+title: "Deprecations and replacements"
+sidebar_label: Deprecations
+slug: /deprecations/
+sidebar_class_name: doc-lifecycle
+description: "Look up retirement dates and recommended replacements and verify a successor before migrating."
+---
+
+import { CatalogLink } from "@site/src/server";
+import ServerCode from "@site/src/ServerCode";
+
+Open <CatalogLink path="/deprecations">Deprecations</CatalogLink> and select your model. If the provider has announced a retirement, the notice can include a date, a source link and one or more recommended replacements.
+
+## Check a notice
+
+<ServerCode language="bash" title="Look up the OpenAI listing">{`curl -fsS '{server}/v1/replacements?provider=openai&upstream_id=gpt-4o'`}</ServerCode>
+
+Read `status`, `retirement` and `replacements` together. Follow `notice_source` for the announcement and check `sources` for freshness. A missing retirement date means no date was supplied. An empty replacement list means no successor is recorded.
+
+A **Listed** status only confirms that a source lists the model. **Deprecated** signals a migration to plan. Check the provider notice for availability before using a deprecated or retired model.
+
+## Verify a replacement
+
+1. Look up the replacement ID on the same provider. A recommendation may precede the new listing.
+2. [Compare](./find-and-compare.mdx#compare-listings) the input and output formats, limits, tool support, parameters and rates you rely on.
+3. Check account access and test a typical request before changing production routing.
+
+Use [List deprecations](/api-reference/deprecations/list-deprecations/) to check a whole inventory. A model disappearing from a feed alone does not prove retirement.

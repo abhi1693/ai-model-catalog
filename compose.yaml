@@ -1,10 +1,13 @@
 services:
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      target: development
     init: true
     environment:
       CATALOG_SITE_URL: ${CATALOG_SITE_URL:-}
       CATALOG_API: ${CATALOG_API:-}
+      CATALOG_DOCS_URL: ${CATALOG_DOCS_URL:-}
     ports:
       - "0.0.0.0:8100:8100"
     volumes:
@@ -26,11 +29,15 @@ services:
           path: ./backend/Dockerfile
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: development
     init: true
     environment:
-      CATALOG_API: ${CATALOG_API:-http://backend:8100}
+      CATALOG_API: ${CATALOG_API:-}
+      CATALOG_INTERNAL_API: http://backend:8100
       CATALOG_SITE_URL: ${CATALOG_SITE_URL:-}
+      CATALOG_DOCS_URL: ${CATALOG_DOCS_URL:-}
     ports:
       - "0.0.0.0:3000:3000"
     develop:
@@ -56,6 +63,62 @@ services:
           path: ./frontend/package-lock.json
         - action: rebuild
           path: ./frontend/Dockerfile
+
+  docs:
+    build:
+      context: .
+      dockerfile: docs/Dockerfile
+      target: development
+    init: true
+    environment:
+      CATALOG_SITE_URL: ${CATALOG_SITE_URL:-http://localhost:3000}
+      CATALOG_API: ${CATALOG_API:-http://localhost:8100}
+      CATALOG_DOCS_URL: ${CATALOG_DOCS_URL:-http://localhost:3100/models/}
+    ports:
+      - "0.0.0.0:3100:3100"
+    develop:
+      watch:
+        - action: sync
+          path: ./docs/content
+          target: /home/node/docs/content
+          ignore: ["operations/"]
+        - action: sync
+          path: ./docs/src
+          target: /home/node/docs/src
+          ignore: ["openapi/guide.js", "openapi/generate.js"]
+        - action: sync
+          path: ./docs/static
+          target: /home/node/docs/static
+          ignore: ["openapi.json"]
+        - action: sync+restart
+          path: ./frontend/openapi.json
+          target: /home/node/frontend/openapi.json
+        - action: sync+restart
+          path: ./docs/src/openapi/guide.js
+          target: /home/node/docs/src/openapi/guide.js
+        - action: sync+restart
+          path: ./docs/src/openapi/generate.js
+          target: /home/node/docs/src/openapi/generate.js
+        - action: sync+restart
+          path: ./docs/sidebars.js
+          target: /home/node/docs/sidebars.js
+        - action: sync+restart
+          path: ./docs/docusaurus.config.js
+          target: /home/node/docs/docusaurus.config.js
+        - action: sync+restart
+          path: ./docs/site.cjs
+          target: /home/node/docs/site.cjs
+        - action: sync+restart
+          path: ./docs/babel.config.js
+          target: /home/node/docs/babel.config.js
+        - action: rebuild
+          path: ./docs/package.json
+        - action: rebuild
+          path: ./docs/package-lock.json
+        - action: rebuild
+          path: ./docs/Dockerfile
+        - action: rebuild
+          path: ./docs/Dockerfile.dockerignore
 
 volumes:
   snapshots:

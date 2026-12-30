@@ -1,0 +1,39 @@
+---
+title: "Quick Start"
+slug: /
+sidebar_class_name: doc-quickstart
+description: "Look up an AI model by provider and exact ID, check its token prices and verify the data source."
+---
+
+import RequestTabs from "@site/src/RequestTabs";
+import { CatalogLink } from "@site/src/server";
+
+<p className="intro">Check what Cerebras charges for Inkling 2 Small. You can use the catalog without a provider API key.</p>
+
+## Look up a model
+
+Run the request below. It reads one listing without sending a prompt to a model.
+
+<RequestTabs />
+
+To use the browser, open <CatalogLink>Models</CatalogLink>, search for `inkling` and select **Inkling 2 Small** on **Cerebras**.
+
+## Read the price
+
+A successful response contains one entry in `models`. Look at `models[0].prices` for text rates in USD per million tokens. Here are the fields to check in an example response.
+
+```json title="Selected fields"
+{
+  "provider": "cerebras",
+  "upstream_id": "inkling-2-small",
+  "prices": { "input": "0.19", "output": "1.50" }
+}
+```
+
+Use the values returned by your request. A missing rate means the price is unknown. A zero means the provider explicitly lists it as free.
+
+## Check the source
+
+Match `models[0].price_source` to a URL in `sources`. If `stale` is true, check `checked_at` before relying on the price. It records the last successful check. The [sync guide](./freshness.mdx) explains the 30-minute schedule and what happens if a feed fails.
+
+Next, [calculate the cost of a request](./prices.mdx), [compare models](./find-and-compare.mdx#compare-listings) or [try the API in your browser](../api-reference/index.mdx).

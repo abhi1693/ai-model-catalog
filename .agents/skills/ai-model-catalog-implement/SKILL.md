@@ -11,7 +11,7 @@ Write the first failing test at the layer that owns the decision.
 
 ## Providers and publication
 
-- Choose a provider, notice or directory feed using the [adapter guide](../../../README.md#add-a-source).
+- Choose a provider, notice or directory feed using the [adapter guide](../../../CONTRIBUTING.md#add-a-source).
   Register the feed in `backend/catalog/sources/registry.py`. Keep URLs fixed and public. Parse numbers
   with decimal precision and validate the upstream unit before converting. Retain request, duration,
   image and token units separately. Attach evidence for deprecations and replacements.

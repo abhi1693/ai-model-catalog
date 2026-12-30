@@ -6,7 +6,7 @@ description: Select and run AI Model Catalog checks for backend behavior, genera
 # Verify the catalog change
 
 Define the observable result first. For a fix, reproduce the failure with a meaningful test.
-Use [the development setup](../../../README.md#development) and run the narrowest affected checks
+Use [the development setup](../../../CONTRIBUTING.md#development) and run the narrowest affected checks
 before the wider suite. Record commands, failures, environment and revision.
 
 | Area | Focused checks |

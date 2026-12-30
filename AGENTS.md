@@ -143,7 +143,7 @@ integrated tests. Never call paid inference endpoints or use private provider cr
   for drift and type checks, then `npm --prefix frontend run test:architecture` for layer boundaries.
 - Use `npm --prefix frontend test` against the running preview. With ports 3000 and 8100 free,
   `npm --prefix frontend run ci:build` builds Next.js, runs Playwright against a local fixture-backed
-  API and generates client and server coverage. See [setup and checks](README.md#development).
+  API and generates client and server coverage. See [setup and checks](CONTRIBUTING.md#development).
   For container changes check `docker compose config -q`, build both services and verify Watch.
 - Use meaningful fixtures from generated API types for UI tests. Keep the real server, API, refresh,
   search and navigation in integrated tests. Replace upstream HTTP responses at the network boundary.

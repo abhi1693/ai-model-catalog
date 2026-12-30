@@ -80,6 +80,9 @@ export function indexText(base: string) {
       "/mcp) supports read-only Streamable HTTP. Use search_models (query for free text), get_model, compare_models and find_replacements.",
     "- [MCP server card](" + base + "/mcp/server-card)",
     "- [OpenAPI](" + api + "/openapi.json)",
+    "- [Sitemap](" +
+      base +
+      "/sitemap.xml) lists public provider and model pages.",
     "- [Example Markdown](" +
       base +
       "/models/cerebras/inkling-2-small.md) is available by appending .md to a model URL or requesting text/markdown.",

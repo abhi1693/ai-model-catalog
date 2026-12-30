@@ -5,7 +5,7 @@ import { modelPath } from "./format";
 import type { Section } from "./layout";
 import { Browser } from "./browser";
 import { origin, firstPage } from "./site";
-import { Structured } from "./structured";
+import { collection, Structured } from "./structured";
 
 export async function IndexPage({
   section,
@@ -42,22 +42,33 @@ export async function IndexPage({
           }}
         />
       )}
-      {provider && initial && (
+      {initial && section === "Providers" && (
         <Structured
-          value={{
-            "@type": "CollectionPage",
-            name: initial.models[0].provider_name + " models",
-            url: base + "/providers/" + encodeURIComponent(provider),
-            mainEntity: {
-              "@type": "ItemList",
-              itemListElement: initial.models.map((m, i) => ({
-                "@type": "ListItem",
-                position: i + 1,
-                url: base + modelPath(m),
-                name: m.name,
-              })),
-            },
-          }}
+          value={collection(
+            "AI providers",
+            base + "/providers",
+            initial.providers.map(({ id, name }) => ({
+              name,
+              url: base + "/providers/" + encodeURIComponent(id),
+            })),
+          )}
+        />
+      )}
+      {initial && (provider || section === "Deprecations") && (
+        <Structured
+          value={collection(
+            provider
+              ? initial.models[0].provider_name + " models"
+              : "Model deprecations",
+            provider
+              ? base + "/providers/" + encodeURIComponent(provider)
+              : base + "/deprecations",
+            initial.models.map((model) => ({
+              name: model.name,
+              url: base + modelPath(model),
+            })),
+            initial.total,
+          )}
         />
       )}
       <Browser

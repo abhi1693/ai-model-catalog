@@ -4,8 +4,10 @@ import { mkdir, writeFile } from "node:fs/promises";
 export { expect } from "@playwright/test";
 
 export const test = base.extend({
-  page: async ({ page }, use, info) => {
-    if (process.env.BROWSER_COVERAGE !== "1") return use(page);
+  page: async ({ page, javaScriptEnabled }, use, info) => {
+    // Chromium cannot attach the JS debugger to a script-free crawler context.
+    if (process.env.BROWSER_COVERAGE !== "1" || javaScriptEnabled === false)
+      return use(page);
     await page.coverage.startJSCoverage({ resetOnNavigation: false });
     await use(page);
     const entries = await page.coverage.stopJSCoverage();

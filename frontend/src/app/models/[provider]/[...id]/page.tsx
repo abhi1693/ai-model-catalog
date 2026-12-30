@@ -40,6 +40,7 @@ export default async function Page({ params }: Props) {
   const path = modelPath(model);
   const base = await origin();
   const url = base + path;
+  const providerPath = "/providers/" + encodeURIComponent(provider);
   const api = publicApiOrigin(base);
   const related = model.replacements?.length
     ? (await providerCatalog(provider)).models.filter((m) =>
@@ -54,6 +55,24 @@ export default async function Page({ params }: Props) {
           name: model.name,
           description: describe(model),
           url,
+          breadcrumb: {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              {
+                "@type": "ListItem",
+                position: 1,
+                name: "Models",
+                item: base + "/",
+              },
+              {
+                "@type": "ListItem",
+                position: 2,
+                name: model.provider_name,
+                item: base + providerPath,
+              },
+              { "@type": "ListItem", position: 3, name: model.name, item: url },
+            ],
+          },
           isBasedOn: sources.map((s) => s.url),
           mainEntity: {
             "@type": "SoftwareApplication",
@@ -69,9 +88,7 @@ export default async function Page({ params }: Props) {
           <div className="trail">
             <Link href="/">Models</Link>
             <ChevronRight size={14} />
-            <Link href={"/providers/" + encodeURIComponent(provider)}>
-              {model.provider_name}
-            </Link>
+            <Link href={providerPath}>{model.provider_name}</Link>
           </div>
           <div className="formats">
             <a href={path + ".md"}>

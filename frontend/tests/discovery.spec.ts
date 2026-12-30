@@ -52,6 +52,25 @@ test("crawlers can discover useful HTML, model facts and provider pages without 
     "href",
     baseURL + "/models/cerebras/inkling-2-small",
   );
+  const modelPage = JSON.parse(
+    (await page.locator('script[type="application/ld+json"]').textContent())!,
+  );
+  expect(modelPage).toMatchObject({
+    "@type": "WebPage",
+    url: baseURL + "/models/cerebras/inkling-2-small",
+    mainEntity: {
+      identifier: "inkling-2-small",
+      provider: { name: "Cerebras" },
+    },
+    breadcrumb: {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { position: 1, item: baseURL + "/" },
+        { position: 2, item: baseURL + "/providers/cerebras" },
+        { position: 3, name: "Inkling 2 Small" },
+      ],
+    },
+  });
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
     "content",
     /Inkling 2 Small/,
@@ -62,12 +81,85 @@ test("crawlers can discover useful HTML, model facts and provider pages without 
   await page.close();
 });
 
+test.describe("server-rendered discovery", () => {
+  test.use({ javaScriptEnabled: false });
+  for (const path of ["/providers", "/providers/cerebras", "/deprecations"]) {
+    test(
+      path + " describes the same entries as its visible links",
+      async ({ page, baseURL }) => {
+        await page.goto(path);
+        const selector = path === "/providers" ? "/providers/" : "/models/";
+        const links = await page
+          .locator('main a[href^="' + selector + '"]')
+          .evaluateAll((anchors) =>
+            anchors.map(
+              (a) =>
+                new URL(a.getAttribute("href") ?? "", document.baseURI).href,
+            ),
+          );
+        expect(links.length).toBeGreaterThan(0);
+        const script = page.locator('script[type="application/ld+json"]');
+        await expect(script).toHaveCount(1);
+        expect(JSON.parse((await script.textContent())!)).toMatchObject({
+          "@context": "https://schema.org",
+          "@type": "CollectionPage",
+          url: baseURL + path,
+          mainEntity: {
+            "@type": "ItemList",
+            itemListElement: links.map((href, index) => ({
+              "@type": "ListItem",
+              position: index + 1,
+              url: href,
+              name: expect.any(String),
+            })),
+          },
+        });
+      },
+    );
+  }
+});
+
+test("robots and the agent index point to the public sitemap with unique canonical URLs", async ({
+  request,
+  page,
+  baseURL,
+}) => {
+  const sitemap = baseURL + "/sitemap.xml";
+  const robots = await (await request.get("/robots.txt")).text();
+  expect(robots).toMatch(/User-Agent: \*\s+Allow: \/\s/);
+  expect(robots).toContain("Sitemap: " + sitemap);
+  const xml = await request.get("/sitemap.xml");
+  expect(xml.headers()["content-type"]).toContain("application/xml");
+  const urls = await page.evaluate(
+    (text) => {
+      const document = new DOMParser().parseFromString(text, "application/xml");
+      if (document.querySelector("parsererror"))
+        throw new Error("Invalid sitemap XML");
+      return Array.from(
+        document.querySelectorAll("url > loc"),
+        (node) => node.textContent,
+      );
+    },
+    await xml.text(),
+  );
+  expect(new Set(urls).size).toBe(urls.length);
+  expect(urls.every((url) => url?.startsWith(baseURL + "/"))).toBe(true);
+  for (const path of [
+    "/",
+    "/providers",
+    "/deprecations",
+    "/providers/cerebras",
+    "/models/cerebras/inkling-2-small",
+  ]) {
+    expect(urls).toContain(baseURL + path);
+  }
+  expect(await (await request.get("/llms.txt")).text()).toContain(sitemap);
+});
+
 test("machine-readable discovery and real Markdown resolve at the public origin", async ({
   request,
 }) => {
   for (const [path, snippet] of [
-    ["/robots.txt", "/sitemap.xml"],
-    ["/sitemap.xml", "/models/cerebras/inkling-2-small"],
     ["/llms.txt", "/mcp"],
     ["/llms-full.txt", "inkling-2-small"],
     ["/openapi.json", "/v1/model"],

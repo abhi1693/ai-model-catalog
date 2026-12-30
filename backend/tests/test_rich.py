@@ -1,0 +1,614 @@
+import hashlib
+import json
+from decimal import Decimal
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from catalog.api import application as api
+
+
+def provider(key="alpha", model_type="chat", price="2"):
+    return {
+        "id": key,
+        "name": key.title(),
+        "env": ["EXAMPLE_API_KEY"],
+        "doc": "https://example.org/docs",
+        "models": {
+            "org/model": {
+                "id": "org/model",
+                "name": "Example",
+                "description": "Example description",
+                "type": model_type,
+                "canonical_id": "lab/example",
+                "family": "example",
+                "knowledge": "2026-04",
+                "release_date": "2026-08-01",
+                "last_updated": "2026-08-03",
+                "open_weights": True,
+                "limit": {
+                    "context": 200000,
+                    "input": 160000,
+                    "output": 10000,
+                    "request_bytes": 85000,
+                    "image": {"max_per_request": 4},
+                },
+                "modalities": {
+                    "input": ["text", "image/jpeg", "image/png", "application/pdf"],
+                    "output": ["text"],
+                },
+                "capabilities": {
+                    "reasoning": {
+                        "supported": True,
+                        "toggle": True,
+                        "effort": ["low", "high"],
+                    },
+                    "tools": {"supported": True},
+                    "temperature": False,
+                    "top_p": True,
+                    "batch": True,
+                    "service_tier": ["priority"],
+                    "cache": {"implicit": {"min_tokens": 128}},
+                },
+                "cost": {
+                    "text": {
+                        "input": {
+                            "price": price,
+                            "cache": {"read": "0.2", "write": {"5m": "3", "1h": "4"}},
+                            "overrides": [
+                                {
+                                    "when": {"context": {"gt": 100000}},
+                                    "price": "3",
+                                    "cache": {"read": "0.30"},
+                                }
+                            ],
+                        },
+                        "output": {
+                            "price": "8",
+                            "overrides": [
+                                {"when": {"context": {"gt": 100000}}, "price": "12"}
+                            ],
+                        },
+                    },
+                    "image": {"output": {"unit": "image", "price": "0.04"}},
+                    "web_search": {"price": "10"},
+                    "multipliers": [
+                        {"when": {"batch": {"equals": True}}, "factor": {"text": 0.5}}
+                    ],
+                },
+                "api": {
+                    "responses": {
+                        "base_url": "https://api.example.org/v1",
+                        "sdk": {"aisdk": "@example/sdk"},
+                        "capabilities": {"reasoning": {"effort": ["low"]}},
+                    }
+                },
+                "recommended_api": "responses",
+                "experimental": {
+                    "modes": {
+                        "fast": {"service_tier": "priority", "body": {"speed": "fast"}}
+                    }
+                },
+            }
+        },
+    }
+
+
+def encoded(data):
+    return json.dumps(data, separators=(",", ":")).encode()
+
+
+@pytest.fixture
+def remote(monkeypatch, tmp_path):
+    items = {
+        "alpha": provider(),
+        "openai-codex": provider("openai-codex", price="0"),
+        "special": provider("special", "decision"),
+    }
+    requests = []
+    state = {"version": "v1", "corrupt": False}
+
+    def handle(req):
+        requests.append(req)
+        path = req.url.path
+        if req.url.host != "models.dev":
+            return httpx.Response(503)
+        if path == "/models.json":
+            return httpx.Response(
+                200,
+                json={
+                    "lab/example": {
+                        "id": "lab/example",
+                        "name": "Original",
+                        "open_weights": True,
+                        "license": "Apache-2.0",
+                        "family": "example",
+                        "weights": [
+                            {"label": "Weights", "url": "https://example.org/weights"}
+                        ],
+                        "benchmarks": [
+                            {
+                                "name": "Test",
+                                "score": 90,
+                                "metric": "accuracy",
+                                "source": "https://example.org/report",
+                            }
+                        ],
+                    }
+                },
+            )
+        if path.endswith("/index.json"):
+            if req.headers.get("if-none-match") == state["version"]:
+                return httpx.Response(304)
+            return httpx.Response(
+                200,
+                headers={"ETag": state["version"]},
+                json={
+                    "version": 1,
+                    "providers": {
+                        key: {
+                            "id": key,
+                            "name": p["name"],
+                            "doc": p["doc"],
+                            "env": p["env"],
+                            "types": [next(iter(p["models"].values()))["type"]],
+                            "model_count": len(p["models"]),
+                            "bytes": len(encoded(p)),
+                            "hash": hashlib.sha256(encoded(p)).hexdigest()[:16],
+                        }
+                        for key, p in items.items()
+                    },
+                },
+            )
+        if path == "/experimental/v2.0/api.json":
+            return httpx.Response(200, json=items)
+        if "/providers/" in path:
+            key = path.split("/")[-1].removesuffix(".json")
+            return httpx.Response(
+                200, content=b"{}" if state["corrupt"] else encoded(items[key])
+            )
+        return httpx.Response(503)
+
+    monkeypatch.setattr(api, "DATA", tmp_path)
+    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
+    return items, requests, state
+
+
+def test_v2_types_opt_in_and_advanced_filters(remote):
+    with TestClient(api.app) as c:
+        doc = c.get("/v1/catalog.json")
+        assert doc.status_code == 200, doc.text[:100]
+        assert {m["provider"] for m in doc.json()["models"]} == {"alpha", "special"}
+        models = c.get(
+            "/v1/catalog.json?include=openai-codex,unknown&include=openai-codex&type=chat"
+        ).json()["models"]
+        assert {m["provider"] for m in models} == {"alpha", "openai-codex"}
+        plan = next(m for m in models if m["provider"] == "openai-codex")
+        assert plan["access"] == "oauth_plan" and plan["prices"] is None
+        assert len(c.get("/v1/catalog.json?type=image,decision").json()["models"]) == 1
+        assert c.get("/v1/search?type=decision").json()["total"] == 1
+        assert c.get("/v1/browse?type=all").json()["total"] == 2
+        assert (
+            c.get(
+                "/v1/browse?type=chat&input=image&min_context=200000&parameter=top_p&protocol=responses&open_weights=true"
+            ).json()["total"]
+            == 1
+        )
+        for query in (
+            "min_context=200001",
+            "parameter=temperature",
+            "protocol=messages",
+            "output=image",
+            "input=audio",
+            "type=other",
+            "open_weights=false",
+        ):
+            assert c.get("/v1/browse?" + query).json()["total"] == 0
+        card = c.get("/v1/browse").json()
+        assert card["types"] == ["chat", "decision"]
+        assert not card["models"][0].get("details")
+        assert "benchmarks" not in json.dumps(card)
+
+
+def test_rich_rates_protocol_metadata_and_canonical_facts(remote):
+    with TestClient(api.app) as c:
+        data = c.get("/v1/model?provider=alpha&upstream_id=org%2Fmodel").json()
+        m = data["models"][0]
+        assert m["canonical_id"] == "lab/example" and m["model_type"] == "chat"
+        assert m["inputs"] == ["text", "image", "pdf"] and m["input_limit"] == 160000
+        assert m["parameters"]["top_p"] and not m["parameters"]["temperature"]
+        assert m["capabilities"]["tools"] and m["capabilities"]["batch"]
+        assert m["reasoning_efforts"] == ["low", "high"]
+        assert Decimal(m["prices"]["tiers"][0]["input"]) == 3 and Decimal(
+            m["prices"]["tiers"][0]["cache_read"]
+        ) == Decimal("0.30")
+        assert m["prices"]["cache_write"] is None
+        detail = m["details"]
+        assert detail["rates"][0]["cache"]["write"] == {"5m": "3", "1h": "4"}
+        assert any(
+            r["unit"] == "image" and r["quantity"] == 1 and r["price"] == "0.04"
+            for r in detail["rates"]
+        )
+        assert any(
+            r["unit"] == "search" and r["quantity"] == 1000 for r in detail["rates"]
+        )
+        assert detail["protocols"]["responses"]["sdk"]["aisdk"] == "@example/sdk"
+        assert detail["recommended_api"] == "responses" and detail["service_tiers"] == [
+            "priority"
+        ]
+        assert detail["modes"]["fast"]["service_tier"] == "priority"
+        assert detail["multipliers"][0]["factor"]["text"] == "0.5"
+        assert detail["input_formats"] == [
+            "text",
+            "image/jpeg",
+            "image/png",
+            "application/pdf",
+        ]
+        assert data["metadata"]["lab/example"]["license"] == "Apache-2.0"
+        lab = c.get("/v1/models.json").json()["lab/example"]
+        assert (
+            lab["benchmarks"][0]["score"] == 90
+            and lab["weights"][0]["label"] == "Weights"
+        )
+        assert "prices" not in lab
+
+
+def test_polling_only_downloads_changed_shards_and_rejects_corruption(remote):
+    items, requests, state = remote
+
+    def read():
+        with TestClient(api.app) as client:
+            return client.get("/v1/model?provider=alpha&upstream_id=org%2Fmodel").json()
+
+    assert read()["models"][0]["prices"]["input"] == "2"
+    requests.clear()
+    read()
+    assert any(r.headers.get("if-none-match") == "v1" for r in requests)
+    assert not any(r.url.path.endswith("/api.json") for r in requests)
+    requests.clear()
+    items["alpha"] = provider(price="3")
+    state["version"] = "v2"
+    updated = read()
+    assert updated["models"][0]["prices"]["input"] == "3"
+    assert [r.url.path for r in requests if "/providers/" in r.url.path] == [
+        "/experimental/v2.0/providers/alpha.json"
+    ]
+    items["alpha"] = provider(price="99")
+    state.update(version="v3", corrupt=True)
+    cached = read()
+    assert cached["models"][0]["prices"]["input"] == "3"
+    source = next(s for s in cached["sources"] if s["name"] == "Models.dev")
+    assert source["stale"] and source["checked_at"] == next(
+        s["checked_at"] for s in updated["sources"] if s["name"] == "Models.dev"
+    )
+
+
+def test_direct_prices_win_without_losing_verified_metadata():
+    from catalog.services.merge import enrich
+    from catalog.sources.cerebras import parse as cerebras
+    from catalog.sources.models_dev.parser import block
+
+    source = block("cerebras", provider("cerebras", price="99")).models[0]
+    direct = cerebras(
+        {
+            "data": [
+                {
+                    "id": "org/model",
+                    "name": "Official",
+                    "pricing": {"prompt": "0.00000019", "completion": "0.0000015"},
+                    "supported_parameters": {"top_p": False, "seed": True},
+                }
+            ]
+        }
+    )[0]
+    result = enrich(direct, source)
+    assert result.prices.input == Decimal("0.19")
+    assert (
+        result.price_source == direct.source and result.metadata_source == source.source
+    )
+    assert not any(r.modality == "text" for r in result.details.rates)
+    assert result.parameters["seed"] and not result.parameters["top_p"]
+    assert (
+        result.canonical_id == "lab/example" and result.details.protocols["responses"]
+    )
+    assert source.prices.input == 99
+
+
+def test_provider_overview_is_independent_of_search_and_reports_only_public_setup_names(
+    remote,
+):
+    with TestClient(api.app) as client:
+        page = client.get("/v1/browse?provider=alpha&q=no-such-model").json()
+        assert page["total"] == 0
+        summary = page["overview"]
+        assert summary["name"] == "Alpha" and summary["id"] == "alpha"
+        assert summary["doc"] == "https://example.org/docs" and summary["env"] == [
+            "EXAMPLE_API_KEY"
+        ]
+        assert (
+            summary["count"] == 1
+            and summary["priced"] == 1
+            and summary["deprecated"] == 0
+        )
+        assert summary["protocols"] == ["responses"] and summary["types"] == {"chat": 1}
+
+
+def test_provider_directory_retains_source_alias_and_details(remote):
+    providers, _, _ = remote
+    providers["google"] = provider("google")
+    with TestClient(api.app) as client:
+        rows = client.get("/v1/providers.json").json()
+        result = next(p for p in rows if p["id"] == "gemini")
+        assert result["source_id"] == "google"
+        assert (
+            client.get("/v1/browse?provider=gemini").json()["overview"]["source_id"]
+            == "google"
+        )
+
+
+def test_provider_index_hashes_are_exact_and_shards_support_conditional_get_and_head(
+    remote,
+):
+    with TestClient(api.app) as client:
+        index = client.get("/v1/index.json")
+        assert index.status_code == 200
+        assert set(index.json()["providers"]) == {"alpha", "special"}
+        entry = index.json()["providers"]["alpha"]
+        assert entry["model_count"] == 1 and entry["types"] == ["chat"]
+        assert entry["path"] == "/v1/shards/alpha.json"
+        assert (
+            "openai-codex"
+            in client.get("/v1/index.json?include=openai-codex").json()["providers"]
+        )
+        shard = client.get(entry["path"])
+        assert shard.json()["models"][0]["upstream_id"] == "org/model"
+        assert len(shard.content) == entry["bytes"]
+        assert hashlib.sha256(shard.content).hexdigest() == entry["sha256"]
+        for original in (shard, index):
+            url = str(original.url)
+            etag = original.headers["etag"]
+            head = client.head(url)
+            assert head.status_code == 200 and not head.content
+            assert head.headers["etag"] == etag and int(
+                head.headers["content-length"]
+            ) == len(original.content)
+            for method in (client.get, client.head):
+                cached = method(url, headers={"If-None-Match": f'"other", W/{etag}'})
+                assert cached.status_code == 304 and not cached.content
+                assert cached.headers["etag"] == etag
+                assert (
+                    method(url, headers={"If-None-Match": '"different"'}).status_code
+                    == 200
+                )
+        assert client.get("/v1/shards/unknown.json").status_code == 404
+        assert client.get("/v1/providers/alpha.json?type=image").status_code == 404
+
+
+def test_shard_revisions_ignore_clock_changes_but_follow_price_corrections(
+    remote, monkeypatch, tmp_path
+):
+    path = tmp_path / "rules.json"
+    monkeypatch.setattr(api, "OVERRIDES", path)
+    path.write_text("[]")
+    with TestClient(api.app) as client:
+        initial = client.get("/v1/index.json").json()["providers"]
+    with TestClient(api.app) as client:
+        assert client.get("/v1/index.json").json()["providers"] == initial
+        path.write_text(
+            json.dumps(
+                [
+                    {
+                        "provider": "alpha",
+                        "upstream_id": "org/model",
+                        "source": "https://example.org/rates",
+                        "reason": "Published rate adjustment",
+                        "mode": "replace",
+                        "reviewed": "2025-01-01",
+                        "expires": "2099-01-01",
+                        "prices": {"input": "0.80", "output": "2"},
+                    }
+                ]
+            )
+        )
+        changed = client.get("/v1/index.json").json()["providers"]
+        assert changed["special"] == initial["special"]
+        assert changed["alpha"]["sha256"] != initial["alpha"]["sha256"]
+        listing = client.get("/v1/shards/alpha.json").json()["models"][0]
+        assert listing["prices"]["input"] == "0.80" and not listing["details"].get(
+            "rates"
+        )
+        path.write_text("[")
+        assert client.get("/v1/index.json").status_code == 503
+
+
+def test_lightweight_paths_and_available_plans_match_browse_scope(remote):
+    with TestClient(api.app) as client:
+        assert client.get("/v1/paths.json").json() == {
+            "alpha": ["org/model"],
+            "special": ["org/model"],
+        }
+        for query, count in [
+            ("", 2),
+            ("?include=openai-codex", 3),
+            ("?include=unknown", 2),
+        ]:
+            page = client.get("/v1/browse" + query).json()
+            assert page["total"] == count
+            assert page["available_plans"] == ["openai-codex"]
+        assert (
+            client.get(
+                "/v1/browse?provider=alpha&capability=tools&q=Lab/Example"
+            ).json()["total"]
+            == 1
+        )
+        assert client.get("/v1/browse?provider=unknown").json()["total"] == 0
+        assert (
+            client.get("/v1/browse?provider=alpha&deprecated=true").json()["total"] == 0
+        )
+        assert client.get("/v1/browse?provider=alpha").json()["total"] == 1
+
+
+def test_browse_keeps_lightweight_base_rates_for_media_and_sorts_same_unit(remote):
+    items, _, _ = remote
+    speech = provider("voice", "speech")
+    model = speech["models"]["org/model"]
+    model["cost"] = {
+        "text": {"input": {"price": "0.60"}},
+        "audio": {"output": {"price": "12"}},
+    }
+    model["modalities"] = {"input": ["text"], "output": ["audio"]}
+    items["voice"] = speech
+    with TestClient(api.app) as client:
+        data = client.get("/v1/browse?sort=Input").json()
+        voice = data["models"][0]
+        assert voice["provider"] == "voice" and voice["prices"] is None
+        assert not voice.get("details")
+        assert voice["base_rates"] == [
+            {
+                "modality": "text",
+                "direction": "input",
+                "price": "0.60",
+                "unit": "token",
+                "quantity": 1_000_000,
+            },
+            {
+                "modality": "audio",
+                "direction": "output",
+                "price": "12",
+                "unit": "token",
+                "quantity": 1_000_000,
+            },
+        ]
+        assert (
+            client.get("/v1/browse?sort=Output&descending=true").json()["models"][0][
+                "provider"
+            ]
+            == "voice"
+        )
+        assert not data["models"][1].get("base_rates")
+
+
+def test_agent_search_uses_the_same_filters_and_media_rates_as_the_catalog(remote):
+    items, _, _ = remote
+    voice = provider("voice", "speech")
+    model = voice["models"]["org/model"]
+    model["cost"] = {
+        "text": {"input": {"price": "0.60"}},
+        "audio": {"output": {"price": "12"}},
+    }
+    model["modalities"] = {"input": ["text"], "output": ["audio"]}
+    items["voice"] = voice
+    with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        filters = {
+            "input": ["text"],
+            "output": ["audio"],
+            "parameter": ["top_p"],
+            "protocol": "responses",
+            "min_context": 200000,
+            "open_weights": True,
+            "priced": True,
+        }
+        results = client.get("/v1/search", params=filters).json()
+        assert results["total"] == 1 and not results["has_more"]
+        row = results["results"][0]
+        assert row["model_type"] == "speech" and row["access"] == "api"
+        assert row["input_usd_per_million"] is None
+        assert row["has_rates"]
+        assert [
+            (r["modality"], r["direction"], r["price"], r["quantity"])
+            for r in row["base_rates"]
+        ] == [
+            ("text", "input", "0.60", 1000000),
+            ("audio", "output", "12", 1000000),
+        ]
+        assert client.get("/v1/search?min_context=0").status_code == 422
+        assert client.get("/v1/search?parameter=temperature").json()["total"] == 0
+        assert call_mcp(client, "search_models", **filters) == results
+        assert (
+            call_mcp(client, "search_models", query="example", output=["video"])[
+                "total"
+            ]
+            == 0
+        )
+
+
+def call_mcp(client, name, **arguments):
+    result = client.post(
+        "/mcp",
+        headers={"Accept": "application/json, text/event-stream"},
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        },
+    ).json()["result"]
+    assert not result.get("isError"), result
+    return result["structuredContent"]
+
+
+def test_agents_can_explicitly_inspect_plan_models_without_treating_them_as_free(
+    remote,
+):
+    with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        who = {"provider": "openai-codex", "upstream_id": "org/model"}
+        assert call_mcp(client, "search_models", provider="openai-codex")["total"] == 0
+        results = call_mcp(
+            client,
+            "search_models",
+            include=["openai-codex"],
+            type=["chat"],
+            priced=False,
+        )
+        assert results["total"] == 1
+        plan = results["results"][0]
+        assert plan["provider"] == "openai-codex" and plan["access"] == "oauth_plan"
+        assert not plan["has_rates"] and not plan.get("base_rates")
+        assert (
+            call_mcp(client, "get_model", **who)
+            == client.get("/v1/model", params=who).json()
+        )
+        assert (
+            call_mcp(client, "find_replacements", **who)
+            == client.get("/v1/replacements", params=who).json()
+        )
+        ids = ["alpha/org/model", "openai-codex/org/model"]
+        assert (
+            call_mcp(client, "compare_models", ids=ids)
+            == client.get("/v1/compare", params={"ids": ids}).json()
+        )
+
+
+def test_fill_missing_preserves_media_rates_and_plan_access(
+    remote, tmp_path, monkeypatch
+):
+    items, _, _ = remote
+    items["special"]["models"]["org/model"]["cost"] = {
+        "image": {"output": {"unit": "image", "price": "0.04"}}
+    }
+    path = tmp_path / "rules.json"
+    monkeypatch.setattr(api, "OVERRIDES", path)
+    rule = {
+        "upstream_id": "org/model",
+        "source": "https://example.org/rates",
+        "reason": "Temporary public token rates",
+        "mode": "fill_missing",
+        "reviewed": "2025-01-01",
+        "expires": "2099-01-01",
+        "prices": {"input": "0.80", "output": "1.0"},
+    }
+    path.write_text(
+        json.dumps(
+            [
+                {**rule, "provider": "special"},
+                {**rule, "provider": "openai-codex", "mode": "replace"},
+            ]
+        )
+    )
+    with TestClient(api.app) as client:
+        listing = client.get("/v1/providers/special.json").json()["models"][0]
+        assert listing["prices"] is None
+        assert listing["details"]["rates"][0]["price"] == "0.04"
+        plan = client.get("/v1/providers/openai-codex.json").json()["models"][0]
+        assert plan["prices"] is None and not plan["has_rates"]

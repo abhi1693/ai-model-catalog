@@ -1,0 +1,29 @@
+import { serverApi } from "./endpoints";
+
+export class ApiError extends Error {
+  constructor(readonly status: number) {
+    super("Catalog request failed (" + status + ")");
+  }
+}
+
+export async function request<T>(
+  url: string,
+  options?: RequestInit,
+): Promise<T> {
+  const base =
+    typeof window === "undefined"
+      ? serverApi
+      : document.documentElement.dataset.apiOrigin;
+  if (!base) throw new Error("Missing catalog API origin");
+  const timeout = AbortSignal.timeout(15000);
+  const signal = options?.signal
+    ? AbortSignal.any([timeout, options.signal])
+    : timeout;
+  const response = await fetch(base + url, {
+    ...options,
+    signal,
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(response.status);
+  return response.json();
+}

@@ -1,0 +1,61 @@
+services:
+  backend:
+    build: ./backend
+    init: true
+    environment:
+      CATALOG_SITE_URL: ${CATALOG_SITE_URL:-}
+      CATALOG_API: ${CATALOG_API:-}
+    ports:
+      - "0.0.0.0:8100:8100"
+    volumes:
+      - snapshots:/app/data
+    develop:
+      watch:
+        - action: sync
+          path: ./backend/catalog
+          target: /app/catalog
+          ignore: ["**/__pycache__/", "*.pyc"]
+        - action: sync
+          path: ./backend/overrides
+          target: /app/overrides
+        - action: rebuild
+          path: ./backend/pyproject.toml
+        - action: rebuild
+          path: ./backend/uv.lock
+        - action: rebuild
+          path: ./backend/Dockerfile
+
+  frontend:
+    build: ./frontend
+    init: true
+    environment:
+      CATALOG_API: ${CATALOG_API:-http://backend:8100}
+      CATALOG_SITE_URL: ${CATALOG_SITE_URL:-}
+    ports:
+      - "0.0.0.0:3000:3000"
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend/src
+          target: /app/src
+        - action: sync
+          path: ./frontend/public
+          target: /app/public
+        - action: sync+restart
+          path: ./frontend/next.config.ts
+          target: /app/next.config.ts
+        - action: sync+restart
+          path: ./frontend/dev.mjs
+          target: /app/dev.mjs
+        - action: sync+restart
+          path: ./frontend/tsconfig.json
+          target: /app/tsconfig.json
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/package-lock.json
+        - action: rebuild
+          path: ./frontend/Dockerfile
+
+volumes:
+  snapshots:

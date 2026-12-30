@@ -1,0 +1,296 @@
+from decimal import Decimal
+
+from fastapi.testclient import TestClient
+
+from catalog.api import app
+
+
+def test_cold_catalog_is_unavailable_not_empty():
+    response = TestClient(app).get("/v1/catalog.json")
+    assert response.status_code == 503
+    assert response.json()["detail"]
+
+
+def test_browser_reads_never_start_an_upstream_refresh(tmp_path, monkeypatch):
+    import httpx
+
+    from catalog.api import application as api
+
+    requests = []
+
+    def collect(request):
+        requests.append(request.url)
+        if request.url.host == "api.cerebras.ai":
+            return httpx.Response(
+                200, json={"data": [{"id": "small", "name": "Small"}]}
+            )
+        return httpx.Response(503)
+
+    monkeypatch.setattr(api, "DATA", tmp_path)
+    monkeypatch.setattr(api, "transport", httpx.MockTransport(collect))
+    with TestClient(app, base_url="http://localhost:8100") as client:
+        after_startup = requests.copy()
+        assert after_startup
+        for path in (
+            "/v1/browse",
+            "/v1/browse?q=small",
+            "/v1/browse",
+            "/v1/index.json",
+        ):
+            response = client.get(path, headers={"Origin": "http://localhost:3000"})
+            assert response.status_code == 200
+        assert requests == after_startup
+
+
+def test_public_snapshots_and_provider_isolation(tmp_path, monkeypatch):
+    import httpx
+
+    from catalog.api import application as api
+
+    def handle(request):
+        if request.url.host == "openrouter.ai":
+            return httpx.Response(
+                200, json={"data": [{"id": "shared", "name": "Routed"}]}
+            )
+        if request.url.host == "platform.claude.com":
+            return httpx.Response(
+                200,
+                text="""## Model status
+| claude-old | Retired | May 6, 2025 | August 1, 2025 |
+## Deprecation history
+| August 1, 2025 | `claude-old` | `claude-next` |
+""",
+            )
+        if request.url.host == "aistudio.google.com":
+            return httpx.Response(
+                200,
+                text="""<table><thead><tr><th>Model</th><th>Release date</th><th>Shutdown date</th><th>Recommended replacement</th></tr></thead>
+<tbody><tr><td>`other`</td><td></td><td>June 1, 2028</td><td>`next`</td></tr></tbody></table>""",
+            )
+        if request.url.host == "developers.openai.com":
+            return httpx.Response(
+                200,
+                text="## Upcoming deprecations\n| **Jan 14, 2027** | `other` | Deprecated | `next` | Oct 14, 2026 |",
+            )
+        if request.url.host == "api.cerebras.ai":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "shared",
+                            "name": "Shared",
+                            "pricing": {
+                                "prompt": "0.00000019",
+                                "completion": "0.0000015",
+                            },
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "openai": {
+                    "name": "OpenAI",
+                    "models": {
+                        "shared": {
+                            "id": "shared",
+                            "name": "OpenAI Shared",
+                            "status": "deprecated",
+                        }
+                    },
+                }
+            },
+        )
+
+    monkeypatch.setattr(api, "DATA", tmp_path, raising=False)
+    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle), raising=False)
+    with TestClient(app) as client:
+        response = client.get("/v1/catalog.json")
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["schema_version"] == 1
+        assert {m["provider"] for m in payload["models"]} == {
+            "openai",
+            "cerebras",
+            "openrouter",
+        }
+        assert len(payload["models"]) == 3
+        assert all(not source["stale"] for source in payload["sources"])
+        models = client.get("/v1/providers/cerebras.json").json()["models"]
+        assert len(models) == 1
+        assert Decimal(models[0]["prices"]["input"]) == Decimal("0.19")
+        assert client.get("/v1/providers/missing.json").status_code == 404
+        assert [
+            m["provider"] for m in client.get("/v1/deprecations.json").json()["models"]
+        ] == ["openai"]
+
+    monkeypatch.setattr(
+        api,
+        "transport",
+        httpx.MockTransport(lambda r: httpx.Response(200, json={"data": []})),
+    )
+    with TestClient(app) as client:
+        fallback = client.get("/v1/catalog.json").json()
+        assert fallback["models"] == payload["models"]
+        assert all(source["stale"] for source in fallback["sources"])
+        assert [s["checked_at"] for s in fallback["sources"]] == [
+            s["checked_at"] for s in payload["sources"]
+        ]
+
+
+def test_documented_price_correction_is_scoped_and_auditable(tmp_path, monkeypatch):
+    import json
+
+    import httpx
+
+    from catalog.api import application as api
+
+    path = tmp_path / "prices.json"
+    rule = {
+        "provider": "cerebras",
+        "upstream_id": "shared",
+        "source": "https://example.org/pricing",
+        "mode": "fill_missing",
+        "reviewed": "2026-01-10",
+        "expires": "2099-01-01",
+        "reason": "Missing public token rates",
+        "prices": {"input": "0.19", "output": "1.50"},
+    }
+    path.write_text(json.dumps([rule]))
+    monkeypatch.setattr(api, "OVERRIDES", path, raising=False)
+    monkeypatch.setattr(api, "DATA", tmp_path)
+    listing = {"id": "shared", "name": "Shared"}
+
+    def handle(request):
+        if request.url.host == "api.cerebras.ai":
+            return httpx.Response(200, json={"data": [listing]})
+        return httpx.Response(
+            200, json={"openai": {"name": "OpenAI", "models": {"shared": listing}}}
+        )
+
+    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
+    with TestClient(app) as client:
+        model = client.get("/v1/providers/cerebras.json").json()["models"][0]
+        assert model["prices"] is not None
+        assert (
+            model["prices"]["input"] == "0.19" and model["prices"]["output"] == "1.50"
+        )
+        assert model["price_source"] == rule["source"]
+        assert model["price_review"]["expires"] == "2099-01-01"
+        assert (
+            client.get("/v1/providers/openai.json").json()["models"][0]["prices"]
+            is None
+        )
+
+    listing["pricing"] = {"prompt": "0.000001", "completion": "0.000002"}
+    with TestClient(app) as client:
+        model = client.get("/v1/providers/cerebras.json").json()["models"][0]
+        assert Decimal(model["prices"]["output"]) == 2
+        assert model["price_review"] is None
+
+    path.write_text(json.dumps([{**rule, "mode": "replace", "expires": "2026-01-11"}]))
+    with TestClient(app) as client:
+        model = client.get("/v1/providers/cerebras.json").json()["models"][0]
+        assert Decimal(model["prices"]["output"]) == 2
+        assert model["price_review"] is None
+
+
+def test_openrouter_expiration_and_variable_token_pricing(tmp_path, monkeypatch):
+    import httpx
+
+    from catalog.api import application as api
+
+    def handle(request):
+        if request.url.host != "openrouter.ai":
+            return httpx.Response(503)
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "id": "org/model",
+                        "name": "Example",
+                        "expiration_date": "2099-01-02",
+                        "context_length": 200000,
+                        "top_provider": {"max_completion_tokens": 2048},
+                        "architecture": {
+                            "input_modalities": ["text", "image"],
+                            "output_modalities": ["text"],
+                        },
+                        "supported_parameters": ["seed", "tools", "top_p"],
+                        "pricing": {
+                            "prompt": "0.000001",
+                            "completion": "0.000005",
+                            "input_cache_read": "0.0000001",
+                        },
+                    },
+                    {
+                        "id": "openrouter/auto",
+                        "name": "Auto",
+                        "pricing": {"prompt": "-1", "completion": "-1"},
+                    },
+                ]
+            },
+        )
+
+    monkeypatch.setattr(api, "DATA", tmp_path)
+    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
+    with TestClient(app) as client:
+        response = client.get("/v1/providers/openrouter.json")
+        assert response.status_code == 200
+        first, auto = response.json()["models"]
+        assert first["upstream_id"] == "org/model"
+        assert first["parameters"]["seed"] and first["capabilities"]["tools"]
+        assert Decimal(first["prices"]["cache_read"]) == Decimal("0.1")
+        assert first["context"] == 200000 and first["output_limit"] == 2048
+        assert auto["prices"] is None
+        expired = client.get("/v1/deprecations.json").json()["models"]
+        assert [m["retirement"] for m in expired] == ["2099-01-02"]
+
+
+def test_deprecation_notice_only_attaches_to_exact_offering(tmp_path, monkeypatch):
+    import httpx
+
+    from catalog.api import application as api
+
+    def handle(request):
+        if request.url.host == "developers.openai.com":
+            return httpx.Response(
+                200,
+                text="""## Upcoming deprecations
+| Shutdown date | Affected model | Status | Recommended replacement | Notice date |
+| --- | --- | --- | --- | --- |
+| **Feb 10, 2027** | <a id="notice"></a>`old`, `old-snapshot` | Deprecated | `new` or `new-fast` | Nov 10, 2026 |
+## Feature and endpoint deprecations
+| **Jan 14, 2027** | `unrelated` | Deprecated | `other` | Oct 10, 2026 |
+""",
+            )
+        if request.url.host == "models.dev":
+            rows = {
+                key: {"id": key, "name": key}
+                for key in ("old", "old-snapshot", "old-mini", "unrelated")
+            }
+            return httpx.Response(
+                200,
+                json={
+                    key: {"name": key, "models": rows}
+                    for key in ("openai", "anthropic")
+                },
+            )
+        return httpx.Response(503)
+
+    monkeypatch.setattr(api, "DATA", tmp_path)
+    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
+    with TestClient(app) as client:
+        results = client.get("/v1/deprecations.json").json()["models"]
+        assert [i["upstream_id"] for i in results] == ["old", "old-snapshot"]
+        for item in results:
+            assert item["provider"] == "openai"
+            assert item["replacements"] == ["new", "new-fast"]
+            assert item["retirement"] == "2027-02-10"
+            assert (
+                item["notice_source"]
+                == "https://developers.openai.com/api/docs/deprecations"
+            )

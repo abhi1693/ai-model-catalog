@@ -1,0 +1,256 @@
+{
+  "compareModels": {
+    "description": "Compare two to five exact provider/upstream_id values. Repeat ids for each model.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 2,
+          "title": "Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "name": "compare_models"
+  },
+  "findReplacements": {
+    "description": "Check an exact offering's retirement date, documented replacements and source notice.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "upstream_id": {
+          "title": "Upstream Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "upstream_id"
+      ],
+      "type": "object"
+    },
+    "name": "find_replacements"
+  },
+  "getModel": {
+    "description": "Read one provider listing by exact upstream ID, including IDs with slashes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "upstream_id": {
+          "title": "Upstream Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "upstream_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_model"
+  },
+  "searchModels": {
+    "description": "Filter by type, modalities, parameters, protocol, context and all requested capabilities. Check base_rates for media units and get_model for full pricing rules.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "canonical_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Canonical Id"
+        },
+        "capability": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Capability",
+          "type": "array"
+        },
+        "deprecated": {
+          "default": false,
+          "title": "Deprecated",
+          "type": "boolean"
+        },
+        "descending": {
+          "default": false,
+          "title": "Descending",
+          "type": "boolean"
+        },
+        "include": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Include",
+          "type": "array"
+        },
+        "input": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Input",
+          "type": "array"
+        },
+        "limit": {
+          "default": 5,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "min_context": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Min Context"
+        },
+        "offset": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        },
+        "open_weights": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Open Weights"
+        },
+        "output": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Output",
+          "type": "array"
+        },
+        "parameter": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Parameter",
+          "type": "array"
+        },
+        "priced": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Priced"
+        },
+        "protocol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Protocol"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider"
+        },
+        "q": {
+          "default": "",
+          "maxLength": 512,
+          "minLength": 0,
+          "title": "Q",
+          "type": "string"
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "enum": [
+                "Model",
+                "Provider",
+                "Input",
+                "Output",
+                "Context",
+                "Status"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sort"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "listed",
+                "active",
+                "preview",
+                "deprecated",
+                "retired",
+                "missing"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status"
+        },
+        "type": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Type",
+          "type": "array"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "search_models"
+  }
+}

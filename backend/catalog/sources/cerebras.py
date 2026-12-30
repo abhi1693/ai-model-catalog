@@ -1,0 +1,59 @@
+"""Cerebras public offerings and per-token prices."""
+
+from typing import Any
+
+from ..schemas.catalog import Offering, Status
+from ..schemas.pricing import Prices
+from .amounts import per_million
+from .feeds import ProviderFeed, json_models
+
+URL = "https://api.cerebras.ai/public/v1/models"
+
+
+def parse(data: dict[str, Any]) -> list[Offering]:
+    result = []
+    for item in data["data"]:
+        price = item.get("pricing") or {}
+        rates = None
+        if "prompt" in price and "completion" in price:
+            rates = Prices(
+                input=per_million(price["prompt"]),
+                output=per_million(price["completion"]),
+            )
+        limits = item.get("limits", {})
+        caps = item.get("capabilities", {})
+        status: Status = (
+            "deprecated"
+            if item.get("deprecated")
+            else "preview"
+            if item.get("preview")
+            else "active"
+        )
+        result.append(
+            Offering(
+                provider="cerebras",
+                provider_name="Cerebras",
+                upstream_id=item["id"],
+                name=item["name"],
+                status=status,
+                inputs=["text", "image"] if caps.get("vision") else ["text"],
+                outputs=["text"],
+                capabilities=caps,
+                parameters=item.get("supported_parameters", {}),
+                context=limits.get("max_context_length"),
+                output_limit=limits.get("max_completion_tokens"),
+                prices=rates,
+                source=URL,
+                price_source=URL if rates else None,
+            )
+        )
+    return result
+
+
+feed = ProviderFeed(
+    provider="cerebras",
+    name="Cerebras",
+    url=URL,
+    text_model_type="chat",
+    parse=json_models(parse),
+)

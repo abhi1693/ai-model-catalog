@@ -1,0 +1,112 @@
+import {
+  Specifications,
+  ModelEvidence,
+} from "../../../../catalog/specifications";
+import Link from "next/link";
+import { ChevronRight, FileText, Braces } from "lucide-react";
+import { getGetModelUrl } from "../../../../api/catalog";
+import { publicApiOrigin } from "../../../../api/endpoints";
+import { ModelArticle } from "../../../../catalog/details";
+import { modelPath, describe } from "../../../../catalog/format";
+import { SiteHeader } from "../../../../catalog/header";
+import {
+  listing,
+  metadata,
+  origin,
+  providerCatalog,
+} from "../../../../catalog/site";
+import { Structured } from "../../../../catalog/structured";
+
+type Props = { params: Promise<{ provider: string; id: string[] }> };
+
+export async function generateMetadata({ params }: Props) {
+  const { provider, id } = await params;
+  const [model] = (await listing(provider, id.join("/"))).models;
+  return metadata(
+    model.name + " · " + model.provider_name + " · AI Model Catalog",
+    describe(model),
+    modelPath(model),
+  );
+}
+
+export default async function Page({ params }: Props) {
+  const { provider, id } = await params;
+  const {
+    models: [model],
+    sources,
+    metadata: labs,
+  } = await listing(provider, id.join("/"));
+  const lab = model.canonical_id ? labs?.[model.canonical_id] : undefined;
+  const path = modelPath(model);
+  const base = await origin();
+  const url = base + path;
+  const api = publicApiOrigin(base);
+  const related = model.replacements?.length
+    ? (await providerCatalog(provider)).models.filter((m) =>
+        model.replacements?.includes(m.upstream_id),
+      )
+    : [];
+  return (
+    <>
+      <Structured
+        value={{
+          "@type": "WebPage",
+          name: model.name,
+          description: describe(model),
+          url,
+          isBasedOn: sources.map((s) => s.url),
+          mainEntity: {
+            "@type": "SoftwareApplication",
+            name: model.name,
+            identifier: model.upstream_id,
+            provider: { "@type": "Organization", name: model.provider_name },
+            applicationCategory: "DeveloperApplication",
+          },
+        }}
+      />
+      <SiteHeader section="Models" apiOrigin={api} />
+      <main className="wrap standalone">
+        <div className="profile-tools">
+          <div className="trail">
+            <Link href="/">Models</Link>
+            <ChevronRight size={14} />
+            <Link href={"/providers/" + encodeURIComponent(provider)}>
+              {model.provider_name}
+            </Link>
+          </div>
+          <div className="formats">
+            <a href={path + ".md"}>
+              <FileText size={15} />
+              Markdown
+            </a>
+            <a
+              href={
+                api +
+                getGetModelUrl({
+                  provider,
+                  upstream_id: model.upstream_id,
+                })
+              }
+            >
+              <Braces size={15} />
+              JSON
+            </a>
+          </div>
+        </div>
+        {sources.some((s) => s.stale) && (
+          <p role="status" className="warning">
+            Some source data is cached and may be outdated.
+          </p>
+        )}
+        <ModelArticle
+          model={model}
+          sources={sources}
+          models={related}
+          description={model.details?.description ?? lab?.description}
+          sidebar={<Specifications model={model} metadata={lab} />}
+          extra={<ModelEvidence model={model} metadata={lab} />}
+        />
+      </main>
+    </>
+  );
+}

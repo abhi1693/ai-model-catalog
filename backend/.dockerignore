@@ -1,0 +1,6 @@
+*
+!catalog/
+!overrides/
+!pyproject.toml
+!uv.lock
+**/__pycache__

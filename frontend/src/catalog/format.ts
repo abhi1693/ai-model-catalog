@@ -1,4 +1,9 @@
-import type { Offering, BaseRate } from "../api/catalog";
+import type {
+  BaseRate,
+  Offering,
+  OfferingCapabilities,
+  OfferingParameters,
+} from "../api/catalog";
 
 export const capabilities = {
   reasoning: "Reasoning",
@@ -7,6 +12,15 @@ export const capabilities = {
   structured_outputs: "Structured outputs",
   streaming: "Streaming",
 };
+
+export function supportedNames(
+  flags?: OfferingCapabilities | OfferingParameters,
+) {
+  return Object.entries(flags ?? {})
+    .filter(([, enabled]) => enabled)
+    .map(([name]) => name)
+    .sort((a, b) => a.localeCompare(b, "en"));
+}
 
 export function price(value?: string | null) {
   return value == null

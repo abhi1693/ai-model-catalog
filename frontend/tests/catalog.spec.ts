@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import {
   getGetCatalogUrl,
   getBrowseCatalogUrl,
@@ -41,6 +41,13 @@ test("find Inkling and inspect its price, parameters and source", async ({
   await row.getByRole("button", { name: /Inkling 2 Small/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Preview");
+  await expect(
+    dialog.getByRole("heading", { name: "Inkling 2 Small" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    dialog.getByRole("button", { name: "Copy model ID" }),
+  ).toBeFocused();
   await expect(dialog).toContainText("max_completion_tokens");
   await expect(
     dialog.getByRole("link", { name: /Cerebras/ }).first(),
@@ -231,7 +238,7 @@ test("only supported capabilities and parameters appear, without empty headings"
         provider_name: "OpenAI",
         status: "listed",
         source: "https://models.dev/api.json",
-        parameters: { temperature: false, seed: true },
+        parameters: { temperature: false, seed: true, topP: true, top_k: true },
         capabilities: { tools: true, vision: false },
       },
       {
@@ -252,6 +259,12 @@ test("only supported capabilities and parameters appear, without empty headings"
   await page.getByRole("button", { name: "Partial", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("seed");
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    "Tools",
+    "seed",
+    "top_k",
+    "topP",
+  ]);
   await expect(dialog).toContainText("Tools");
   await expect(dialog).not.toContainText(/temperature|Vision/);
   await page.keyboard.press("Escape");

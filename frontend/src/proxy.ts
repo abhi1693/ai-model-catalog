@@ -17,7 +17,7 @@ export function proxy(request: NextRequest) {
     response.headers.append("Vary", "Accept");
     return response;
   }
-  const url = request.nextUrl.clone();
+  const url = new URL(request.url);
   const path = suffix ? pathname.slice(0, -3) : pathname;
   url.pathname = path.replace(/^\/models\//, "/markdown/");
   url.search = "";

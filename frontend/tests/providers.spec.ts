@@ -1,5 +1,5 @@
 import { apiOrigin } from "./api";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import {
   getGetProvidersUrl,
   getGetProviderUrl,

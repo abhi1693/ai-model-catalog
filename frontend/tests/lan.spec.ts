@@ -1,10 +1,28 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { apiOrigin } from "./api";
 import { getBrowseCatalogUrl, getGetCatalogUrl } from "../src/api/catalog";
 
 const requestBody = { jsonrpc: "2.0", id: 1, method: "tools/list" };
 const accept = "application/json, text/event-stream";
+
+test("Markdown and its canonical link keep the requested LAN origin", async ({
+  request,
+}) => {
+  const path = "/models/cerebras/inkling-2-small";
+  const host = "192.168.42.16:3000";
+  for (const suffix of [".md", ""]) {
+    const response = await request.get(path + suffix, {
+      headers: { host, accept: suffix ? "*/*" : "text/markdown" },
+    });
+    expect(response.headers().link).toContain(
+      `<http://${host}${path}>; rel="canonical"`,
+    );
+    expect(await response.text()).toContain(
+      "http://192.168.42.16:8100/v1/model?",
+    );
+  }
+});
 
 test("discovery and direct MCP follow the current private IPv4 address", async ({
   request,

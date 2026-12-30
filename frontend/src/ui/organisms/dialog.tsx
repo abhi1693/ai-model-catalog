@@ -1,0 +1,46 @@
+"use client";
+import { useEffect, useRef, type ReactNode } from "react";
+
+type Props = {
+  children: ReactNode;
+  titleId: string;
+  className?: string;
+  onClose: () => void;
+  scrollKey?: string;
+};
+
+export function Dialog({
+  children,
+  titleId,
+  className,
+  onClose,
+  scrollKey,
+}: Props) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    const trigger = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (trigger instanceof HTMLElement)
+        trigger.focus({ preventScroll: true });
+    };
+  }, []);
+  useEffect(() => {
+    ref.current?.scrollTo(0, 0);
+  }, [scrollKey]);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      className={className}
+      onCancel={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      {children}
+    </dialog>
+  );
+}

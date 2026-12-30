@@ -1,5 +1,5 @@
 import { apiOrigin } from "./api";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { getGetModelUrl, getSearchModelsUrl } from "../src/api/catalog";
 
 test("crawlers can discover useful HTML, model facts and provider pages without JavaScript", async ({

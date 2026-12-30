@@ -1,0 +1,224 @@
+.compare-button,
+.compare-bar,
+.selected-models,
+.selected-models button,
+.compare-action,
+.compare-grid th div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.compare-button {
+  border-radius: 7px;
+  color: #737287;
+  height: 30px;
+  width: 30px;
+}
+.compare-button:hover:enabled,
+.compare-button[aria-pressed="true"] {
+  background: #f0edff;
+  color: var(--accent);
+}
+.compare-bar {
+  position: fixed;
+  inset: auto auto max(16px, env(safe-area-inset-bottom)) 50%;
+  transform: translateX(-50%);
+  max-width: 94vw;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: 0 4px 26px #1815321c;
+  z-index: 4;
+  padding: 10px;
+  gap: 10px;
+}
+.selected-models {
+  min-width: 0;
+}
+.selected-models button {
+  font-size: 12px;
+  min-width: 0;
+  background: var(--soft);
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 7px;
+  max-width: 156px;
+}
+.selected-models button:hover {
+  color: var(--accent);
+  background: #f5f3ff;
+}
+.selected-models span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.selected-models button svg {
+  flex-shrink: 0;
+}
+.selected-models .logo {
+  width: 16px;
+  height: 16px;
+}
+.compare-action {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 9px 14px;
+  background: var(--accent);
+  color: white;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.compare-action:disabled {
+  opacity: 1;
+  background: #eae8f1;
+  color: #626172;
+}
+.compare-action:hover:enabled {
+  background: #462baf;
+}
+.compare-bar > .icon {
+  flex-shrink: 0;
+}
+.wrap:has(.compare-bar) {
+  padding-bottom: 68px;
+}
+.comparison {
+  width: min(95vw, 1030px);
+  overflow: hidden;
+}
+.comparison[open] {
+  display: flex;
+  flex-direction: column;
+}
+.comparison .detail-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 15px 18px;
+}
+.comparison .identity {
+  display: block;
+}
+.comparison .identity span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.comparison .inline-error {
+  padding-inline: 18px;
+}
+.compare-grid {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.compare-grid:focus-visible {
+  outline-offset: -3px;
+}
+.compare-grid :is(td, th) {
+  min-width: 155px;
+  padding: 11px 16px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  max-width: 230px;
+  font-size: 13px;
+}
+.compare-grid th {
+  font-weight: 500;
+  color: var(--muted);
+}
+.compare-grid th div {
+  font-size: 12px;
+  margin-bottom: 5px;
+  justify-content: flex-start;
+}
+.compare-grid th div .logo {
+  width: 16px;
+  height: 16px;
+}
+.compare-grid a {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.compare-grid th:first-child {
+  position: sticky;
+  left: 0;
+  width: 155px;
+  background: var(--surface);
+}
+.compare-grid thead th {
+  position: sticky;
+  top: 0;
+  background: var(--soft);
+  z-index: 1;
+}
+.compare-grid thead th:first-child {
+  z-index: 2;
+  background: var(--soft);
+}
+@media (max-width: 740px) {
+  .panel td:first-child {
+    padding-right: 38px;
+  }
+  .panel td:last-child {
+    right: 10px;
+    top: 10px;
+    width: 34px;
+  }
+  .compare-button {
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--line);
+  }
+  .compare-bar {
+    width: max-content;
+    gap: 7px;
+    padding: 8px;
+  }
+  .selected-models {
+    overflow: auto;
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  .selected-models button {
+    padding: 0 6px;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+  .selected-models button span {
+    display: none;
+  }
+  .compare-action {
+    font-size: 12px;
+    padding: 9px;
+  }
+  .compare-grid :is(td, th) {
+    min-width: 102px;
+    padding: 9px 7px;
+    font-size: 12px;
+  }
+  .compare-grid th:first-child {
+    width: 87px;
+    min-width: 87px;
+  }
+  .compare-grid th div {
+    display: block;
+    font-size: 11px;
+  }
+  .compare-grid th div .logo {
+    display: block;
+    margin-bottom: 4px;
+  }
+  .compare-grid .badge {
+    font-size: 10px;
+    padding: 3px 6px;
+  }
+}
+.compare-grid th code {
+  display: block;
+  font-weight: 400;
+  font-size: 11px;
+  margin-top: 3px;
+}

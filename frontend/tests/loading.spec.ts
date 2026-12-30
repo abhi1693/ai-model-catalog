@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { getBrowseCatalogUrl } from "../src/api/catalog";
 
 test("idle pages recheck on the source refresh interval and retain results", async ({

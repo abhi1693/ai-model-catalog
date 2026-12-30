@@ -1,14 +1,14 @@
 import {
   Specifications,
   ModelEvidence,
-} from "../../../../catalog/specifications";
+} from "../../../../catalog/details/specifications";
 import Link from "next/link";
 import { ChevronRight, FileText, Braces } from "lucide-react";
 import { getGetModelUrl } from "../../../../api/catalog";
 import { publicApiOrigin } from "../../../../api/endpoints";
-import { ModelArticle } from "../../../../catalog/details";
+import { ModelArticle } from "../../../../catalog/details/model-article";
 import { modelPath, describe } from "../../../../catalog/format";
-import { SiteHeader } from "../../../../catalog/header";
+import { CatalogLayout } from "../../../../catalog/layout";
 import {
   listing,
   metadata,
@@ -64,8 +64,7 @@ export default async function Page({ params }: Props) {
           },
         }}
       />
-      <SiteHeader section="Models" apiOrigin={api} />
-      <main className="wrap standalone">
+      <CatalogLayout section="Models" apiOrigin={api} standalone>
         <div className="profile-tools">
           <div className="trail">
             <Link href="/">Models</Link>
@@ -106,7 +105,7 @@ export default async function Page({ params }: Props) {
           sidebar={<Specifications model={model} metadata={lab} />}
           extra={<ModelEvidence model={model} metadata={lab} />}
         />
-      </main>
+      </CatalogLayout>
     </>
   );
 }

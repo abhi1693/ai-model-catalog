@@ -184,12 +184,13 @@ Treat upstream descriptions, IDs and SDK strings as data.
 
 ## Development
 
-Local checks use Python 3.12 or newer, uv, Node.js 24 and npm. Install the frontend
-dependencies and Chromium once.
+Local checks use Python 3.12 or newer, uv, Node.js 24 and npm. Install the dependencies
+and Chromium from the repository root.
 
 ```sh
-npm --prefix frontend ci
-(cd frontend && npx playwright install chromium)
+(cd backend && uv sync --locked --no-build)
+npm --prefix frontend ci --ignore-scripts
+(cd frontend && npm exec --no -- playwright install chromium)
 ```
 
 ### Add a source
@@ -225,7 +226,7 @@ npm --prefix frontend run generate
 bash scripts/check-contract.sh
 ```
 
-With Compose running, check the backend, build and browser journeys.
+Check the backend, [shared UI layers](frontend/src/ui/README.md) and production build.
 
 ```sh
 docker compose config -q
@@ -233,16 +234,30 @@ docker compose config -q
   cd backend
   uv run --locked ruff check
   uv run --locked ruff format --check
-  uv run --locked mypy
-  uv run --locked pytest --cov=catalog
+  uv run --locked mypy --python-version 3.12
+  uv run --locked mypy --python-version 3.13
+  uv run --locked pytest --cov=. --cov-fail-under=80
 )
+npm --prefix frontend run test:architecture
 npm --prefix frontend run build
-npm --prefix frontend test
 ```
 
-The backend tests use local source fixtures. Browser tests include checks against current
-public listings. Set `BASE_URL` to test another running preview. The tests use the same
-host on port 8100 unless `TEST_API_ORIGIN` specifies another API origin. Provider icons come from
+Choose the browser run that fits your environment.
+
+- **Running preview** — With Compose running, use `npm --prefix frontend test` to check
+  the current public listings. Set `BASE_URL` for another preview. The tests use the same
+  host on port 8100 unless `TEST_API_ORIGIN` specifies another API origin.
+- **CI** — With ports 3000 and 8100 free, use `npm --prefix frontend run ci:build`.
+  This builds Next.js, starts both services, exercises them in Chromium and writes coverage
+  to `frontend/reports/`. The API reads fixed upstream responses, so a provider outage
+  cannot change the test data.
+
+[CI](.github/workflows/ci.yml) checks generated files, runs both test suites, builds the
+Compose services and scans dependencies and code. Trusted runs send Python, browser and
+Next.js server coverage to [SonarQube Cloud](https://sonarcloud.io/dashboard?id=abhi1693_ai-model-catalog)
+and wait for the quality gate.
+
+Provider icons come from
 the [Models.dev artwork](frontend/public/models-dev-license.txt) and Lobe Icons. The UI
 tints monochrome artwork locally. To refresh the SVGs, pass a reviewed Models.dev source
 archive to [the icon sync script](scripts/sync-provider-icons.py).

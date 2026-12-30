@@ -17,6 +17,10 @@ dev = ["pytest>=9", "pytest-cov>=7", "ruff>=0.14", "mypy>=1.18"]
 pythonpath = ["."]
 testpaths = ["tests"]
 
+[tool.coverage.run]
+# Keep one backend source root so the report retains catalog/ and examples/ paths.
+omit = ["tests/*", ".venv/*"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true

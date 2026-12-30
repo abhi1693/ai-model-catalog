@@ -1,0 +1,158 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [master]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    uses: abhi1693/actions/.github/workflows/python-ci.yml@4f96f7f9f779f7d407e50c49e83bfd8a993487a5 # v1.2.0
+    with:
+      enable-cache: true
+      working-directory: backend
+      python-version: '3.13'
+      uv-version: '0.14.0'
+      sync-command: uv sync --locked --no-build
+      lint-command: |
+        uv run --locked ruff check
+        uv run --locked ruff format --check
+      test-command: >-
+        uv run --locked pytest --junitxml=reports/pytest.xml --junit-prefix=backend
+        --cov=.
+        --cov-report=term-missing --cov-report=xml:reports/coverage.xml --cov-fail-under=80
+      validation-command: |
+        uv run --locked mypy --python-version 3.12
+        uv run --locked mypy --python-version 3.13
+      test-results-path: backend/reports/
+      test-results-name: backend-${{ github.run_attempt }}
+
+  frontend:
+    uses: abhi1693/actions/.github/workflows/node-ci.yml@4f96f7f9f779f7d407e50c49e83bfd8a993487a5 # v1.2.0
+    with:
+      enable-cache: true
+      working-directory: frontend
+      ignore-scripts: true
+      node-version: '24.21.0'
+      cache-dependency-path: frontend/package-lock.json
+      build-cache-paths: frontend/.next/cache
+      build-cache-scope: catalog-web-v1
+      project-env: '{"NEXT_TELEMETRY_DISABLED":"1"}'
+      python-version: '3.13'
+      uv-version: '0.14.0'
+      uv-directory: backend
+      uv-sync-args: '["--no-build"]'
+      checks: '["generate","typecheck","test","build"]'
+      scripts: '{"typecheck":"typecheck","test":"test:architecture"}'
+      generated-paths: '["openapi.json","src/api/catalog.ts","src/api/tools.json"]'
+      browser: playwright
+      test-results-path: frontend/reports/
+      test-results-name: frontend-${{ github.run_attempt }}
+      browser-results-path: frontend/test-results/
+
+  infrastructure:
+    name: Compose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate Compose and build both services
+        run: |
+          docker compose config --quiet
+          docker compose build
+
+  security:
+    uses: abhi1693/actions/.github/workflows/security.yml@4f96f7f9f779f7d407e50c49e83bfd8a993487a5 # v1.2.0
+    permissions:
+      actions: read # CodeQL reads workflow metadata for the analyzed revision.
+      contents: read
+      security-events: write # Publish CodeQL results to GitHub code scanning.
+    with:
+      enable-cache: true
+      secret-scan-scope: event
+      workflow-lint: true
+      node-version: '24.21.0'
+      npm-audit: true
+      npm-directory: frontend
+      npm-include-dev: false
+      npm-severity: high
+      python-audit: true
+      python-directory: backend
+      python-version: '3.13'
+      uv-version: '0.14.0'
+      python-include-dev: false
+      codeql-languages: '["actions","javascript-typescript","python"]'
+
+  sonarqube:
+    name: SonarQube
+    needs: [backend, frontend]
+    # Only a trusted job can request an OIDC identity for this repository.
+    if: &scan-expected >-
+      ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
+          (github.event_name == 'pull_request' &&
+           github.event.pull_request.head.repo.full_name == github.repository &&
+           github.actor != 'dependabot[bot]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # Exchange the job identity for a short-lived SonarQube token.
+    steps:
+      - name: Check out source and history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Download Python coverage and test results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: backend-${{ github.run_attempt }}
+          path: backend/reports
+      - name: Download Chromium and Next.js server coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: frontend-${{ github.run_attempt }}
+          path: frontend/reports
+      - name: Verify analysis inputs
+        run: |
+          test -s backend/reports/coverage.xml
+          test -s backend/reports/pytest.xml
+          test -s frontend/reports/browser.info
+          test -s frontend/reports/server.info
+      - name: Cache SonarQube packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+      - name: Authenticate to SonarQube Cloud
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+      - name: Analyze and wait for the quality gate
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+
+  required:
+    name: Required
+    needs: [backend, frontend, infrastructure, security, sonarqube]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require all applicable checks to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          SONAR_EXPECTED: *scan-expected
+        run: |
+          jq -e --arg sonar "$SONAR_EXPECTED" '
+            .sonarqube.result == (if $sonar == "true" then "success" else "skipped" end)
+            and (del(.sonarqube) | all(.[]; .result == "success"))
+          ' <<< "$RESULTS"

@@ -8,7 +8,11 @@
     "start": "next start",
     "generate": "orval --config orval.config.ts",
     "typecheck": "tsc --noEmit",
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:architecture": "node --test tests/atomic-architecture.test.mjs",
+    "test:ci": "playwright test --config playwright.ci.config.ts",
+    "ci:generate": "(cd ../backend && uv run --locked --no-build python export_openapi.py) && npm run generate",
+    "ci:build": "BROWSER_COVERAGE=1 npm run build && BROWSER_COVERAGE=1 npm run test:ci && node tests/coverage/report.mjs && node --test tests/coverage/reports.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
@@ -21,10 +25,13 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@bcoe/v8-coverage": "1.0.2",
+    "@jridgewell/trace-mapping": "0.3.31",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "monocart-coverage-reports": "3.3.3",
     "orval": "8.57.0",
     "prettier": "^3.6.2",
     "typescript": "7.1.2"

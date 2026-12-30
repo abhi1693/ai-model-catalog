@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { getSearchModelsUrl } from "../src/api/catalog";
 
 test("WebMCP tools expose real read-only catalog lookups when supported", async ({

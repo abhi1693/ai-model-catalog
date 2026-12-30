@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI Model Catalog Documentation"
+  short_description: "Write and verify AI Model Catalog guides and API examples"
+  default_prompt: "Use $ai-model-catalog-documentation to update and verify the public docs for this change."

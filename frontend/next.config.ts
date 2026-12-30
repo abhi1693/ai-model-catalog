@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import { networkInterfaces } from "node:os";
 
 const config: NextConfig = {
+  productionBrowserSourceMaps: process.env.BROWSER_COVERAGE === "1",
   devIndicators: false,
   allowedDevOrigins: [
     ...Object.values(networkInterfaces()).flatMap(
@@ -12,11 +13,17 @@ const config: NextConfig = {
     ),
   ],
   agentRules: false,
+  // Keep the original server address for internal Markdown rewrites.
+  skipProxyUrlNormalize: true,
   experimental: { agentUpgrade: false },
   async headers() {
     return [
       {
-        source: "/:path*",
+        // A Markdown response supplies its own canonical Link header.
+        source: "/((?!markdown/|.*\\.md$).*)",
+        missing: [
+          { type: "header", key: "accept", value: ".*text/markdown.*" },
+        ],
         headers: [
           {
             key: "Link",

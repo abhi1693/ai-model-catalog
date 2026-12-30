@@ -1,0 +1,250 @@
+.providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+.providers a {
+  padding: 22px;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+}
+.providers a:hover {
+  border-color: var(--accent);
+}
+.providers span:nth-child(3) {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.placeholder.profile-name {
+  width: 150px;
+  height: 24px;
+  margin-bottom: 9px;
+}
+.provider-loader {
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  padding: 22px;
+  height: 67px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.provider-loader .placeholder:nth-child(2) {
+  width: 40%;
+}
+.provider-loader .placeholder:last-child {
+  width: 54px;
+}
+
+.providers strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.providers a > :nth-child(n + 3) {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.providers a {
+  min-width: 0;
+}
+.providers {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+}
+@media (max-width: 410px) {
+  .providers a {
+    padding: 15px 13px;
+    gap: 9px;
+  }
+}
+
+.provider-search,
+.provider-name,
+.provider-links,
+.provider-links a,
+.back,
+.provider-totals,
+.provider-facts,
+.provider-types,
+.provider-setup,
+.provider-setup > div {
+  display: flex;
+  align-items: center;
+}
+.provider-search {
+  gap: 16px;
+  margin-bottom: 24px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.provider-search .search {
+  max-width: 510px;
+  min-width: 0;
+}
+.providers {
+  margin-bottom: 36px;
+}
+.title.profile-title {
+  margin: 24px 0 18px;
+}
+.back {
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.back:hover {
+  color: var(--accent);
+}
+.provider-intro {
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.provider-name {
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.provider-name h1 {
+  line-height: 1.2;
+  font-size: 29px;
+  margin-bottom: 3px;
+}
+.provider-name .logo {
+  width: 43px;
+  height: 43px;
+}
+.provider-name > div:first-of-type {
+  flex: 1;
+  min-width: 140px;
+  overflow-wrap: anywhere;
+}
+.provider-links {
+  gap: 10px;
+  margin-left: auto;
+}
+.provider-links a {
+  font-size: 13px;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--line);
+  font-weight: 520;
+}
+.provider-links a:hover {
+  border-color: #b5a8f4;
+  color: var(--accent);
+}
+.provider-facts {
+  gap: 12px 24px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+.provider-totals,
+.provider-types {
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+  gap: 10px 18px;
+}
+.provider-totals b {
+  font-weight: 650;
+  color: var(--ink);
+}
+.provider-totals button,
+.provider-totals button b {
+  color: #a33f23;
+}
+.provider-totals button[aria-pressed="true"],
+.provider-totals button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.provider-types {
+  gap: 6px;
+}
+.provider-types button {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 10px;
+  background: var(--soft);
+  border-radius: 6px;
+  color: #4f5161;
+}
+.provider-types button span {
+  margin-left: 8px;
+  color: var(--muted);
+}
+.provider-types button:hover,
+.provider-types button[aria-pressed="true"] {
+  background: #efebff;
+  color: var(--accent);
+}
+.provider-setup,
+.provider-setup > div {
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+.provider-setup {
+  margin-top: 15px;
+  gap: 9px 24px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.provider-setup code {
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+@media (max-width: 740px) {
+  .title.profile-title {
+    margin: 17px 0 15px;
+  }
+  .provider-name h1 {
+    font-size: 23px;
+  }
+  .provider-name .logo {
+    width: 36px;
+    height: 36px;
+  }
+  .provider-name {
+    gap: 10px;
+  }
+  .provider-links {
+    width: 100%;
+    gap: 7px;
+  }
+  .provider-links a {
+    justify-content: center;
+    padding: 8px 4px;
+    font-size: 12px;
+    flex: 1;
+    gap: 5px;
+  }
+  .provider-facts {
+    margin-top: 14px;
+  }
+  .provider-totals {
+    font-size: 12px;
+    gap: 4px 13px;
+  }
+  .provider-intro {
+    margin-bottom: 18px;
+    padding-bottom: 16px;
+  }
+  .provider-setup,
+  .provider-setup > div {
+    gap: 5px 8px;
+  }
+  .provider-setup code {
+    font-size: 11px;
+  }
+  .provider-search {
+    gap: 10px;
+    font-size: 12px;
+  }
+  .profile-title .fresh {
+    font-size: 11px;
+  }
+}

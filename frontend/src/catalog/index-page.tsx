@@ -2,6 +2,7 @@ import { getGetCatalogUrl, type BrowsePage } from "../api/catalog";
 import { publicApiOrigin } from "../api/endpoints";
 import { notFound } from "next/navigation";
 import { modelPath } from "./format";
+import type { Section } from "./layout";
 import { Browser } from "./browser";
 import { origin, firstPage } from "./site";
 import { Structured } from "./structured";
@@ -10,7 +11,7 @@ export async function IndexPage({
   section,
   provider = "",
 }: {
-  section: "Models" | "Providers" | "Deprecations";
+  section: Section;
   provider?: string;
 }) {
   const base = await origin();

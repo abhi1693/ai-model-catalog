@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "generate": "orval --config orval.config.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "playwright test",
     "test:architecture": "node --test tests/atomic-architecture.test.mjs",
     "test:ci": "playwright test --config playwright.ci.config.ts",

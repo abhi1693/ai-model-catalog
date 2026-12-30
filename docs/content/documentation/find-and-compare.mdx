@@ -1,0 +1,59 @@
+---
+title: "Find and compare models"
+slug: /find-and-compare/
+sidebar_class_name: doc-browse
+description: "Filter by provider, capabilities, modalities, parameters and context size. Open the exact listing behind a price."
+---
+
+import { CatalogLink } from "@site/src/server";
+import ServerCode from "@site/src/ServerCode";
+
+Open <CatalogLink>Models</CatalogLink> and search for `inkling`. Each row describes one model on one host. Check the **Provider** column before copying an ID or quoting a price.
+
+![An Inkling search showing the Cerebras listing and its input and output prices](./images/search.png)
+
+## Narrow the results
+
+1. Open **All providers** and type `Cerebras`. Select the matching provider.
+2. Open **Capabilities** and select **Tools** and **Vision**. Each result must support both.
+3. Use **Filters** to narrow the list by input or output format, minimum context, model type, protocol or supported parameters.
+
+If you know a provider but not its model IDs, start on <CatalogLink path="/providers">Providers</CatalogLink>. Open a profile for the host’s model list, API details and documentation links.
+
+## Open the exact listing
+
+Select the **model name** for a quick view. Select its **ID** for a shareable specification. Use the copy button beside the ID to keep any namespace intact.
+
+The pair `provider` and `upstream_id` identifies the listing. A `canonical_id` links offerings to the same underlying model. Prices, token limits and API support can differ across those offerings.
+
+## Compare listings
+
+In <CatalogLink>Models</CatalogLink>, select **+** beside the first listing. Search for a second model and select **+** again. Your selections survive changes to the search and filters.
+
+Choose **Compare 2 models** to open the comparison. You can select up to five listings.
+
+![Comparison of Inkling 2 Small and OpenAI GPT OSS on Cerebras with text prices and limits](./images/compare.png)
+
+In this example, Inkling has the lower input price and GPT OSS has the lower output price. For a workload with long responses, compare the cost of a typical request using [both token counts](./prices.mdx#estimate-a-text-request).
+
+### Compare by ID
+
+Send one `ids` value per listing in the order you want to display them.
+
+<ServerCode language="bash" title="Compare two Cerebras listings">{`curl -fsS '{server}/v1/compare?ids=cerebras/inkling-2-small&ids=cerebras/gpt-oss-120b'`}</ServerCode>
+
+Each value starts with the provider ID and a slash. Keep all remaining slashes in the upstream ID. The [comparison response](/api-reference/models/compare-models/) returns the listings in request order.
+
+A 404 means at least one listing could not be found. [Look up its ID](#open-the-exact-listing) on that host. A 422 means the request failed validation, for example because it contained only one ID.
+
+## Search from a terminal
+
+<ServerCode language="bash" title="Models with image input and tools">{`curl -fsS '{server}/v1/search?capability=tools&capability=vision&input=image&min_context=64000&limit=5'`}</ServerCode>
+
+Read `results` for compact matches. If `has_more` is true, add `offset=5` to read the next five. [Search models](/api-reference/models/search-models/) returns five matches by default. [Browse catalog](/api-reference/models/browse-catalog/) returns twenty with the available filters. Both accept a limit of 1 to 50.
+
+Repeat `capability` or `parameter` to require every selection. Use `type=chat,image` to include either model type. Sort on `Model`, `Provider`, `Input`, `Output`, `Context` or `Status` with optional `descending=true`.
+
+## Subscription listings
+
+The default list covers API access. To include subscription channels, use `include=openai-codex,openai-chatgpt,google-ai-plan` or a subset of these IDs. An exact provider lookup also opts in to that channel. A listing with `access=oauth_plan` has no per-token API tariff.

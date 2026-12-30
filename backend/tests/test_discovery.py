@@ -261,6 +261,44 @@ def test_native_mcp_still_validates_the_host_and_browser_origin(client, monkeypa
         assert response.status_code == expected
 
 
+def test_docs_can_read_catalog_data_without_granting_mcp_access(client, monkeypatch):
+    path = "/v1/search"
+    local = {"host": "192.168.42.16:8100", "origin": "http://192.168.42.16:3100"}
+    assert client.get(path, headers=local).status_code == 200
+    assert (
+        client.get(path, headers={**local, "host": "192.168.42.17:8100"}).status_code
+        == 403
+    )
+    assert client.post("/mcp", headers=local).status_code == 403
+    monkeypatch.setenv("CATALOG_SITE_URL", "https://models.wardnai.dev")
+    monkeypatch.setenv("CATALOG_API", "https://models-api.wardnai.dev")
+    monkeypatch.setenv("CATALOG_DOCS_URL", "https://docs.wardnai.dev/models/")
+    docs = {"host": "models-api.wardnai.dev", "origin": "https://docs.wardnai.dev"}
+    result = client.get(path, headers=docs)
+    assert result.status_code == 200
+    assert result.headers["access-control-allow-origin"] == docs["origin"]
+    assert client.options(
+        path, headers={**docs, "access-control-request-method": "GET"}
+    ).is_success
+    assert not client.options(
+        path, headers={**docs, "access-control-request-method": "POST"}
+    ).is_success
+    assert client.post(path, headers=docs).status_code == 403
+    assert client.post("/mcp", headers=docs).status_code == 403
+    for denied in [
+        local,
+        {**docs, "origin": "https://docs.wardnai.dev.evil.test"},
+        {**docs, "origin": "https://docs.wardnai.dev:8443"},
+    ]:
+        assert client.get(path, headers=denied).status_code == 403
+    monkeypatch.setenv("CATALOG_DOCS_URL", "https://docs.wardnai.dev:443/collections")
+    assert client.get(path, headers=docs).status_code == 200
+    monkeypatch.setenv("CATALOG_DOCS_URL", "https://test@docs.wardnai.dev/")
+    assert client.get(path, headers=docs).status_code == 403
+    monkeypatch.setenv("CATALOG_DOCS_URL", "https://docs.wardnai.dev:bad/")
+    assert client.get(path, headers=docs).status_code == 403
+
+
 def test_browser_cors_uses_the_requested_host_and_exposes_revalidation_headers(
     client, monkeypatch
 ):

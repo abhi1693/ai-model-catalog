@@ -18,8 +18,14 @@ behavior. Record why public instructions remain accurate when no update is requi
 
 ## Give each section a purpose
 
-- Start [the README](../../../README.md) with a working local request and what to inspect.
-  Keep setup, configuration, endpoint reference and troubleshooting easy to find independently.
+- Keep [the README](../../../README.md) short. Lead [Quick Start](../../../docs/content/documentation/quick-start.mdx)
+  with a working lookup and what to inspect. Keep instructions in the docs site.
+- Evaluate documentation impact for each change. Update only the affected guides, examples or
+  reference entries when reader-facing behavior changes. Add a page to `docs/sidebars.js` only
+  when the task warrants one. For internal changes, record why no update is needed without
+  creating a token documentation diff.
+- Generate the grouped API reference from `frontend/openapi.json`. Maintain inputs and selected
+  response fields in `docs/src/openapi/guide.js`. Never edit generated operation pages by hand.
 - Use provider and exact upstream ID, public data, unambiguous currency and units. Show how
   consumers recognize missing or stale data. Link official evidence for retirement or price claims.
   Keep temporary observations out of reusable examples.
@@ -28,7 +34,8 @@ behavior. Record why public instructions remain accurate when no update is requi
 
 ## Check the result
 
-Run changed examples with the documented prerequisites. Use an isolated API and local upstream
+Run `npm --prefix docs run ci:coverage` and `npm --prefix docs run build`. Test the mounted site
+at the configured docs URL. Run changed examples with the documented prerequisites. Use an isolated API and local upstream
 fixtures for deterministic success and failure cases. Validate local links, generated references
 and [the gateway example](../../../backend/examples/gateway_feed.py) when affected. Check the
 rendered pages, discovery links and code blocks on mobile and desktop. Compare the result with

@@ -1,0 +1,14 @@
+**
+!docs/
+!docs/package*.json
+!docs/*.js
+!docs/site.cjs
+!docs/src/**
+!docs/scripts/**
+!docs/Caddyfile
+!docs/static/**
+!docs/content/**
+!frontend/
+!frontend/openapi.json
+docs/content/operations/
+docs/static/openapi.json

@@ -7,7 +7,8 @@ inapplicable impacts. Do not replace the template with a custom format. -->
 
 ## What changed
 
-<!-- Describe the behavior reviewers should expect. Call out important design choices. -->
+<!-- Describe the behavior reviewers should expect. Link any affected docs pages or explain
+why the existing instructions still apply. Call out important design choices. -->
 
 ## Verification
 

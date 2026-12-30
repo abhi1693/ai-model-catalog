@@ -23,6 +23,6 @@ directory and deterministic HTTP responses for tests. Keep real snapshots and cr
    reader against existing data in an isolated copy. Describe recovery, rollout order and any
    irreversible steps before a real change. Preserve the original volume.
 
-Use [the refresh guide](../../../API.md#correct-a-missing-price) for reviewed corrections.
+Use [the refresh guide](../../../docs/content/documentation/corrections.mdx) for reviewed corrections.
 Test exact provider and model matching, effective dates, expiry, precedence and the difference between
 filling a missing table and replacing an existing one.

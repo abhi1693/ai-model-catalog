@@ -1,0 +1,7 @@
+node_modules/
+.docusaurus/
+build/
+
+/content/operations/
+/static/openapi.json
+/reports/

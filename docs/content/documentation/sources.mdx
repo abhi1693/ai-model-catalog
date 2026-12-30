@@ -1,0 +1,61 @@
+---
+title: "Where the data comes from"
+slug: /sources/
+sidebar_class_name: doc-sources
+description: "Trace a rate to a direct feed, a directory or a reviewed correction. See how exact matches and conflicting fields are resolved."
+sidebar_label: Sources and matching
+---
+
+import ServerCode from "@site/src/ServerCode";
+
+A **provider** is the host serving the model. A **listing** is one model on that host. If two hosts serve the same underlying model, each can set its own price, context limit and request format.
+
+## Trace one listing
+
+<ServerCode language="bash" title="Download the Cerebras catalog">{`curl -fsS '{server}/v1/providers/cerebras.json'`}</ServerCode>
+
+Find `inkling-2-small` in `models`. Follow the URLs on the listing to see which sources supplied it.
+
+| Field | What it tells you |
+| --- | --- |
+| `source` | Who supplied the listing and its upstream ID |
+| `price_source` | Where the published rates came from |
+| `metadata_source` | Which directory enriched a direct listing |
+| `notice_source` | Where to check a retirement or replacement |
+| `price_review` | When a manual correction was reviewed, why it applies and when it expires |
+
+The same URL can appear in several fields. Match a feed URL to `sources[].url` for its [last successful check](./freshness.mdx). A manual review can cite a page outside the scheduled feeds.
+
+## Which sources are checked?
+
+| Source | What the catalog uses |
+| --- | --- |
+| [Cerebras public models](https://api.cerebras.ai/public/v1/models) | Model IDs, prompt and completion prices, limits, supported parameters, capability flags and status |
+| [OpenRouter models](https://openrouter.ai/api/v1/models) | Listings from its default endpoint, modalities, supported parameters, limits, usable token tariffs and expiration dates |
+| [Models.dev](https://github.com/anomalyco/models.dev#experimental-v2) | Provider directory, listings, detailed billing rules, formats, API protocols and request limits |
+| [Lab metadata](https://models.dev/models.json?type=all) | Shared model facts such as release dates, licenses, weights and reported benchmarks |
+| [OpenAI](https://developers.openai.com/api/docs/deprecations), [Anthropic](https://platform.claude.com/docs/en/about-claude/model-deprecations) and [Google](https://aistudio.google.com/docs/deprecations) | Published model deprecations, retirement dates and replacement IDs |
+
+The number of providers in the directory is larger than the number of direct integrations. For a new listing, always check its source before assuming that the catalog contacted that provider directly.
+
+## Match a provider and model
+
+<ServerCode language="bash" title="List provider IDs">{`curl -fsS '{server}/v1/providers.json'`}</ServerCode>
+
+Use `id` for API requests. Each entry includes a display `name` and a model `count`. Some directory IDs have a catalog alias. For example, `google` maps to `gemini`, `fireworks-ai` to `fireworks` and `togetherai` to `together`. The directory’s original ID appears as `source_id` where available.
+
+The catalog joins records on **provider ID and exact upstream model ID**. It keeps slashes, namespaces and dated versions. A shared name or `canonical_id` can help you compare listings, but neither gives permission to copy a price from another host.
+
+## Resolve conflicting data
+
+1. **Start with the direct listing.** Its name, status and declared support flags take priority. An explicit `false` survives even if the directory says `true`.
+2. **Fill gaps from an exact directory match.** The catalog can add missing limits, request formats, protocols and metadata. Directory listings without a direct match remain separate offerings.
+3. **Choose a rate table.** A direct text price takes priority as a pair. The catalog drops directory text overrides and multipliers that would change that tariff. Other modalities can still have separate rates. If a Cerebras listing lacks the pair, a matching directory table can supply it.
+4. **Apply a matching notice.** A provider announcement can replace the listing’s status, retirement date and suggested replacements.
+5. **Apply a reviewed correction** when its exact ID, mode and date window allow it. [Read the correction rules](./corrections.mdx).
+
+### Why a price can stay blank
+
+OpenRouter can publish variable prices or separate request fees. The direct adapter leaves the text price unknown when it cannot represent that tariff or a whole tier. It also disables the directory fallback for that direct listing. Substituting a fixed price could understate the bill.
+
+A subscription can provide model access without a per-token API tariff. These listings use `access=oauth_plan` and [require an explicit selection](./find-and-compare.mdx#subscription-listings).

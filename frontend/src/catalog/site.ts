@@ -42,12 +42,41 @@ export async function origin() {
   return localOrigin((await headers()).get("host")) ?? "http://localhost:3000";
 }
 
+export function docsUrl(site: string) {
+  const configured = process.env.CATALOG_DOCS_URL;
+  if (!configured && !process.env.CATALOG_SITE_URL) {
+    const local = new URL("/models/", site);
+    local.port = "3100";
+    return local.href;
+  }
+  const url = new URL(configured || "https://docs.wardnai.dev/models/");
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  )
+    throw new Error(
+      "CATALOG_DOCS_URL must be an HTTP(S) URL without credentials, query or fragment",
+    );
+  if (!url.pathname.endsWith("/")) url.pathname += "/";
+  return url.href;
+}
+
 export async function metadata(
   title: string,
   description: string,
   path: string,
 ): Promise<Metadata> {
-  const url = (await origin()) + path;
+  const site = await origin();
+  const url = site + path;
+  const image = {
+    url: site + "/catalog-card.png",
+    width: 1200,
+    height: 630,
+    alt: "AI Model Catalog by Wardn AI. Compare model prices, capabilities and retirement dates.",
+  };
   return {
     title,
     description,
@@ -63,7 +92,8 @@ export async function metadata(
       description,
       url,
       siteName: "AI Model Catalog",
+      images: [image],
     },
-    twitter: { card: "summary", title, description },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }

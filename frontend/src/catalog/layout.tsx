@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { PageLayout } from "../ui/templates/page-layout";
-import { Braces } from "lucide-react";
+import { BookOpen, Braces } from "lucide-react";
 import { getGetCatalogUrl } from "../api/catalog";
+import { docsUrl } from "./site";
 
 const pages = {
   Models: "/",
@@ -19,11 +20,13 @@ const navigation = Object.entries(pages).map(([name, href]) => ({
 export function CatalogLayout({
   section,
   apiOrigin,
+  site,
   standalone,
   children,
 }: {
   section: Section;
   apiOrigin: string;
+  site: string;
   standalone?: boolean;
   children: ReactNode;
 }) {
@@ -41,6 +44,14 @@ export function CatalogLayout({
         ),
         actions: (
           <>
+            <a
+              href={docsUrl(site)}
+              aria-label="Catalog docs"
+              title="Catalog docs"
+            >
+              <BookOpen size={17} />
+              <span>Docs</span>
+            </a>
             <a href={apiOrigin + getGetCatalogUrl()} aria-label="Catalog JSON">
               <Braces size={17} />
               <span>JSON</span>

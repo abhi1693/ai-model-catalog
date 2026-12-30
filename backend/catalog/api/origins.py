@@ -13,6 +13,7 @@ PRIVATE_NETWORKS = tuple(
     IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 )
 DEV_SITE_PORT = 3000
+DEV_DOCS_PORT = 3100
 
 
 def local_address(host: str) -> str | None:
@@ -34,26 +35,54 @@ def local_address(host: str) -> str | None:
     return address if any(ip in network for network in PRIVATE_NETWORKS) else None
 
 
-def allowed_request(headers: Headers) -> bool:
+def docs_origin(configured: str) -> str | None:
+    """Browsers send the origin without the documentation mount path."""
+    try:
+        docs = urlsplit(configured)
+        port = docs.port
+    except ValueError:
+        return None
+    defaults = {"http": 80, "https": 443}
+    if (
+        docs.scheme not in defaults
+        or not docs.hostname
+        or docs.username is not None
+        or docs.query
+        or docs.fragment
+    ):
+        return None
+    host = f"[{docs.hostname}]" if ":" in docs.hostname else docs.hostname
+    if port is not None and port != defaults[docs.scheme]:
+        host = f"{host}:{port}"
+    return f"{docs.scheme}://{host}"
+
+
+def allowed_request(headers: Headers, *, docs_read: bool = False) -> bool:
     hosts = headers.getlist("host")
     origins = headers.getlist("origin")
     if len(hosts) != 1 or len(origins) > 1:
         return False
     host = hosts[0].lower()
     local = local_address(host)
-    if not local and host != urlsplit(os.getenv("CATALOG_API", "")).netloc.lower():
-        return False
-    if not host:
+    api = urlsplit(os.getenv("CATALOG_API", "")).netloc.lower()
+    if not host or (not local and host != api):
         return False
     if not origins:
         return True  # Native MCP clients can omit Origin.
     origin = origins[0].lower()
+    configured = os.getenv("CATALOG_DOCS_URL")
+    if docs_read and configured and origin == docs_origin(configured):
+        return True
     if public := os.getenv("CATALOG_SITE_URL"):
         return origin == public.rstrip("/").lower()
-    return bool(local) and origin in {
-        f"http://{host}",
-        f"http://{local}:{DEV_SITE_PORT}",
-    }
+    if not local:
+        return False
+    ports = [DEV_SITE_PORT]
+    if docs_read and not configured:
+        ports.append(DEV_DOCS_PORT)
+    return origin == f"http://{host}" or any(
+        origin == f"http://{local}:{port}" for port in ports
+    )
 
 
 class BrowserAccess:
@@ -70,7 +99,12 @@ class BrowserAccess:
         if "origin" not in headers and scope["path"].rstrip("/") != "/mcp":
             await self.app(scope, receive, send)
             return
-        if not allowed_request(headers):
+        docs_read = scope["path"].startswith("/v1/") and scope["method"] in {
+            "GET",
+            "HEAD",
+            "OPTIONS",
+        }
+        if not allowed_request(headers, docs_read=docs_read):
             await Response("Invalid Host or Origin", status_code=403)(
                 scope, receive, send
             )
@@ -78,7 +112,7 @@ class BrowserAccess:
         cors = CORSMiddleware(
             self.app,
             allow_origins=headers.getlist("origin"),
-            allow_methods=["GET", "HEAD", "POST"],
+            allow_methods=["GET", "HEAD"] if docs_read else ["GET", "HEAD", "POST"],
             allow_headers=[
                 "If-None-Match",
                 "MCP-Protocol-Version",

@@ -1,0 +1,45 @@
+---
+title: "How the catalog validates data"
+slug: /validation/
+sidebar_class_name: doc-directory
+description: "What a refresh checks before publishing, how Models.dev updates are verified and what data quality checks can and cannot detect."
+sidebar_label: Validation and fallback
+---
+
+Before replacing a source snapshot, the collector checks its shape, identifiers and values. A failed check stops that update from replacing the last usable copy. Each source has its own check time.
+
+## Check the records
+
+| Input | Examples of rejected data |
+| --- | --- |
+| Direct provider feed | Empty list, duplicate provider and model pairs, or a listing belonging to another provider |
+| Prices and limits | Negative or non-finite monetary amounts, non-positive billing quantities, or invalid tier thresholds |
+| Directory | Conflicting provider aliases, mismatched provider or model IDs, an empty provider, or a recommended protocol absent from the model’s API list |
+| Lab metadata | A model key that differs from the record’s ID |
+| Retirement notices | An empty set of notices or an invalid date where a date is required |
+
+The parsers handle some gaps without rejecting the feed. For example, a missing completion price can leave the text table blank. A documented zero remains zero. Unsupported parameters and unknown ones have different meanings in the [model response](./prices.mdx#interpret-limits-and-support).
+
+## Verify directory updates
+
+The collector reads the [Models.dev experimental index](https://github.com/anomalyco/models.dev#experimental-v2) and checks the provider identities before choosing how much to download.
+
+1. **First sync or more than 12 changed providers.** Download the complete directory. Check the provider set against the index, then compare each provider’s name, number of models and model types.
+2. **Up to 12 changed providers.** Reuse unchanged providers, remove those absent from the new index and fetch the changed files, up to four at a time. Check the decoded byte length and the first 16 hexadecimal characters of the SHA-256 digest against the upstream index. Apply the same per-provider checks as for a complete download.
+3. **HTTP 304.** When the stored ETag still matches, reuse the directory and advance its successful check time.
+
+If one changed file fails validation, the catalog keeps the previous directory as a unit. It does not publish a mix of partially updated files from that attempt. Direct feeds and notices can still update independently.
+
+### What if the experimental feed is down?
+
+With a valid cached directory, the collector keeps it and marks it stale. Without one, it tries the [stable feed](https://models.dev/api.json). This fallback has fewer fields and skips hosts handled by direct adapters. Protocol details, billing conditions and lab metadata may be unavailable.
+
+## Publish a revision
+
+Each backend process assembles the results after the concurrent checks finish. It applies [eligible corrections](./corrections.mdx), builds search and provider views as needed and reuses them for the current revision.
+
+A [provider file](/api-reference/downloads/get-provider-shard/) sorts listings by upstream ID and omits check times. The catalog publishes a **full SHA-256** for that file. This is separate from the short digest used when checking incoming directory files. An importer can distinguish a new source check from a change to the listing itself.
+
+## What still needs judgment?
+
+A well-formed rate can still be wrong. A checksum confirms that bytes match an index, and a timestamp confirms when the feed was checked. Neither verifies a provider’s invoice, your negotiated discount or access to a model. For a billing discrepancy, compare the [source and review record](./sources.mdx#trace-one-listing) with the terms for your account.

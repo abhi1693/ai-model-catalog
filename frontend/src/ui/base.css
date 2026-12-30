@@ -93,6 +93,18 @@ h1 {
   font-weight: 600;
 }
 @media (max-width: 640px) {
+  .links {
+    gap: 4px;
+  }
+  .links a {
+    justify-content: center;
+    width: 32px;
+    height: 38px;
+  }
+  .brand {
+    font-size: clamp(15px, 4.6vw, 18px);
+    gap: 7px;
+  }
   .links span:not(.logo) {
     display: none;
   }

@@ -2,6 +2,35 @@ import { apiOrigin } from "./api";
 import { expect, test } from "./fixtures";
 import { getGetModelUrl, getSearchModelsUrl } from "../src/api/catalog";
 
+test("social crawlers get the catalog card on list, provider and model pages", async ({
+  request,
+  baseURL,
+}) => {
+  const image = new URL("/catalog-card.png", baseURL).href;
+  const card = await request.get(image);
+  expect(card.status()).toBe(200);
+  expect(card.headers()["content-type"]).toBe("image/png");
+  const bytes = await card.body();
+  expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1200, 630]);
+  for (const path of [
+    "/",
+    "/providers",
+    "/providers/cerebras",
+    "/deprecations",
+    "/models/cerebras/inkling-2-small",
+  ]) {
+    const html = await (
+      await request.get(path, { headers: { "user-agent": "Twitterbot" } })
+    ).text();
+    const head = html.split("</head>")[0];
+    expect(head).toContain('property="og:image" content="' + image + '"');
+    expect(head).toContain('property="og:image:width" content="1200"');
+    expect(head).toContain('property="og:image:height" content="630"');
+    expect(head).toContain('name="twitter:card" content="summary_large_image"');
+    expect(head).toContain('name="twitter:image" content="' + image + '"');
+  }
+});
+
 test("crawlers can discover useful HTML, model facts and provider pages without JavaScript", async ({
   browser,
   baseURL,

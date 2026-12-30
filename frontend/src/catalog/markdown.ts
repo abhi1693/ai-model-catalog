@@ -16,6 +16,7 @@ import {
 } from "../api/catalog";
 import { charges, condition, factors } from "./rules";
 import { label, modelPath, rateUnit } from "./format";
+import { docsUrl } from "./site";
 
 function inline(value: string) {
   return value
@@ -75,6 +76,9 @@ export function indexText(base: string) {
     "",
     "## Agent access",
     "",
+    "- [Documentation](" +
+      docsUrl(base) +
+      "llms.txt) covers API requests, data sources, corrections and integration.",
     "- [MCP](" +
       api +
       "/mcp) supports read-only Streamable HTTP. Use search_models (query for free text), get_model, compare_models and find_replacements.",

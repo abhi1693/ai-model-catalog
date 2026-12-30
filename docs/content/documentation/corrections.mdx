@@ -1,0 +1,58 @@
+---
+title: "Correct a missing or inaccurate price"
+slug: /corrections/
+sidebar_class_name: doc-corrections
+description: "Report a rate discrepancy with evidence, choose between filling a gap and replacing a table, and verify a time-limited correction."
+sidebar_label: Price corrections
+---
+
+import ServerCode from "@site/src/ServerCode";
+
+A blank price can be accurate. First check whether the model charges by image, second or search, belongs to a subscription, or has variable pricing. The [full listing](/api-reference/models/get-model/) shows the billing rules that a token price alone cannot describe.
+
+## Report a discrepancy
+
+1. Copy the **provider ID** and **upstream model ID**. Include the link to the full specification.
+2. Record `price_source` and the matching `checked_at` and `stale` values. Check `details.rates` and `details.multipliers`.
+3. Link to the provider’s public tariff. State the currency, quantity, modality, service tier and date. Include both the observed and expected rates.
+4. [Open a bug report](https://github.com/abhi1693/ai-model-catalog/issues/new/choose). Leave out account details, credentials and private invoices.
+
+If the provider already publishes the right price in a machine-readable feed, fixing the adapter will pick up future changes too. A reviewed correction covers a specific gap while the normal source catches up.
+
+## Choose a correction
+
+| Mode | When it applies |
+| --- | --- |
+| `fill_missing` | The exact API listing exists and has neither a token table nor other supplied rates. Once the feed supplies rates, it takes priority again. |
+| `replace` | The reviewed table supersedes the existing price and clears detailed rates and multipliers for the review window. Use only when the complete tariff fits the replacement table. |
+
+A correction cannot create a new model or attach an API tariff to a subscription. One model can have at most one active rule at a time.
+
+## Review a rule
+
+The catalog reads [prices.json](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/overrides/prices.json) as an array. This example illustrates a fallback for Inkling 2 Small. Cerebras normally supplies the rate directly.
+
+```json title="Example review"
+[
+  {
+    "provider": "cerebras",
+    "upstream_id": "inkling-2-small",
+    "mode": "fill_missing",
+    "source": "https://api.cerebras.ai/public/v1/models",
+    "reviewed": "2026-12-30",
+    "expires": "2027-01-30",
+    "reason": "Use the reviewed public token prices if the feed omits the table.",
+    "prices": { "input": "0.19", "output": "1.50" }
+  }
+]
+```
+
+Use a public HTTPS source without credentials. Verify the rates and choose review dates for the actual change. UTC dates include the review day and exclude the expiry day. In this example January 29 is the last eligible day.
+
+## Verify the result
+
+<ServerCode language="bash" title="Inspect the effective price with jq">{`curl -fsS '{server}/v1/model?provider=cerebras&upstream_id=inkling-2-small' | jq '.models[0] | {prices, price_source, price_review}'`}</ServerCode>
+
+When the rule applies, `price_review` shows the reason and dates. The backend checks the file and UTC date when serving a revision. A changed file or new day can change a price before the next upstream refresh. After expiry, the underlying rates apply again, even if that leaves a blank price.
+
+An unreadable file, invalid rule or overlapping active rules can return HTTP `503` with `Price corrections require review`. Fix the file and repeat the lookup. A consumer using a saved copy should also check the expiry date before quoting a rate.

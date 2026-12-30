@@ -1,0 +1,44 @@
+---
+title: "UI and accessibility"
+slug: /interface/
+sidebar_class_name: doc-accessibility
+description: "Use the catalog with a keyboard, report access barriers and maintain the shared UI layers in Next.js."
+sidebar_label: UI and accessibility
+---
+
+Model pages are readable without JavaScript. Search, filters, copying an ID and comparing selections require JavaScript. You can also use the [JSON API](../api-reference/index.mdx) and [Markdown exports](./agents.mdx#read-markdown).
+
+## Report an accessibility barrier
+
+[Open a bug report](https://github.com/abhi1693/ai-model-catalog/issues/new?template=bug_report.yml) and mention accessibility in the title. Include the page URL, the task you were trying to complete and what happened. Browser, device, zoom level and assistive technology details help reproduce the issue.
+
+Remove personal information from screenshots and logs. Follow the [security policy](https://github.com/abhi1693/ai-model-catalog/blob/master/SECURITY.md) for sensitive reports. Prioritize barriers that block a task without an accessible workaround.
+
+## Work with the shared UI
+
+The Next.js [App Router](https://github.com/abhi1693/ai-model-catalog/tree/master/frontend/src/app) supplies pages. The [catalog feature](https://github.com/abhi1693/ai-model-catalog/tree/master/frontend/src/catalog) owns model data, React Query, filters and provider rules. The [shared UI](https://github.com/abhi1693/ai-model-catalog/tree/master/frontend/src/ui) contains reusable components.
+
+| Layer | Responsibility |
+| --- | --- |
+| Atoms | One visual primitive or control such as `Button`, `Badge` or `Skeleton` |
+| Molecules | A single task such as `Picker`, `CopyField`, `Pagination` or `SearchField` |
+| Organisms | A complete interaction or section such as `ResultsTable`, `Dialog` or `PageHeader` |
+| Templates | Page structure with slots, such as `PageLayout` |
+
+Each layer can use its own or simpler layers. Keep app routes, generated API types and catalog decisions in the feature. For example, `ModelTable` supplies rows, sort actions and price formatting. `ResultsTable` renders the accessible headings and structure. Place each shared component in a kebab-case file.
+
+## Compose an accessible page
+
+- Pass branding, navigation and actions through `CatalogLayout`. Use links for navigation and buttons for actions. Give an icon-only button an accessible name. Set `type="submit"` explicitly for submission.
+- Give `Picker` labeled options. Enable search for long provider lists and multiple selection for capabilities. Supply artwork through `renderIcon`.
+- Give `CopyField` the value and a label describing it. Keep the icon visible. Test keyboard feedback and the fallback on a LAN preview.
+- Mount `Dialog` while open. Give its title a unique ID, place the heading first in the focus order and keep the opener mounted for focus return.
+- Reserve space with a `Skeleton` in each loading component. Keep the current results and selected filters visible during background checks. Announce loading and error states and respect reduced motion.
+
+`tokens.css` defines colors, focus indicators and control dimensions. `base.css` owns the shell and `controls.css` owns shared controls. Keep model, price and provider layout rules with their features. `globals.css` sets the import order.
+
+## Verify an interaction
+
+Run `npm --prefix frontend run test:architecture` for import boundaries. Use [Playwright](https://github.com/abhi1693/ai-model-catalog/tree/master/frontend/tests) for keyboard navigation, focus return, accessible labels, reduced motion, narrow layouts and selected pages without JavaScript. Check the affected workflow at increased zoom and with assistive technology.
+
+A simulated mobile viewport cannot verify a physical device. Browser automation and Lighthouse alone cannot establish accessibility conformance or screen reader support.

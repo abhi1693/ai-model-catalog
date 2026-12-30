@@ -1,0 +1,117 @@
+const { themes } = require("prism-react-renderer");
+
+const { url, baseUrl, apiOrigin, siteOrigin } = require("./site.cjs");
+const repository = "https://github.com/abhi1693/ai-model-catalog";
+const container = process.env.DOCS_GTM_ID;
+
+require("./src/openapi/generate")();
+
+/** @type {import('@docusaurus/types').Config} */
+module.exports = {
+  title: "AI Model Catalog",
+  tagline: "Model prices, capabilities and retirement dates by provider",
+  customFields: { apiOrigin, siteOrigin },
+  url,
+  baseUrl,
+  trailingSlash: true,
+  favicon: "wardn-ai.svg",
+  headTags:
+    container && /^GTM-[A-Z0-9]+$/.test(container)
+      ? [
+          {
+            tagName: "script",
+            attributes: {
+              async: true,
+              src: "https://www.googletagmanager.com/gtm.js?id=" + container,
+            },
+          },
+          {
+            tagName: "script",
+            attributes: {},
+            innerHTML: `window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());`,
+          },
+        ]
+      : [],
+  onBrokenLinks: "throw",
+  onBrokenAnchors: "throw",
+  markdown: {
+    format: "detect",
+    hooks: { onBrokenMarkdownLinks: "throw" },
+  },
+  presets: [
+    [
+      "classic",
+      {
+        blog: false,
+        sitemap: { ignorePatterns: [baseUrl + "search/**"] },
+        docs: {
+          path: "content",
+          routeBasePath: "/",
+          sidebarPath: "./sidebars.js",
+        },
+        theme: { customCss: "./src/css/custom.css" },
+      },
+    ],
+  ],
+  themes: [
+    [
+      "@easyops-cn/docusaurus-search-local",
+      {
+        indexBlog: false,
+        docsRouteBasePath: "/",
+      },
+    ],
+  ],
+  themeConfig: {
+    image: "docs-card.png",
+    metadata: [
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      {
+        property: "og:image:alt",
+        content: "AI Model Catalog documentation by Wardn AI",
+      },
+      {
+        name: "twitter:image:alt",
+        content: "AI Model Catalog documentation by Wardn AI",
+      },
+    ],
+    colorMode: { respectPrefersColorScheme: true },
+    navbar: {
+      title: "AI Model Catalog",
+      logo: { alt: "", src: "wardn-ai.svg" },
+      items: [
+        {
+          type: "docSidebar",
+          sidebarId: "documentation",
+          label: "Documentation",
+          className: "nav-docs",
+          position: "left",
+        },
+        {
+          type: "docSidebar",
+          sidebarId: "apiReference",
+          label: "API Reference",
+          className: "nav-api-reference",
+          position: "left",
+        },
+        { type: "custom-catalog", position: "right" },
+        { type: "search", position: "right" },
+        {
+          href: repository,
+          label: "GitHub",
+          "aria-label": "GitHub",
+          className: "nav-github",
+          position: "right",
+        },
+      ],
+    },
+    prism: {
+      theme: themes.github,
+      darkTheme: themes.dracula,
+      additionalLanguages: ["bash", "python", "typescript"],
+    },
+  },
+};

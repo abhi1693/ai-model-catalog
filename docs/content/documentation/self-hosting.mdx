@@ -1,0 +1,90 @@
+---
+title: "Run your own catalog"
+slug: /self-hosting/
+sidebar_class_name: doc-install
+description: "Start all three services with Docker Compose Watch, test from a LAN device, set public URLs and troubleshoot failed source checks."
+sidebar_label: Self-hosting
+---
+
+You need Git, Docker Compose with Watch support and internet access for the first sync. The collectors use public sources. No provider API key or paid inference request is required.
+
+## Start the local preview
+
+```bash
+git clone --depth 1 https://github.com/abhi1693/ai-model-catalog.git
+cd ai-model-catalog
+docker compose up --build --watch
+```
+
+Wait for the backend to finish its first refresh. In another terminal, check one listing.
+
+```bash
+curl -fsS 'http://127.0.0.1:8100/v1/model?provider=cerebras&upstream_id=inkling-2-small'
+```
+
+A successful request returns a `models` array and the associated `sources`. Open the local services in a browser.
+
+| Service | Local address |
+| --- | --- |
+| Catalog | [localhost:3000](http://localhost:3000/) |
+| JSON API | [localhost:8100/v1/providers.json](http://localhost:8100/v1/providers.json) |
+| Documentation | [localhost:3100/models/](http://localhost:3100/models/) |
+
+Compose Watch syncs edits to the app, collectors, corrections, guides and assets. It restarts the affected service for configuration changes and rebuilds it for dependency changes. Restart the Compose Watch command after editing `compose.yaml` or `.env`.
+
+The `snapshots` volume holds the last validated feed files across restarts. Keep it when investigating an outage. Deleting it removes the fallback copies.
+
+## Open the preview from another device
+
+Leave the public URL variables unset. Open `http://<host-ip>:3000` or `http://<host-ip>:3100/models/` using the development machine’s private IPv4 address. Both the app and **Try it** contact port 8100 directly on that machine.
+
+The preview listens on all IPv4 interfaces. Limit access to a trusted network and allow the three ports from your test device. A browser on your phone resolves `localhost` to the phone itself.
+
+## Configure public URLs
+
+Set these values in your deployment environment. The [example environment file](https://github.com/abhi1693/ai-model-catalog/blob/master/.env.example) lists the same three settings.
+
+```text title="Public deployment"
+CATALOG_SITE_URL=https://models.wardnai.dev
+CATALOG_API=https://models-api.wardnai.dev
+CATALOG_DOCS_URL=https://docs.wardnai.dev/models/
+```
+
+- `CATALOG_SITE_URL` is the app origin. It supplies canonical links, discovery URLs and the browser origin the API accepts.
+- `CATALOG_API` is the public API origin, without `/v1`. It supplies URLs for the browser, documentation examples and MCP discovery.
+- `CATALOG_DOCS_URL` includes the documentation mount path. The app links there. FastAPI uses its origin for browser reads under `/v1/`. This permission does not enable MCP requests from the docs site.
+
+Server-rendered pages use the public API by default. If the web server has a private route to FastAPI, set `CATALOG_INTERNAL_API` on that server only. Compose uses `http://backend:8100` internally. Browsers and agents still use the public address.
+
+Give the services consistent settings. Changing the public addresses requires restarting the affected services and rebuilding the static documentation. The reference uses the configured API directly, so visitors never need to choose a server.
+
+## Optional analytics
+
+The app and documentation use separate Google Tag Manager containers. Set `CATALOG_GTM_ID` on the Next.js server at startup and `DOCS_GTM_ID` when building the static documentation. Each accepts a public container ID beginning with `GTM-`. Leave either variable unset to disable tracking on that site. The Compose preview leaves both unset.
+
+Configure the GA4 destination and consent settings in your own container. The site initializes the data layer once per page load. Publishing a container controls which tags run.
+
+## Publish the documentation
+
+With Node.js 24 and npm, export the public URLs in the build environment and run these commands from the repository root.
+
+```bash
+npm --prefix docs ci --ignore-scripts
+npm --prefix docs run build
+npm --prefix docs run serve -- --host 127.0.0.1 --port 4283
+```
+
+Open `http://127.0.0.1:4283/models/` to review the static pages, search and Markdown exports. Use the Compose preview for interactive local API calls. A public API configured for the production documentation origin may reject requests from a local preview.
+
+Mount the contents of `docs/build/` at the configured path. Serve `index.html` for directory URLs and preserve the `/models/` prefix for assets. Publish the sitemap at `/models/sitemap.xml`. On a shared domain, add its URL to the host’s root `robots.txt` alongside the other sites’ sitemaps.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| A lookup returns 404 | Confirm the exact provider and upstream ID with [Search models](/api-reference/models/search-models/). Keep namespaces and encode query values. |
+| A query returns 422 | Inspect `detail` and check the required fields, accepted values and limits in the [API Reference](../api-reference/index.mdx). |
+| Reads return 503 | Check `docker compose logs backend` for upstream failures. For `Price corrections require review`, validate the [corrections file](./corrections.mdx). |
+| The UI reports cached data | Inspect `sources` and [check freshness](./freshness.mdx). A successful upstream check clears that source’s warning. |
+| The API works in a terminal but the browser fails | Compare the page origin with the site and docs settings. Check the public API host, scheme, port and network access from the browser. |
+| The docs home page opens but links fail | Check the trailing slash, deployment prefix and static host’s directory index handling. Rebuild after changing public URLs. |

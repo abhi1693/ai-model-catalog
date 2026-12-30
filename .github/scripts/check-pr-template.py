@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from pathlib import Path
+import sys
+
+from submission import read_body
 
 HEADINGS = (
     "Why",
@@ -97,17 +99,19 @@ def check_body(body: str) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--body-file", type=Path)
-    source.add_argument("--event", type=Path)
+    source.add_argument("--body-file", type=read_body)
+    source.add_argument(
+        "--event", action="store_true", help="read a GitHub event from stdin"
+    )
     args = parser.parse_args()
     if args.event:
-        pull_request = json.loads(args.event.read_text())["pull_request"]
+        pull_request = json.load(sys.stdin)["pull_request"]
         if pull_request.get("draft"):
             print("Draft pull request: format check deferred until ready for review.")
             return 0
         body = pull_request.get("body") or ""
     else:
-        body = args.body_file.read_text()
+        body = args.body_file
     errors = check_body(body)
     for error in errors:
         print(f"::error::{error}")

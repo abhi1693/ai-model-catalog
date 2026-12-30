@@ -178,6 +178,19 @@ for (const width of [390, 1440]) {
       await expect(
         dialog.getByRole("row", { name: /Capabilities/ }),
       ).toContainText("Tools");
+      await dialog
+        .getByRole("button", { name: "Close comparison" })
+        .press("Tab");
+      await expect(
+        dialog.getByRole("link", { name: "Inkling 2 Small" }),
+      ).toBeFocused();
+      const grid = dialog.getByRole("region", { name: "Model differences" });
+      if (await grid.evaluate((el) => el.scrollWidth > el.clientWidth)) {
+        await page.keyboard.press("ArrowRight");
+        await expect
+          .poll(() => grid.evaluate((el) => el.scrollLeft))
+          .toBeGreaterThan(0);
+      }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width);

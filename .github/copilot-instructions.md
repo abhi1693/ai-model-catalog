@@ -1,4 +1,5 @@
-When opening or editing an issue, choose the matching form in `.github/ISSUE_TEMPLATE/` and provide every required
+Keep submission files within the current working directory. When opening or editing an issue,
+choose the matching form in `.github/ISSUE_TEMPLATE/` and provide every required
 field. For CLI or API submissions, preserve the form's field labels and order in the issue body. Run
 `python3 .github/scripts/check-issue-template.py --form <bug|feature|task> --title <title> --body-file <path>`
 before posting. Do not replace the form with a custom format. Report vulnerabilities privately through

@@ -43,6 +43,7 @@ def test_task_submission(tmp_path, body, error):
             "--body-file",
             str(path),
         ],
+        cwd=tmp_path,
         capture_output=True,
         check=False,
         text=True,
@@ -52,3 +53,29 @@ def test_task_submission(tmp_path, body, error):
         assert error in result.stdout
     else:
         assert result.returncode == 0, result.stdout
+
+
+def test_issue_template_rejects_sibling_input(tmp_path):
+    work = tmp_path / "draft"
+    work.mkdir()
+    other = tmp_path / "drafts"
+    other.mkdir()
+    (other / "task.md").write_text(TASK)
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--form",
+            "task",
+            "--title",
+            "task: Keep prior prices",
+            "--body-file",
+            "../drafts/task.md",
+        ],
+        cwd=work,
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    assert result.returncode == 2
+    assert "working directory" in result.stderr

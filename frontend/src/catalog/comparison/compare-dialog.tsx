@@ -68,7 +68,6 @@ export function CompareDialog({
       )}
       <div
         className="compare-grid"
-        tabIndex={0}
         role="region"
         aria-label="Model differences"
       >

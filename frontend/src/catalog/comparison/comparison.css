@@ -112,9 +112,6 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.compare-grid:focus-visible {
-  outline-offset: -3px;
-}
 .compare-grid :is(td, th) {
   min-width: 155px;
   padding: 11px 16px;

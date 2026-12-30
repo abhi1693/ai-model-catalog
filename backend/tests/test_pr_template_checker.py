@@ -1,8 +1,11 @@
 """Exercise PR submission validation with complete, realistic bodies."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / ".github/scripts/check-pr-template.py"
 VALID_BODY = """## Why
@@ -46,6 +49,7 @@ def test_pr_template_rejects_malformed_verification_row(tmp_path):
 
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--body-file", str(body)],
+        cwd=tmp_path,
         capture_output=True,
         text=True,
         check=False,
@@ -61,9 +65,41 @@ def test_pr_template_accepts_complete_verification_table(tmp_path):
 
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--body-file", str(body)],
+        cwd=tmp_path,
         capture_output=True,
         text=True,
         check=False,
     )
 
     assert result.returncode == 0
+
+
+def test_pr_template_rejects_symlink_outside_working_directory(tmp_path):
+    work = tmp_path / "review"
+    work.mkdir()
+    outside = tmp_path / "pr.md"
+    outside.write_text(VALID_BODY)
+    (work / "proposal.md").symlink_to(outside)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--body-file", "proposal.md"],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert "working directory" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("body", "draft", "code"), [(VALID_BODY, False, 0), ("", False, 1), (None, True, 0)]
+)
+def test_pr_event_uses_workflow_input(body, draft, code):
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--event"],
+        input=json.dumps({"pull_request": {"draft": draft, "body": body}}),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == code, result.stderr

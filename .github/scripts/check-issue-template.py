@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import argparse
 import re
-from pathlib import Path
+
+from submission import read_body
 
 FORMS = {
     "bug": (
@@ -56,9 +57,9 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--form", choices=FORMS, required=True)
     parser.add_argument("--title", required=True)
-    parser.add_argument("--body-file", type=Path, required=True)
+    parser.add_argument("--body-file", type=read_body, required=True)
     args = parser.parse_args()
-    errors = check_issue(args.form, args.title, args.body_file.read_text())
+    errors = check_issue(args.form, args.title, args.body_file)
     for error in errors:
         print(f"::error::{error}")
     if errors:

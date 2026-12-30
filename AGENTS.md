@@ -173,7 +173,8 @@ associated issue before closing it. Report vulnerabilities through [SECURITY.md]
 Use the matching [issue form](.github/ISSUE_TEMPLATE/) and fill in the
 [pull request template](.github/PULL_REQUEST_TEMPLATE.md) in place. Preserve headings, fields,
 order, checklist and verification table. State inapplicable impacts as `None` and explain skipped
-checks. Link related work. Before authorized CLI or API submission, validate the body file and
+checks. Link related work. Keep the body file inside the working directory. Before authorized
+CLI or API submission, validate the file and
 read the submitted result back. Use the matching form and title prefix for `bug`, `feature` or `task`.
 
 ```sh

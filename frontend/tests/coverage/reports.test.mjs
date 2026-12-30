@@ -25,7 +25,14 @@ for (const [target, example] of [
         r.includes("SF:frontend/src/catalog/discovery.ts\n"),
       );
       assert.ok(discovery, "missing agent discovery coverage");
+      assert.match(discovery, /^FNH:2$/m, "both discovery handlers must run");
       assert.match(discovery, /^DA:\d+,[1-9]/m);
+      for (const route of [".well-known/ai-catalog.json", "mcp/server-card"]) {
+        assert.ok(
+          !sources.includes(`frontend/src/app/${route}/route.ts`),
+          `unexpected duplicate coverage for the ${route} re-export`,
+        );
+      }
     }
   });
 }

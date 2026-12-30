@@ -49,6 +49,15 @@ function isSource(file) {
   );
 }
 
+function hasImplementation(file) {
+  if (!isSource(file)) return false;
+  if (!file.endsWith("/route.ts")) return true;
+  // V8 counts the bundle's export binding as a line even when the only
+  // source is a GET re-export. Measure the actual handler in its own module.
+  const source = readFileSync(file, "utf8").trim();
+  return !/^export \{ \w+ as GET \} from "[^"\n]+";$/.test(source);
+}
+
 async function generate(target) {
   const chunks = [];
   for (const [file, entries] of loadChunks(target)) {
@@ -66,7 +75,7 @@ async function generate(target) {
     outputDir,
     reports: [["lcovonly", { projectRoot: dirname(root) }], "console-summary"],
     sourcePath,
-    sourceFilter: isSource,
+    sourceFilter: hasImplementation,
   });
   await report.add(chunks);
   await report.generate();

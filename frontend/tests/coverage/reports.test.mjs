@@ -20,5 +20,12 @@ for (const [target, example] of [
       return name;
     });
     assert.ok(sources.includes(example), "missing " + example);
+    if (target === "server") {
+      const discovery = records.find((r) =>
+        r.includes("SF:frontend/src/catalog/discovery.ts\n"),
+      );
+      assert.ok(discovery, "missing agent discovery coverage");
+      assert.match(discovery, /^DA:\d+,[1-9]/m);
+    }
   });
 }

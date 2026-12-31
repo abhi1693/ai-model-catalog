@@ -15,6 +15,18 @@ from ..schemas.pricing import (
 from .conditions import dimensions, matches
 
 
+def context_threshold(when: Condition) -> int | None:
+    """Return the last token count before an unconditional context tier."""
+    context = when.get("context")
+    if len(when) != 1 or not isinstance(context, dict):
+        return None
+    bound: object = context.get("gt")
+    if isinstance(bound, int):
+        return bound
+    start: object = context.get("gte")
+    return start - 1 if isinstance(start, int) else None
+
+
 def token_prices(rates: list[Rate]) -> Prices | None:
     """Project comparable text rates. Preserve conditional rules separately for quotes."""
     base: dict[str, Decimal | None] = {}
@@ -27,15 +39,8 @@ def token_prices(rates: list[Rate]) -> Prices | None:
         for item in prices:
             target = base
             if not isinstance(item, Rate):
-                context = item.when.get("context")
-                if (
-                    len(item.when) != 1
-                    or not isinstance(context, dict)
-                    or not context.keys() & {"gt", "gte"}
-                ):
-                    continue
-                threshold = context["gt"] if "gt" in context else context["gte"] - 1
-                if threshold <= 0:
+                threshold = context_threshold(item.when)
+                if threshold is None or threshold <= 0:
                     continue
                 target = tiers.setdefault(threshold, {})
                 if item.replace_cache:
@@ -55,8 +60,10 @@ def token_prices(rates: list[Rate]) -> Prices | None:
     rows = []
     for threshold, override in sorted(tiers.items()):
         current.update(override)
-        rows.append(ContextRate.model_validate({**current, "above_tokens": threshold}))
-    return Prices.model_validate({**base, "tiers": rows})
+        tier: dict[str, object] = {**current, "above_tokens": threshold}
+        rows.append(ContextRate.model_validate(tier))
+    summary: dict[str, object] = {**base, "tiers": rows}
+    return Prices.model_validate(summary)
 
 
 def factor_for(rule: Multiplier, rate: Rate, *keys: str) -> Decimal:
@@ -66,7 +73,9 @@ def factor_for(rule: Multiplier, rate: Rate, *keys: str) -> Decimal:
         if not isinstance(value, dict):
             break
         value = value.get(key, 1)
-    return Decimal(1) if isinstance(value, dict) else Decimal(str(value))
+    if isinstance(value, (Decimal, int, str, float)):
+        return Decimal(str(value))
+    return Decimal(1)
 
 
 def resolve(
@@ -102,13 +111,7 @@ def resolve(
         if change.replace_cache:
             cache = change.cache
         elif change.cache:
-            cache = (cache or CacheCost()).model_copy(
-                update={
-                    k: getattr(change.cache, k)
-                    for k in CacheCost.model_fields
-                    if getattr(change.cache, k) is not None
-                }
-            )
+            cache = update_cache(cache or CacheCost(), change.cache)
     price += additions
     for rule in multipliers:
         if isinstance(rule.factor, dict) and rate.modality not in rule.factor:
@@ -124,8 +127,22 @@ def resolve(
                 cache.explicit = cache.explicit.model_copy(
                     update=scale_cache(cache.explicit, rule, rate, "explicit")
                 )
-    return rate.model_copy(
-        update={"price": price, "reasoning": reasoning, "cache": cache, "overrides": []}
+    values: dict[str, object] = {
+        "price": price,
+        "reasoning": reasoning,
+        "cache": cache,
+        "overrides": [],
+    }
+    return rate.model_copy(update=values)
+
+
+def update_cache(base: CacheCost, change: CacheCost) -> CacheCost:
+    """Apply a partial override without dropping a zero charge or a typed cache table."""
+    return CacheCost(
+        read=base.read if change.read is None else change.read,
+        write=base.write if change.write is None else change.write,
+        storage=base.storage if change.storage is None else change.storage,
+        explicit=base.explicit if change.explicit is None else change.explicit,
     )
 
 
@@ -133,8 +150,11 @@ def scale_cache(
     cache: CacheRates, rule: Multiplier, rate: Rate, *path: str
 ) -> dict[str, object]:
     result: dict[str, object] = {}
-    for key in ("read", "storage", "write"):
-        val = getattr(cache, key)
+    for key, val in (
+        ("read", cache.read),
+        ("storage", cache.storage),
+        ("write", cache.write),
+    ):
         if isinstance(val, dict):
             result[key] = {
                 ttl: amount * factor_for(rule, rate, "cache", *path, key, ttl)

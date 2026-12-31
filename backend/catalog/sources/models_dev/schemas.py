@@ -1,6 +1,8 @@
 """Records specific to the Models.dev manifest and cached provider files."""
 
-from pydantic import Field, PositiveInt
+from typing import Literal
+
+from pydantic import BaseModel, Field, PositiveInt
 
 from ...schemas.base import Record
 from ...schemas.catalog import ModelMetadata, Offering, ProviderInfo
@@ -21,6 +23,13 @@ class ProviderIndexEntry(Record):
     bytes: PositiveInt
     model_count: PositiveInt
     types: list[str]
+
+
+class ProviderIndex(BaseModel):
+    """Read the upstream version and entries, allowing unrelated manifest metadata."""
+
+    version: Literal[1]
+    providers: dict[str, ProviderIndexEntry] = Field(min_length=1)
 
 
 class Directory(Checked):

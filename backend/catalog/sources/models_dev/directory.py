@@ -14,7 +14,7 @@ from ...schemas.catalog import Source
 from ..cache import FETCH_ERRORS, save
 from .endpoints import BASE, CATALOG, INCLUDE, INDEX
 from .parser import ProviderData, block, provider_id
-from .schemas import Directory, ProviderBlock, ProviderIndexEntry
+from .schemas import Directory, ProviderBlock, ProviderIndex, ProviderIndexEntry
 
 log = logging.getLogger(__name__)
 
@@ -63,13 +63,7 @@ async def refresh_directory(
             snapshot = cached.model_copy(update={"checked_at": datetime.now(UTC)})
         else:
             response.raise_for_status()
-            index = response.json()
-            if index.get("version") != 1 or not index.get("providers"):
-                raise ValueError("Bad manifest")
-            entries = {
-                key: ProviderIndexEntry.model_validate(entry)
-                for key, entry in index["providers"].items()
-            }
+            entries = ProviderIndex.model_validate_json(response.content).providers
             if any(k != v.id for k, v in entries.items()) or len(
                 {provider_id(k) for k in entries}
             ) != len(entries):
@@ -99,9 +93,8 @@ async def refresh_directory(
                         or hashlib.sha256(body).hexdigest()[:16] != entry.hash
                     ):
                         raise ValueError("Shard checksum mismatch")
-                    blocks[key] = checked_block(
-                        key, json.loads(body, parse_float=Decimal), entry
-                    )
+                    provider: ProviderData = json.loads(body, parse_float=Decimal)
+                    blocks[key] = checked_block(key, provider, entry)
 
                 await asyncio.gather(*(update(key) for key in changed))
             snapshot = Directory(

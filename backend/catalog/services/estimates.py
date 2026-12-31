@@ -2,53 +2,127 @@
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import NamedTuple
 
 from ..schemas.catalog import Offering, Source
 from ..schemas.estimates import Charge, Estimate, Workload
-from ..schemas.pricing import Condition, Rate
+from ..schemas.pricing import Condition, Direction, Modality, Rate, Unit
 from .conditions import attributes, dimensions, matched_dimensions
 from .tariffs import resolve
 
-# Workload quantities are separate. Cache hits and reasoning tokens are never
-# charged a second time as ordinary input/output.
-COMPONENTS = {
-    "input_tokens": ("text", "input", "token"),
-    "output_tokens": ("text", "output", "token"),
-    "reasoning_tokens": ("text", "output", "token"),
-    "cache_read_tokens": ("text", "input", "token"),
-    "cache_write_tokens": ("text", "input", "token"),
-    "storage_token_hours": ("text", "input", "token"),
-    "audio_input_tokens": ("audio", "input", "token"),
-    "audio_output_tokens": ("audio", "output", "token"),
-    "audio_cached_tokens": ("audio", "input", "token"),
-    "image_cached_tokens": ("image", "input", "token"),
-    "image_input_tokens": ("image", "input", "token"),
-    "image_output_tokens": ("image", "output", "token"),
-    "input_characters": ("text", "input", "character"),
-    "output_characters": ("text", "output", "character"),
-    "input_images": ("image", "input", "image"),
-    "images": ("image", "output", "image"),
-    "megapixels": ("image", "output", "megapixel"),
-    "audio_input_seconds": ("audio", "input", "second"),
-    "audio_output_seconds": ("audio", "output", "second"),
-    "input_megapixels": ("image", "input", "megapixel"),
-    "video_input_tokens": ("video", "input", "token"),
-    "video_output_tokens": ("video", "output", "token"),
-    "grounded_prompts": ("web_search", "request", "grounded_prompt"),
-    "maps_grounded_prompts": ("maps_search", "request", "grounded_prompt"),
-    "video_input_seconds": ("video", "input", "second"),
-    "video_seconds": ("video", "output", "second"),
-    "video_tokens": ("video", "request", "token"),
-    "video_session_seconds": ("video_session", "request", "second"),
-    "standby_seconds": ("standby", "request", "second"),
-    "session_seconds": ("session", "request", "second"),
-    "client_messages": ("session", "request", "message"),
-    "maps_searches": ("maps_search", "request", "search"),
-    "searches": ("web_search", "request", "search"),
-    "search_units": ("rerank", "request", "search_unit"),
-    "tool_calls": ("tool", "request", "request"),
-    "requests": ("request", "request", "request"),
-}
+
+class Component(NamedTuple):
+    modality: Modality
+    direction: Direction
+    unit: Unit
+    quantity: int | float
+    prior: int | None = None
+
+
+def components(work: Workload) -> dict[str, Component]:
+    """Keep cached, reasoning and regular tokens disjoint and quotas per meter."""
+    return {
+        "input_tokens": Component("text", "input", "token", work.input_tokens),
+        "output_tokens": Component("text", "output", "token", work.output_tokens),
+        "reasoning_tokens": Component("text", "output", "token", work.reasoning_tokens),
+        "cache_read_tokens": Component(
+            "text", "input", "token", work.cache_read_tokens
+        ),
+        "cache_write_tokens": Component(
+            "text", "input", "token", work.cache_write_tokens
+        ),
+        "storage_token_hours": Component(
+            "text", "input", "token", work.storage_token_hours
+        ),
+        "audio_input_tokens": Component(
+            "audio", "input", "token", work.audio_input_tokens
+        ),
+        "audio_output_tokens": Component(
+            "audio", "output", "token", work.audio_output_tokens
+        ),
+        "audio_cached_tokens": Component(
+            "audio", "input", "token", work.audio_cached_tokens
+        ),
+        "image_cached_tokens": Component(
+            "image", "input", "token", work.image_cached_tokens
+        ),
+        "image_input_tokens": Component(
+            "image", "input", "token", work.image_input_tokens
+        ),
+        "image_output_tokens": Component(
+            "image", "output", "token", work.image_output_tokens
+        ),
+        "input_characters": Component(
+            "text", "input", "character", work.input_characters
+        ),
+        "output_characters": Component(
+            "text", "output", "character", work.output_characters
+        ),
+        "input_images": Component("image", "input", "image", work.input_images),
+        "images": Component("image", "output", "image", work.images),
+        "megapixels": Component("image", "output", "megapixel", work.megapixels),
+        "audio_input_seconds": Component(
+            "audio", "input", "second", work.audio_input_seconds
+        ),
+        "audio_output_seconds": Component(
+            "audio", "output", "second", work.audio_output_seconds
+        ),
+        "input_megapixels": Component(
+            "image", "input", "megapixel", work.input_megapixels
+        ),
+        "video_input_tokens": Component(
+            "video", "input", "token", work.video_input_tokens
+        ),
+        "video_output_tokens": Component(
+            "video", "output", "token", work.video_output_tokens
+        ),
+        "grounded_prompts": Component(
+            "web_search",
+            "request",
+            "grounded_prompt",
+            work.grounded_prompts,
+            work.grounded_prompts_used,
+        ),
+        "maps_grounded_prompts": Component(
+            "maps_search",
+            "request",
+            "grounded_prompt",
+            work.maps_grounded_prompts,
+            work.maps_grounded_prompts_used,
+        ),
+        "video_input_seconds": Component(
+            "video", "input", "second", work.video_input_seconds
+        ),
+        "video_seconds": Component("video", "output", "second", work.video_seconds),
+        "video_tokens": Component("video", "request", "token", work.video_tokens),
+        "video_session_seconds": Component(
+            "video_session", "request", "second", work.video_session_seconds
+        ),
+        "standby_seconds": Component(
+            "standby", "request", "second", work.standby_seconds
+        ),
+        "session_seconds": Component(
+            "session", "request", "second", work.session_seconds
+        ),
+        "client_messages": Component(
+            "session", "request", "message", work.client_messages
+        ),
+        "maps_searches": Component(
+            "maps_search",
+            "request",
+            "search",
+            work.maps_searches,
+            work.maps_searches_used,
+        ),
+        "searches": Component(
+            "web_search", "request", "search", work.searches, work.searches_used
+        ),
+        "search_units": Component(
+            "rerank", "request", "search_unit", work.search_units
+        ),
+        "tool_calls": Component("tool", "request", "request", work.tool_calls),
+        "requests": Component("request", "request", "request", work.requests),
+    }
 
 
 def component_price(component: str, rate: Rate, work: Workload) -> Decimal | None:
@@ -90,23 +164,20 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
                 if work.region not in {"global", route.region}:
                     warnings.append("Route and region disagree.")
                 attrs["region"] = "global"
-            model = model.model_copy(
-                update={
-                    "tariff": route.tariff,
-                    "prices": None,
-                    "price_source": route.source,
-                    "context": (
-                        route.context or model.context
-                        if route.region
-                        else route.context
-                    ),
-                    "output_limit": (
-                        route.output_limit or model.output_limit
-                        if route.region
-                        else route.output_limit
-                    ),
-                }
-            )
+            route_details: dict[str, object] = {
+                "tariff": route.tariff,
+                "prices": None,
+                "price_source": route.source,
+                "context": (
+                    route.context or model.context if route.region else route.context
+                ),
+                "output_limit": (
+                    route.output_limit or model.output_limit
+                    if route.region
+                    else route.output_limit
+                ),
+            }
+            model = model.model_copy(update=route_details)
             applied.append({"route": {"equals": route.id}})
         else:
             warnings.append("Unknown route.")
@@ -161,10 +232,12 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     selectors = {key for r in rates for o in r.overrides for key in dimensions(o.when)}
     selectors.update(key for rule in rules for key in dimensions(rule.when))
     used: set[str] = set()
-    for component, (modality, direction, unit) in COMPONENTS.items():
-        units = Decimal(str(getattr(work, component)))
-        if not units:
+    for component, (modality, direction, unit, quantity_used, prior) in components(
+        work
+    ).items():
+        if not quantity_used:
             continue
+        units = Decimal(str(quantity_used))
         rate = by_key.get((modality, direction, unit))
         if not rate and unit == "second":
             rate = by_key.get((modality, direction, "minute")) or by_key.get(
@@ -217,7 +290,6 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
             units *= work.requests
         allowance = rate.included_daily or rate.included_monthly
         if allowance:
-            prior = getattr(work, component + "_used", None)
             if prior is None:
                 period = "daily" if rate.included_daily else "monthly"
                 warnings.append(

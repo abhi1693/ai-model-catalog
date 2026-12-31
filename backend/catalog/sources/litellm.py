@@ -7,6 +7,8 @@ https://github.com/BerriAI/litellm/blob/main/LICENSE
 import json
 from decimal import Decimal
 
+from pydantic import TypeAdapter
+
 from ..schemas.pricing import Rates
 from ..schemas.snapshots import ReferencePrice
 from .amounts import per_million
@@ -31,14 +33,20 @@ PROVIDERS = {
     "perplexity": "perplexity",
     "cohere": "cohere",
 }
+DIRECTORY = TypeAdapter(dict[str, dict[str, object]])
 
 
 def parse(body: bytes) -> list[ReferencePrice]:
     models: dict[tuple[str, str], Rates] = {}
     ambiguous = set()
-    for key, data in json.loads(body, parse_float=Decimal).items():
+    rows = DIRECTORY.validate_python(json.loads(body, parse_float=Decimal))
+    for key, data in rows.items():
         namespace = data.get("litellm_provider")
-        if namespace not in PROVIDERS or data.get("mode") not in {"chat", "completion"}:
+        if (
+            not isinstance(namespace, str)
+            or namespace not in PROVIDERS
+            or data.get("mode") not in ("chat", "completion")
+        ):
             continue
         if key.startswith(namespace + "/"):
             model_id = key.removeprefix(namespace + "/")

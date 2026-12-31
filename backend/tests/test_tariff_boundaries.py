@@ -163,6 +163,17 @@ def test_reasoning_multiplier_is_independent_of_the_output_price():
     ).total == Decimal("0.005")
 
 
+def test_duration_discount_does_not_apply_to_a_flat_cache_write_price() -> None:
+    factors: dict[str, object] = {
+        "text": {"input": {"cache": {"write": {"5m": "0.5"}}}}
+    }
+    model = offering(
+        CacheCost(write=Decimal(4)),
+        multipliers=[Multiplier(when=BATCH, factor=factors)],
+    )
+    assert quote(model, batch=True, cache_write_tokens=1000).total == Decimal("0.004")
+
+
 def test_incomplete_predicates_do_not_enable_or_invert_a_discount():
     for invalid in ({"region": None}, {"region": {}}, {"region": {"in": "us"}}):
         assert matches(invalid, {"region": "us"}) is None

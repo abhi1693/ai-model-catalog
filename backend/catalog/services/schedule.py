@@ -6,7 +6,7 @@ from ..schemas.catalog import Offering
 from ..schemas.estimates import Workload
 from ..schemas.pricing import Condition, Rate, RateOverride
 from .conditions import attributes, dimensions
-from .tariffs import resolve, token_prices
+from .tariffs import context_threshold, resolve, token_prices
 
 CLOCK = {"date", "utc_days", "utc_hours", "holiday"}
 
@@ -53,24 +53,22 @@ def current_rate(
     base = rate.model_copy(update={"overrides": timed})
     current = resolve(base, rules, attrs, applied, missing)
     for change in timed:
-        bound = change.when.get("context")
-        if len(change.when) == 1 and isinstance(bound, dict):
-            threshold = bound.get("gt", bound.get("gte", 0) - 1)
-            if isinstance(threshold, int) and threshold > 0:
-                tier = resolve(
-                    base, rules, {**attrs, "context": threshold + 1}, [], missing
+        threshold = context_threshold(change.when)
+        if threshold is not None and threshold > 0:
+            tier = resolve(
+                base, rules, {**attrs, "context": threshold + 1}, [], missing
+            )
+            current.overrides.append(
+                RateOverride(
+                    when={"context": {"gt": threshold}},
+                    price=tier.price,
+                    cache=tier.cache,
+                    # The resolved input tier is a complete table. A missing
+                    # charge here must clear the previous tier's price.
+                    replace_cache=rate.direction == "input",
+                    reasoning=tier.reasoning,
                 )
-                current.overrides.append(
-                    RateOverride(
-                        when={"context": {"gt": threshold}},
-                        price=tier.price,
-                        cache=tier.cache,
-                        # The resolved input tier is a complete table. A missing
-                        # charge here must clear the previous tier's price.
-                        replace_cache=rate.direction == "input",
-                        reasoning=tier.reasoning,
-                    )
-                )
+            )
     return current
 
 

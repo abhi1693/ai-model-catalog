@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 
 from catalog.sources import bedrock, litellm
+from catalog.sources.models_dev.source import parse_labs
 from catalog.sources.models_dev.stable import token_rates
 from tests.bedrock import pricelist
 from tests.test_estimates import quote
@@ -54,6 +55,15 @@ def test_comparison_ignores_alias_collisions_wrong_namespaces_and_partial_costs(
     assert reference.rates.input == 1
     assert not token_rates({"input": 1, "output": 2, "additional_cost": 4})
     assert not token_rates({"input": 1, "output": 2, "context_over_200k": {"input": 2}})
+
+
+def test_malformed_directories_are_rejected_before_matching_models():
+    with pytest.raises(ValueError):
+        litellm.parse(b'{"openai/chat": null}')
+    with pytest.raises(ValueError):
+        parse_labs(b'{"lab/missing-id": {"name": "Example"}}')
+    with pytest.raises(ValueError, match="Lab ID mismatch"):
+        parse_labs(b'{"lab/wrong": {"id": "lab/actual", "name": "Example"}}')
 
 
 def test_deepinfra_declines_inconsistent_tier_descriptions():
@@ -265,3 +275,16 @@ def test_vercel_does_not_guess_transcription_surcharges(option, kind):
     )
     with pytest.raises(ValueError, match="Unknown transcription"):
         parsed("vercel", {"data": [model]})
+
+
+def test_openrouter_rejects_unrecognized_pricing_dimensions_even_with_base_rates():
+    rates = {"prompt": "0.000001", "completion": "0.000002"}
+    row = {
+        "id": "org/stream",
+        "name": "Stream",
+        "architecture": {"output_modalities": ["text"]},
+        "pricing": {**rates, "overrides": [{**rates, "streaming": True}]},
+    }
+    (model,) = parsed("openrouter", {"data": [row]})
+    assert model.tariff is None
+    assert quote(model, input_tokens=1).total is None

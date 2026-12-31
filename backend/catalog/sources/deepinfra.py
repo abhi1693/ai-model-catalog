@@ -116,16 +116,16 @@ def tiered(rates: list[Rate], text: str, factor: Decimal) -> bool:
     return boundary == 0
 
 
-def video_directions(charges: list[str], description: str) -> tuple[Direction, ...]:
+def video_directions(charges: list[str], description: str) -> list[Direction]:
     if charges == ["$ per generated second", "$ per input video second"]:
-        return ("output", "input")
+        return ["output", "input"]
     if charges == ["$ cost per second"] and "second of input video" in description:
-        return ("input",)
+        return ["input"]
     if charges == ["$ cost per second"] and (
         "second of output video" in description or "second for" in description
     ):
-        return ("output",)
-    return ()
+        return ["output"]
+    return []
 
 
 def video_rates(p: Pricing, factor: Decimal) -> list[Rate]:

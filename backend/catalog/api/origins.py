@@ -57,7 +57,20 @@ def docs_origin(configured: str) -> str | None:
     return f"{docs.scheme}://{host}"
 
 
-def allowed_request(headers: Headers, *, docs_read: bool = False) -> bool:
+def local_origin_matches(
+    origin: str, scheme: str, host: str, address: str, *, allow_docs: bool
+) -> bool:
+    # Origin must contain only a scheme and an exact authority. Do not normalize
+    # away credentials, a path or a trailing query/fragment delimiter.
+    protocol, separator, authority = origin.partition("://")
+    if not separator or protocol != scheme or scheme not in {"http", "https"}:
+        return False
+    if authority in {host, f"{address}:{DEV_SITE_PORT}"}:
+        return True
+    return allow_docs and authority == f"{address}:{DEV_DOCS_PORT}"
+
+
+def allowed_request(headers: Headers, *, scheme: str, docs_read: bool = False) -> bool:
     hosts = headers.getlist("host")
     origins = headers.getlist("origin")
     if len(hosts) != 1 or len(origins) > 1:
@@ -77,11 +90,8 @@ def allowed_request(headers: Headers, *, docs_read: bool = False) -> bool:
         return origin == public.rstrip("/").lower()
     if not local:
         return False
-    ports = [DEV_SITE_PORT]
-    if docs_read and not configured:
-        ports.append(DEV_DOCS_PORT)
-    return origin == f"http://{host}" or any(
-        origin == f"http://{local}:{port}" for port in ports
+    return local_origin_matches(
+        origin, scheme, host, local, allow_docs=docs_read and not configured
     )
 
 
@@ -104,7 +114,7 @@ class BrowserAccess:
             "HEAD",
             "OPTIONS",
         }
-        if not allowed_request(headers, docs_read=docs_read):
+        if not allowed_request(headers, scheme=scope["scheme"], docs_read=docs_read):
             await Response("Invalid Host or Origin", status_code=403)(
                 scope, receive, send
             )

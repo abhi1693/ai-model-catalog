@@ -38,6 +38,8 @@ The `snapshots` volume holds the last validated feed files across restarts. Keep
 
 Leave the public URL variables unset. Open `http://<host-ip>:3000` or `http://<host-ip>:3100/models/` using the development machine’s private IPv4 address. Both the app and **Try it** contact port 8100 directly on that machine.
 
+Use the same host and scheme for the page and the API. Compose uses HTTP for all three services. If you serve the API over HTTPS on your LAN, open the app and docs over HTTPS too.
+
 The preview listens on all IPv4 interfaces. Limit access to a trusted network and allow the three ports from your test device. A browser on your phone resolves `localhost` to the phone itself.
 
 ## Configure public URLs

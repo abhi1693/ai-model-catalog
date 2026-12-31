@@ -150,7 +150,7 @@ export default function TryIt({ origin, data, onClose }) {
                     Open response
                   </a>
                 </div>
-                <pre tabIndex={0}>{result.text}</pre>
+                <pre>{result.text}</pre>
               </>
             )}
           </output>

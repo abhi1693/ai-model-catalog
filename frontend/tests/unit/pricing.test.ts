@@ -464,3 +464,56 @@ void test("OCR pages and video processing use distinct workload units", () => {
   assert.ok(scale.dimensions.get("mode")?.has("creative"));
   assert.equal(rateUnit(video), "megapixel-second");
 });
+
+void test("the calculator and rate table order resolutions by size without rewriting provider values", () => {
+  const dimensions = ["4K HDR", "480p", "1080p", "720p", "4K", "1.5k", "2k"];
+  const item = model({
+    tariff: {
+      rates: [
+        rate({
+          modality: "video",
+          unit: "second",
+          direction: "output",
+          quantity: 1,
+          overrides: dimensions.map((resolution, i) => ({
+            when: { resolution: { equals: resolution } },
+            price: String(i + 1),
+          })),
+        }),
+      ],
+    },
+  });
+  const sizes = ["480p", "720p", "1080p", "1.5k", "2k", "4K", "4K HDR"];
+  assert.deepEqual(
+    [...(usageFields([item]).dimensions.get("resolution") ?? [])],
+    sizes,
+  );
+  const rows = rateGroups(item)[0].tables[0].items;
+  assert.deepEqual(
+    rows.map((r) => r.title),
+    sizes,
+  );
+  assert.ok([...rows[1].cells.values()].includes("$4.00"));
+  const input = model({
+    tariff: {
+      rates: [
+        rate({
+          overrides: [
+            {
+              when: {
+                input_resolution: {
+                  in: ["up to 4K", "up to 1080p", "up to 720"],
+                },
+              },
+              price: "1",
+            },
+          ],
+        }),
+      ],
+    },
+  });
+  assert.deepEqual(
+    [...(usageFields([input]).dimensions.get("input_resolution") ?? [])],
+    ["up to 720", "up to 1080p", "up to 4K"],
+  );
+});

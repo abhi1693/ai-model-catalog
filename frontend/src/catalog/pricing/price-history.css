@@ -47,6 +47,7 @@
 .history-pages,
 .history-update tbody tr + tr,
 .route-update + .route-update,
+.history-update > * + .history-details,
 .history-details > div + div {
   border-top: 1px solid var(--line);
 }
@@ -122,6 +123,7 @@
 }
 .price-history dl.history-details {
   display: block;
+  margin: 0;
   padding: 0;
   background: none;
 }

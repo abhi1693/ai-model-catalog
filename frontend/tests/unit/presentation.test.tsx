@@ -599,3 +599,48 @@ void test("routing explains why the final charge is variable in HTML and Markdow
     assert.doesNotMatch(content, /Price unknown|No verified rate/);
   }
 });
+
+void test("a price comparison source is counted once and identifies its additional charges", () => {
+  const directory = {
+    ...provider,
+    name: "Directory",
+    url: site + "/directory",
+  };
+  const row = model({
+    price_source: provider.url,
+    prices: { input: "8", output: "40" },
+    comparisons: [
+      { source: directory.url, input: "8", output: "40", differences: [] },
+    ],
+    tariff: {
+      rates: [
+        rate({
+          modality: "web_search",
+          direction: "request",
+          quantity: 1000,
+          unit: "search",
+          price: "10",
+          source: directory.url,
+        }),
+        rate({ modality: "audio", price: "8", source: directory.url }),
+      ],
+    },
+  });
+  const markup = render(
+    <PriceSources model={row} sources={[provider, directory]} api={api} />,
+  );
+  assert.match(markup, /2 sources/);
+  assert.equal(markup.split('href="' + directory.url + '"').length, 2);
+  assert.match(markup, /Web search · \$10\.00 per 1,000 searches/);
+  assert.match(markup, /Audio input · \$8\.00 per 1M tokens/);
+  assert.doesNotMatch(markup, /Additional charges/);
+  const noComparison = render(
+    <PriceSources
+      model={{ ...row, comparisons: [] }}
+      sources={[provider, directory]}
+      api={api}
+    />,
+  );
+  assert.match(noComparison, /2 sources/);
+  assert.match(noComparison, /Audio input · \$8\.00 per 1M tokens/);
+});

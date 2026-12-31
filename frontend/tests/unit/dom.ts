@@ -6,6 +6,7 @@ const { window } = new JSDOM(
   "<!doctype html><html lang='en'><body></body></html>",
   {
     url: "https://example.org/changes",
+    pretendToBeVisual: true,
   },
 );
 Object.assign(globalThis, {
@@ -15,5 +16,7 @@ Object.assign(globalThis, {
   Element: window.Element,
   HTMLElement: window.HTMLElement,
   getComputedStyle: window.getComputedStyle,
+  requestAnimationFrame: window.requestAnimationFrame,
+  cancelAnimationFrame: window.cancelAnimationFrame,
 });
 after(() => window.close());

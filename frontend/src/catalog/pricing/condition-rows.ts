@@ -9,6 +9,7 @@ import { label, price, rateUnit } from "../format";
 import { contextThreshold, fields } from "../rules";
 import {
   calendarDay,
+  compareResolutions,
   ruleLabel,
   single,
   weeklySchedule,
@@ -174,6 +175,8 @@ function table(entries: Entry[], model: Offering) {
           )
         ? "Tier"
         : "Condition";
+  if (header === "Resolution")
+    items.sort((a, b) => compareResolutions(a.title, b.title));
   return {
     items,
     header,

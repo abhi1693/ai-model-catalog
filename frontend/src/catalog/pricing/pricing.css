@@ -258,6 +258,15 @@
   color: var(--muted);
   font-weight: 420;
 }
+.source-check .source-charge {
+  color: var(--ink);
+  font-size: 12px;
+  margin-top: 3px;
+  text-wrap: pretty;
+}
+.price-comparison > .source-check + .source-check {
+  margin-top: 8px;
+}
 .source-check strong {
   font-weight: 530;
   margin-right: 5px;
@@ -271,6 +280,7 @@
   text-align: left;
 }
 .price-comparison .pricing tbody td {
+  vertical-align: top;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }

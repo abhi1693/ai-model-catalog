@@ -32,7 +32,7 @@ A successful request returns a `models` array and the associated `sources`. Open
 
 Compose Watch syncs edits to the app, collectors, corrections, guides and assets. It restarts the affected service for configuration changes and rebuilds it for dependency changes. Restart the Compose Watch command after editing `compose.yaml` or `.env`.
 
-The `snapshots` volume holds validated feed files and the local change history in `history.sqlite3`. Keep the volume across restarts. Deleting it removes both the fallback copies and the history behind [Changes and RSS](./freshness.mdx#follow-changes). A new installation starts with a fresh baseline.
+The `snapshots` volume holds validated feed files and the local change history in `history.sqlite3`. Keep the volume across restarts. Deleting it removes both the fallback copies and the history behind [Changes and RSS](./changes.mdx#subscribe-by-rss). A new installation starts with a fresh baseline.
 
 ## Open the preview from another device
 

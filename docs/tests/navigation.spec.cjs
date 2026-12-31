@@ -197,3 +197,31 @@ test("request examples remain selectable when storage is unavailable", async ({
   await expect(language).toHaveText("Python");
   await expect(page.locator(".api-request pre")).toContainText("import");
 });
+
+test("readers can find filtered change feeds and the JSON cursor guide from the sidebar", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await page
+    .locator("aside")
+    .getByRole("link", { name: "Changes and RSS", exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(/\/models\/changes\/$/);
+  const article = page.locator("article");
+  await expect(
+    article.getByRole("link", { name: "Cerebras price changes", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "https://models.wardnai.dev/changes?provider=cerebras&kind=price",
+  );
+  await expect(
+    article.getByRole("link", { name: "RSS feed reference" }),
+  ).toHaveAttribute(
+    "href",
+    "/models/api-reference/models/subscribe-to-changes/",
+  );
+  await expect(article.locator("pre")).toContainText(
+    "http://127.0.0.1:8114/v1/changes?provider=cerebras&kind=price",
+  );
+  await expect(article).toContainText("latest_id");
+});

@@ -1,3 +1,4 @@
+import { chooseOption } from "./choices";
 import { expect, test } from "./fixtures";
 
 test("compare service tiers within a prompt size, then check cache durations", async ({
@@ -120,7 +121,7 @@ test("a non-global region and the scope of nested discounts are understandable",
     "50% off text input, cache reads and output",
   );
   await page.getByRole("button", { name: "Estimate cost" }).click();
-  await page.getByRole("combobox", { name: "Region" }).selectOption("regional");
+  await chooseOption(page, "Region", "regional");
   await page.getByRole("button", { name: "Calculate" }).click();
   await expect(
     page.getByRole("region", { name: "Cost breakdown" }),

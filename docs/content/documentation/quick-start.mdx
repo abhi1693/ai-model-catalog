@@ -39,4 +39,10 @@ Use the values returned by your request. A missing rate means the price is unkno
 
 Match `models[0].price_source` to a URL in `sources`. If `stale` is true, check `checked_at` before relying on the price. It records the last successful check. The [sync guide](./freshness.mdx) explains the 30-minute schedule and what happens if a feed fails.
 
-Next, [calculate the cost of a request](./prices.mdx), [compare models](./find-and-compare.mdx#compare-listings) or [try the API in your browser](../api-reference/index.mdx).
+## What to try next
+
+- [Estimate one request](./prices.mdx) or [compare the same workload across providers](./find-and-compare.mdx#compare-listings).
+- [Check a model’s formats, limits and API protocols](./specifications.mdx) before routing a request.
+- [Follow price and availability changes](./changes.mdx) and [check replacement models](./retirements.mdx).
+- [Try the API in your browser](../api-reference/index.mdx), [sync a gateway](./gateway.mdx) or [connect an agent](./agents.mdx).
+- [Run your own catalog](./self-hosting.mdx) and [monitor source checks](./self-hosting.mdx#monitor-the-api).

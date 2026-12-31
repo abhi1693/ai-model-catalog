@@ -7,7 +7,6 @@ sidebar_label: Sync and freshness
 ---
 
 import ServerCode from "@site/src/ServerCode";
-import { CatalogLink } from "@site/src/server";
 
 The backend checks its sources **at startup and 30 minutes after each refresh finishes**. It checks direct feeds, the directory, price comparisons and retirement notices concurrently. While a scheduled refresh runs, readers continue to see the previous catalog.
 
@@ -25,22 +24,7 @@ Each source has its own `checked_at` time. If it also reports a publication date
 
 ## Follow changes
 
-Open <CatalogLink path="/changes">Changes</CatalogLink>. Search by model name or ID and choose a provider and change type. Each row groups updates to one listing in one refresh. **First seen in catalog** (`kind=listed`) records the first observation of an ID on a provider. A newly covered model can already be deprecated. Use its release date, when available, to check when it launched. **Pricing** covers changes to published charges. **Scheduled rates** covers the current price moving under an unchanged tariff. Availability, limits, capabilities and source changes have their own filters.
-
-**Sources** shows when the catalog switches a listing, price or retirement notice to another source. It also reports when a price disagreement appears, changes, clears or loses its source. You can see matching rates on the model page. A source confirming an existing rate adds no entry to Changes or RSS.
-
-Select **RSS feed** or copy its URL into your reader. The [RSS feed](/api-reference/models/subscribe-to-changes/) contains the latest 50 matching updates and keeps your filters. To follow one model, open its full specification, select **Price history** and copy the **Model RSS feed** link. That feed covers all changes for this listing.
-
-<ServerCode
-  language="bash"
-  title="Read the latest observed price changes on Cerebras"
->{`curl -fsS '{server}/v1/changes?provider=cerebras&kind=price&compact=true&limit=5'`}</ServerCode>
-
-Use [List changes](/api-reference/models/list-changes/) to page through older updates with `before` and the last item’s `id`. For incremental polling, save `latest_id` after your initial sync. Pass it as `after` to read newer items in ascending order. Advance to the last item you processed and repeat while `has_more` is true. Omit `compact=true` to inspect the complete before and after records.
-
-When a route changes, look for `route_changes` on its entry in `items[].details[]`. It lists the affected charges or terms with their previous and new values, even with `compact=true`. For example, a cache read can change while the output price stays the same. Only the cache read appears in that update. The RSS feed includes the same detail under the route name.
-
-The first refresh establishes a baseline. Later checks record observed changes to public API listings. A missing listing alone does not generate a retirement. With both `provider` and `upstream_id`, you can read `first_observed_at` and `last_price_change`. A null change date means no price change has been recorded on this installation.
+The first refresh establishes a baseline. Later refreshes record changes to public API listings. The [Changes and RSS guide](./changes.mdx) explains how to compare prices over time, subscribe to a filtered feed and poll for new records. Each installation keeps its own history.
 
 ## Check freshness yourself
 

@@ -238,6 +238,9 @@ html:root[data-theme="dark"] {
 .doc-agents {
   --icon: url("lucide-static/icons/bot.svg");
 }
+.doc-changes {
+  --icon: url("lucide-static/icons/rss.svg");
+}
 .doc-refresh {
   --icon: url("lucide-static/icons/refresh-cw.svg");
 }

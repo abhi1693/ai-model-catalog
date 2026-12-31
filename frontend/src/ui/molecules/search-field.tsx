@@ -1,4 +1,6 @@
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
+import { useRef } from "react";
+import { IconButton } from "./icon-button";
 
 type Props = {
   label: string;
@@ -8,10 +10,12 @@ type Props = {
 };
 
 export function SearchField({ label, value, disabled, onChange }: Props) {
+  const input = useRef<HTMLInputElement>(null);
   return (
-    <label className="search">
+    <div className="search">
       <Search aria-hidden size={18} />
       <input
+        ref={input}
         type="search"
         aria-label={label}
         placeholder={label + "…"}
@@ -19,6 +23,17 @@ export function SearchField({ label, value, disabled, onChange }: Props) {
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
-    </label>
+      {value && !disabled && (
+        <IconButton
+          label="Clear search"
+          className="clear-search"
+          icon={X}
+          onClick={() => {
+            onChange("");
+            input.current?.focus();
+          }}
+        />
+      )}
+    </div>
   );
 }

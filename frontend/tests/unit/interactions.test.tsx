@@ -154,7 +154,7 @@ const tokens = {
   unit: "per 1M tokens",
 } satisfies Partial<ChangeDetail>;
 
-void test("history compares all three prices together and keeps unrelated changes separate", async () => {
+void test("history shows related changes directly below the rate table", async () => {
   openHistory(
     observation([
       { ...tokens, label: "Input", before: "$1.80", after: "$1.40" },
@@ -194,17 +194,14 @@ void test("history compares all three prices together and keeps unrelated change
   assert.equal(observed.length, 1);
   assert.equal(observed[0].closest("time")?.dateTime, "2027-01-01T15:56:00Z");
   assert.ok(screen.getByText(/07:56 UTC/));
-  const toggle = screen.getByRole("button", {
-    name: "3 other changes",
-    expanded: false,
-  });
   assert.ok(!table.textContent.includes("Vision"));
-  fireEvent.click(toggle);
-  assert.ok(screen.getByText("Context window"));
+  assert.deepEqual(
+    screen.getAllByRole("term").map((term) => term.textContent),
+    ["Context window", "Vision", "Models.dev comparison"],
+  );
+  assert.equal(screen.queryByRole("button", { name: /other changes?/i }), null);
   assert.ok(screen.getByText("Supported"));
   assert.ok(screen.getByText("Different input $1.80"));
-  fireEvent.click(toggle);
-  assert.equal(toggle.getAttribute("aria-expanded"), "false");
 });
 
 void test("history distinguishes missing prices, zeroes, small changes and pricing rules", async () => {
@@ -292,14 +289,15 @@ void test("history does not invent a movement for nonnumeric or equivalent price
   assert.equal(screen.getAllByRole("cell", { name: "—" }).length, 3);
   assert.ok(screen.getByRole("cell", { name: "Up <0.1%" }));
   assert.ok(screen.getByRole("cell", { name: "+900%" }));
-  fireEvent.click(screen.getByRole("button", { name: "Show 1 more rate" }));
-  assert.ok(screen.getByRole("table", { name: /USD per 1M token-hours/ }));
-  fireEvent.click(screen.getByRole("button", { name: "1 other change" }));
+  assert.equal(screen.getByRole("term").textContent, "Off-peak");
   assert.ok(
     screen
       .getByText("Off-peak")
       .parentElement?.textContent.includes("per 1M tokens"),
   );
+  fireEvent.click(screen.getByRole("button", { name: "Show 1 more rate" }));
+  assert.ok(screen.getByRole("table", { name: /USD per 1M token-hours/ }));
+  assert.equal(screen.getByRole("term").textContent, "Off-peak");
 });
 
 void test("moving through history returns focus to the panel and identifies the latest change", async () => {
@@ -383,10 +381,14 @@ void test("history keeps each route's charges together, including added and remo
   const cloud = screen.getByRole("group", { name: "Cloud route" });
   assert.ok(cloud.textContent.includes("−50%"));
   assert.ok(cloud.textContent.includes("16,384"));
-  assert.ok(screen.getByRole("button", { name: "1 other change" }));
+  assert.deepEqual(
+    screen.getAllByRole("term").map((term) => term.textContent),
+    ["Max output", "Context window"],
+  );
+  assert.equal(screen.queryByRole("button", { name: "1 other change" }), null);
 });
 
-void test("a routed estimate keeps a negative answer distinct from a cleared choice", () => {
+void test("a routed estimate keeps a negative answer distinct from a cleared choice", async () => {
   const client = queries();
   const result: Estimate = {
     ...identity,
@@ -445,11 +447,15 @@ void test("a routed estimate keeps a negative answer distinct from a cleared cho
       <WorkloadEditor models={[row]} />
     </QueryClientProvider>,
   );
-  fireEvent.change(screen.getByRole("combobox", { name: "Route" }), {
-    target: { value: "standard" },
-  });
-  const audio = screen.getByRole("combobox", { name: "Generate audio" });
-  fireEvent.change(audio, { target: { value: "false" } });
+  async function select(field: string, name: string) {
+    const trigger = await screen.findByRole("combobox", { name: field });
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    const option = await screen.findByRole("option", { name });
+    fireEvent.pointerDown(option);
+    fireEvent.click(option);
+  }
+  await select("Route", "standard");
+  await select("Generate audio", "No");
   fireEvent.change(screen.getByRole("spinbutton", { name: "Video seconds" }), {
     target: { value: "2" },
   });
@@ -457,9 +463,12 @@ void test("a routed estimate keeps a negative answer distinct from a cleared cho
   assert.ok(screen.getByText("$0.40 USD"));
   assert.ok(screen.getByText("2 × $0.20 / 1 second"));
   assert.ok(!screen.queryByText(/Count cached/));
-  fireEvent.change(audio, { target: { value: "" } });
+  await select("Generate audio", "Choose");
   assert.equal(screen.queryByRole("region", { name: "Cost breakdown" }), null);
-  assert.ok(screen.getByRole("option", { name: "Choose", selected: true }));
+  assert.equal(
+    screen.getByRole("combobox", { name: "Generate audio" }).textContent,
+    "Choose",
+  );
 });
 
 void test("expand and collapse a schedule with more than six variants", () => {
@@ -502,4 +511,30 @@ void test("a price panel opened before hydration stays open and interactive", (c
   fireEvent(native, new window.Event("toggle"));
   assert.equal(toggle.getAttribute("aria-expanded"), "false");
   assert.equal(warnings.mock.callCount(), 0);
+});
+
+void test("the estimator keeps a chosen UTC time when the advanced fields are collapsed", async () => {
+  const client = queries();
+  const listing = model({ prices: { input: "2", output: "3" } });
+  render(
+    <QueryClientProvider client={client}>
+      <WorkloadEditor models={[listing]} />
+    </QueryClientProvider>,
+  );
+  const more = screen.getByRole("button", { name: "Execution time" });
+  assert.equal(more.getAttribute("aria-expanded"), "false");
+  fireEvent.click(more);
+  const time = await screen.findByRole<HTMLInputElement>("textbox", {
+    name: "Execution time (UTC)",
+  });
+  fireEvent.change(time, { target: { value: "2027-04-31 09:00" } });
+  fireEvent.click(more);
+  assert.equal(time.getAttribute("aria-invalid"), "true");
+  assert.equal(more.getAttribute("aria-expanded"), "true");
+  fireEvent.change(time, { target: { value: "2027-04-30 09:00" } });
+  fireEvent.click(more);
+  assert.equal(more.getAttribute("aria-expanded"), "false");
+  fireEvent.click(more);
+  assert.equal(time.value, "2027-04-30 09:00");
+  assert.equal(time.getAttribute("aria-invalid"), null);
 });

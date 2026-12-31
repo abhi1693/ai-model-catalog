@@ -1,13 +1,13 @@
 import type { EstimateCostParams, Offering, Rate } from "../../api/catalog";
 import { usageUnit } from "../format";
 import { fields } from "../rules";
-import { single } from "./condition-labels";
+import { compareResolutions, single } from "./condition-labels";
 
 export type Usage = Omit<
   EstimateCostParams,
   "provider" | "upstream_id" | "route"
 >;
-type Numeric = {
+export type Numeric = {
   [K in keyof Usage]-?: NonNullable<Usage[K]> extends number ? K : never;
 }[keyof Usage];
 
@@ -130,6 +130,11 @@ export function usageFields(models: Offering[]) {
   for (const r of rates)
     for (const rule of [...(r.overrides ?? []), ...(r.multipliers ?? [])])
       collect(rule.when, dimensions);
+  for (const name of ["resolution", "input_resolution"]) {
+    const options = dimensions.get(name);
+    if (options)
+      dimensions.set(name, new Set([...options].sort(compareResolutions)));
+  }
   const keys = new Set(rates.map(chargeKey));
   if (models.some((m) => m.prices)) {
     keys.add("text/input/token");

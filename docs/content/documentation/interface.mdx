@@ -8,6 +8,12 @@ sidebar_label: UI and accessibility
 
 Model pages are readable without JavaScript. Search, filters, copying an ID and comparing selections require JavaScript. You can also use the [JSON API](../api-reference/index.mdx) and [Markdown exports](./agents.mdx#read-markdown).
 
+## Use the estimator with a keyboard
+
+- Open **Estimate cost** with Enter. Use Tab to move between fields. In a menu, use the arrow keys to find a choice, Enter to select it or Escape to return to the field.
+- Under **Cache and usage** or **Execution time**, enter a UTC time directly or open **Choose date and time**. Use the arrow keys for days and weeks, Home and End for the edges of the week, and Page Up and Page Down for months. Press Enter to select a day, then choose the hour and minute. **Clear** returns to a current quote.
+- If a quantity, time or required route is invalid, **Calculate** moves focus to the field and shows the problem there.
+
 ## Report an accessibility barrier
 
 [Open a bug report](https://github.com/abhi1693/ai-model-catalog/issues/new?template=bug_report.yml) and mention accessibility in the title. Include the page URL, the task you were trying to complete and what happened. Browser, device, zoom level and assistive technology details help reproduce the issue.
@@ -31,11 +37,12 @@ Each layer can use its own or simpler layers. Keep app routes, generated API typ
 
 - Pass branding, navigation and actions through `CatalogLayout`. Use links for navigation and buttons for actions. Give an icon-only button an accessible name. Set `type="submit"` explicitly for submission.
 - Give `Picker` labeled options. Enable search for long provider lists and multiple selection for capabilities. Supply artwork through `renderIcon`.
+- Use `ChoiceField` for a labeled choice in a form. It uses `Picker` when scripts are available and exposes radio choices for form submissions without JavaScript. Use `NumberField`, `Checkbox` and `DateTimeField` for quantities, switches and UTC timestamps.
 - Give `CopyField` the value and a label describing it. Keep the icon visible. Test keyboard feedback and the fallback on a LAN preview.
 - Mount `Dialog` while open. Give its title a unique ID, place the heading first in the focus order and keep the opener mounted for focus return.
 - Reserve space with a `Skeleton` in each loading component. Keep the current results and selected filters visible during background checks. Announce loading and error states and respect reduced motion.
 
-`tokens.css` defines colors, focus indicators and control dimensions. `base.css` owns the shell and `controls.css` owns shared controls. Keep model, price and provider layout rules with their features. `globals.css` sets the import order.
+`tokens.css` defines colors, focus indicators and control dimensions. `base.css` owns the shell and `controls.css` owns shared controls. `fields.css` styles the form fields and calendar. Keep model, price and provider layout rules with their features. `globals.css` sets the import order.
 
 ## Verify an interaction
 

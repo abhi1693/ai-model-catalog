@@ -18,7 +18,15 @@ Open <CatalogLink>Models</CatalogLink> and search for `inkling`. Each row descri
 2. Open **Capabilities** and select **Tools** and **Vision**. Each result must support both.
 3. Use **Filters** to narrow the list by input or output format, minimum context, model type, protocol or supported parameters.
 
-If you know a provider but not its model IDs, start on <CatalogLink path="/providers">Providers</CatalogLink>. Open a profile for the host’s model list, API details and documentation links.
+## Browse a provider
+
+Open <CatalogLink path="/providers">Providers</CatalogLink> and search by name or ID. Select a provider such as <CatalogLink path="/providers/cerebras">Cerebras</CatalogLink> to see its listings and how many have pricing.
+
+- Select a model type to filter the list. Select it again to clear the filter. Where a **deprecated** count appears, select it to review affected models.
+- Check **APIs** for the available protocols and **Environment** for configuration variable names, where supplied. Open **Documentation** for the provider’s setup instructions.
+- Use **Provider JSON** to download the provider’s listings and source records. For scheduled imports, [check which provider files changed](./gateway.mdx#check-for-a-change).
+
+A listing can have a price for just one charge. Check [pricing completeness](./prices.mdx#read-a-price-table-in-json) before quoting a workload.
 
 ## Open the exact listing
 
@@ -36,9 +44,18 @@ Choose **Compare 2 models** to open the comparison. You can select up to five li
 
 ![Comparison of Inkling 2 Small and OpenAI GPT OSS on Cerebras with text prices and limits](./images/compare.png)
 
-Select **Estimate cost** in the comparison. Enter [both token counts](./prices.mdx#estimate-a-text-request) once and choose **Calculate**. At the example prices, 10,000 uncached input tokens and 2,000 output tokens cost $0.0049 on Inkling and $0.0050 on GPT OSS. Increasing the output can reverse that order.
+### Compare a workload
 
-You can select a different route for each model. Check for a partial estimate before comparing totals. Missing rates, unsupported settings or token limits can prevent a complete estimate.
+Add **Inkling 2 Small** and **OpenAI GPT OSS** on Cerebras. Open the comparison, select **Estimate cost** and enter 10,000 uncached input tokens, 2,000 output tokens and 100,000 requests. Select **Calculate**. Change only the output count to 4,000 and calculate again.
+
+At the [Cerebras rates](https://api.cerebras.ai/public/v1/models) in this example, the lower output rate makes GPT OSS cheaper for longer responses.
+
+| Output tokens per request | Inkling 2 Small | OpenAI GPT OSS | Lower total     |
+| ------------------------: | --------------: | -------------: | --------------- |
+|                     2,000 |            $490 |           $500 | Inkling by $10  |
+|                     4,000 |            $790 |           $650 | GPT OSS by $140 |
+
+The [per-request calculation](./prices.mdx#estimate-a-text-request) uses the input and output prices available when you run it. You can select a different route for each model. Check for a partial estimate before comparing totals. Missing rates, unsupported settings or token limits can prevent a complete estimate.
 
 ### Compare by ID
 

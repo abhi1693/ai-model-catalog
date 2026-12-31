@@ -56,6 +56,10 @@ test("scan each model once per refresh, search, and inspect price history on mob
   await expect(
     rates.getByRole("row", { name: /Input/ }).getByRole("cell"),
   ).toHaveText(["$0.50", "$0.35", "−30%"]);
+  await expect(history.getByText("Models.dev comparison")).toBeVisible();
+  await expect(
+    history.getByRole("button", { name: /other changes?/i }),
+  ).toHaveCount(0);
   expect(await history.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
     0,
   );
@@ -207,13 +211,17 @@ test("model price history pages forward and back through verified rates", async 
   await page.getByRole("button", { name: "Price history" }).click();
   const history = page.getByRole("region", { name: "Price history" });
   await expect(history).toContainText("Unpriced");
+  await expect(history.getByText("Price source")).toBeVisible();
+  await expect(history.getByText("Outputs", { exact: true })).toBeVisible();
   await history.getByRole("button", { name: "Older changes" }).click();
   await expect(history).not.toContainText("Unpriced");
+  await expect(history.getByText("Price source")).toHaveCount(0);
   await expect(history).toBeFocused();
   await expect(history.getByText("Latest", { exact: true })).toHaveCount(0);
   await expect(history.getByText(/Latest change/)).toBeVisible();
   await history.getByRole("button", { name: "Newer changes" }).click();
   await expect(history).toContainText("Unpriced");
+  await expect(history.getByText("Price source")).toBeVisible();
 });
 
 test("a route update shows the actual price change without repeating unchanged charges", async ({

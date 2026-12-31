@@ -2,6 +2,19 @@ import type { Multiplier, RateOverrideWhen } from "../../api/catalog";
 import { label } from "../format";
 import { condition, fields } from "../rules";
 
+function resolutionSize(value: string) {
+  const size = /^(?:up to )?(\d+(?:\.\d+)?)(k)?/i.exec(value);
+  if (!size) return 0;
+  return Number(size[1]) * (size[2] ? 1000 : 1);
+}
+
+export function compareResolutions(a: string, b: string) {
+  return (
+    resolutionSize(a) - resolutionSize(b) ||
+    a.localeCompare(b, "en", { numeric: true })
+  );
+}
+
 export function single(value: unknown, key: string) {
   const entries = fields(value);
   if (entries.length === 1 && entries[0][0] === key) return entries[0][1];

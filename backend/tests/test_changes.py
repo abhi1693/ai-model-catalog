@@ -59,6 +59,83 @@ def test_first_token_tariff_keeps_each_new_charge_separate() -> None:
     ]
 
 
+def test_history_follows_prices_from_the_directory_to_a_live_route(
+    remote: Remote,
+) -> None:
+    from xml.etree import ElementTree
+
+    from catalog.schemas.catalog import Route
+    from catalog.schemas.pricing import Tariff
+
+    model = "CohereLabs/c4ai-command-r-08-2024"
+    router = "https://router.huggingface.co/v1/models"
+    identity = ("huggingface", "Hugging Face")
+    prices = (Decimal("0.15"), Decimal("0.60"))
+    original = listing(*identity, "https://models.dev/api.json", model, tokens(*prices))
+    route = Route(
+        id="cohere",
+        source=router,
+        tariff=Tariff(rates=tokens(*prices, CacheCost())),
+    )
+    routed = listing(*identity, router, model, [], routes=[route])
+    params = {"provider": "huggingface", "upstream_id": model, "kind": "price"}
+    with TestClient(api.app) as client:
+        assert client.portal
+        record = api.app.state.history.record
+        client.portal.call(record, book(original), START)
+        client.portal.call(record, book(routed), START + timedelta(hours=1))
+        full = client.get("/v1/changes", params=params).json()["items"][0]
+        compact = client.get(
+            "/v1/changes", params={**params, "compact": "true"}
+        ).json()["items"][0]
+        assert full["before"]["prices"]["input"] == "0.15"
+        assert full["after"]["routes"][0]["id"] == "cohere"
+        assert full["details"] == compact["details"]
+        change, source, listing_source = compact["details"]
+        assert change["label"] == "Pricing moved to cohere route"
+        assert change["after"] == "Rates unchanged"
+        assert [
+            (r["label"], r["after"], r["unit"]) for r in change["route_changes"]
+        ] == [
+            ("Input", "$0.15", "per 1M tokens"),
+            ("Output", "$0.60", "per 1M tokens"),
+        ]
+        assert source["label"] == "Price source"
+        assert source["before"] == "models.dev"
+        assert source["after"] == listing_source["after"] == "router.huggingface.co"
+        feed = client.get("/v1/changes.rss", params=params)
+        summary = ElementTree.fromstring(feed.content).findtext(
+            ".//item/description", ""
+        )
+        assert "Pricing moved to cohere route" in summary
+        assert "Rates unchanged" in summary and "$0.15 per 1M tokens" in summary
+        assert "Removed" not in summary and "Unpriced" not in summary
+
+
+def test_route_move_preserves_zero_rates_and_real_changes_in_both_directions() -> None:
+    from catalog.schemas.catalog import Route
+    from catalog.services.change_details import rate_changes
+    from catalog.services.history import state
+
+    original = state(sample("0"))
+    route = Route(id="cloud", source=URL, tariff=sample("0.05").tariff)
+    routed = original.model_copy(
+        update={"prices": None, "tariff": None, "routes": [route]}
+    )
+    (forward,) = rate_changes(original, routed, "price")
+    (reverse,) = rate_changes(routed, original, "price")
+    assert forward.label == "Pricing moved to cloud route"
+    assert reverse.label == "Pricing moved from cloud route to default"
+    assert forward.after == reverse.after == "Rates changed"
+    (increase,) = forward.route_changes
+    (decrease,) = reverse.route_changes
+    assert increase.before == decrease.after == "$0.00"
+    assert increase.after == decrease.before == "$0.05"
+    route.tariff = None
+    lost = rate_changes(original, routed, "price")
+    assert [(d.label, d.after) for d in lost[:2]] == [("Input", None), ("Output", None)]
+
+
 @pytest.mark.anyio
 async def test_history_establishes_a_baseline_once_and_preserves_exact_prices() -> None:
     from catalog.schemas.changes import ChangeQuery

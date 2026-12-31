@@ -53,7 +53,11 @@ function Rates({
   rows: ChangeValue[];
   route?: ChangeDetail;
 }) {
-  if (route?.after === "Added" || route?.after === "Removed") {
+  if (
+    route?.after === "Added" ||
+    route?.after === "Removed" ||
+    route?.after === "Rates unchanged"
+  ) {
     return (
       <div className="route-values">
         <span>USD {unit}</span>

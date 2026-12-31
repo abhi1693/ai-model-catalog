@@ -223,6 +223,39 @@ def unit_change(before: Tariff | None, after: Tariff | None) -> ChangeDetail | N
     )
 
 
+def sole_priced_route(state: ChangeState) -> Route | None:
+    if state.tariff or state.prices or len(state.routes) != 1:
+        return None
+    route = state.routes[0]
+    return route if route.tariff else None
+
+
+def price_source(state: ChangeState) -> str | None:
+    route = sole_priced_route(state)
+    return route.source if route else state.price_source
+
+
+def pricing_move(before: ChangeState, after: ChangeState) -> ChangeDetail | None:
+    # Only pair a standalone default with a single route. Existing alternatives
+    # and regional SKUs have their own billing scopes even when amounts match.
+    default, routed = (after, before) if before.routes else (before, after)
+    route = sole_priced_route(routed)
+    if default.routes or not default.tariff or not route or route.region or route.skus:
+        return None
+    previous = amounts(before.tariff or route.tariff)
+    current = amounts(after.tariff or route.tariff)
+    changes = changed_values(previous, current)
+    destination = (
+        f"from {route.id} route to default" if before.routes else f"to {route.id} route"
+    )
+    return ChangeDetail(
+        kind="price",
+        label=f"Pricing moved {destination}",
+        after="Rates changed" if changes else "Rates unchanged",
+        route_changes=changes or changed_values({}, current),
+    )
+
+
 def rate_changes(
     before: ChangeState, after: ChangeState, kind: Kind
 ) -> list[ChangeDetail]:
@@ -238,6 +271,9 @@ def rate_changes(
                 if amount is not None:
                     values[label, "per 1M tokens"] = money(amount)
         return values
+
+    if kind == "price" and (move := pricing_move(before, after)):
+        return [move]
 
     results = [
         ChangeDetail(kind=kind, **value.model_dump())
@@ -403,7 +439,7 @@ def describe(
             )
         elif kind == "evidence":
             for name, left, right in (
-                ("Price source", before.price_source, after.price_source),
+                ("Price source", price_source(before), price_source(after)),
                 ("Listing source", before.source, after.source),
                 ("Notice source", before.notice_source, after.notice_source),
             ):

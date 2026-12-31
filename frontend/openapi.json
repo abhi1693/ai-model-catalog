@@ -712,7 +712,14 @@
           },
           "comparisons": {
             "items": {
-              "$ref": "#/components/schemas/PriceEvidence"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PriceEvidence"
+                },
+                {
+                  "$ref": "#/components/schemas/ComparisonSummary"
+                }
+              ]
             },
             "title": "Comparisons",
             "type": "array"
@@ -912,6 +919,48 @@
           "source"
         ],
         "title": "Charge",
+        "type": "object"
+      },
+      "ComparisonSummary": {
+        "additionalProperties": false,
+        "description": "Historic comparisons can record the outcome without publishing the amounts.",
+        "properties": {
+          "compared": {
+            "items": {
+              "enum": [
+                "input",
+                "output",
+                "cache_read"
+              ],
+              "type": "string"
+            },
+            "title": "Compared",
+            "type": "array"
+          },
+          "differences": {
+            "items": {
+              "enum": [
+                "input",
+                "output",
+                "cache_read"
+              ],
+              "type": "string"
+            },
+            "title": "Differences",
+            "type": "array"
+          },
+          "source": {
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "compared",
+          "differences"
+        ],
+        "title": "ComparisonSummary",
         "type": "object"
       },
       "ContextRate": {
@@ -2197,7 +2246,7 @@
       },
       "PriceEvidence": {
         "additionalProperties": false,
-        "description": "Standard text charges per million tokens from a separate source.",
+        "description": "A comparison against a separate source's standard USD text charges.",
         "properties": {
           "cache_read": {
             "anyOf": [
@@ -3041,6 +3090,19 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "published_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upstream publication date when the source declares one.",
+            "title": "Published On"
           },
           "stale": {
             "title": "Stale",

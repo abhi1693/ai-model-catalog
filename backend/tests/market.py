@@ -8,14 +8,19 @@ from catalog.sources.documents import (
     deepseek,
     gemini,
     groq,
+    mistral,
     openai,
     together,
 )
-from tests import documents
+from catalog.sources.notices import groq as groq_notices, together as together_notices
+from tests import documents, notice_fixtures
 from tests.bedrock import pricelist
+from tests.references import reference
 
 
 def market(url: str) -> httpx.Response | None:
+    if prices := reference(url):
+        return httpx.Response(200, json=prices)
     for region in bedrock.REGIONS:
         if url == bedrock.BASE + region + "/index.json":
             return httpx.Response(200, json=pricelist(region))
@@ -24,6 +29,9 @@ def market(url: str) -> httpx.Response | None:
         deepseek.URL: documents.DEEPSEEK,
         gemini.URL: documents.GEMINI + documents.DATED + documents.multimodal(),
         groq.URL: documents.GROQ,
+        mistral.URL: notice_fixtures.MISTRAL,
+        groq_notices.URL + ".md": notice_fixtures.GROQ,
+        together_notices.URL + ".md": notice_fixtures.TOGETHER,
         # Long prompts lose both cache write durations on the standard tier.
         openai.URL: documents.OPENAI
         + documents.promotion("gpt-6.2-astra").replace(

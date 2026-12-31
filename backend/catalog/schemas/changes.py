@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, Field
 from .base import Record, bounds
 from .catalog import Route, Status
 from .discovery import PageSize
-from .pricing import PriceEvidence, Prices, Tariff
+from .pricing import ComparisonField, PriceEvidence, Prices, Tariff
 
 Kind = Literal[
     "listed", "price", "schedule", "limits", "lifecycle", "capabilities", "evidence"
@@ -44,6 +44,14 @@ class ChangeQuery(ChangeFilters):
     limit: PageSize = 20
 
 
+class ComparisonSummary(Record):
+    """Historic comparisons can record the outcome without publishing the amounts."""
+
+    source: str
+    compared: list[ComparisonField]
+    differences: list[ComparisonField]
+
+
 class ChangeState(Record):
     name: str
     status: Status
@@ -58,7 +66,7 @@ class ChangeState(Record):
     prices: Prices | None = None
     tariff: Tariff | None = None
     routes: list[Route] = Field(default_factory=list)
-    comparisons: list[PriceEvidence] = Field(default_factory=list)
+    comparisons: list[PriceEvidence | ComparisonSummary] = Field(default_factory=list)
     source: str
     price_source: str | None = None
     notice_source: str | None = None

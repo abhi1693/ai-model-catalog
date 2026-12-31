@@ -149,7 +149,13 @@ def assemble(
             continue
         for item in snapshot.models:
             extra = extras.pop((item.provider, item.upstream_id), None)
-            if extra:
+            if extra and feed.inventory_only:
+                # The source verifies IDs and operation types. Keep all other
+                # directory metadata and rates with their original attribution.
+                item = extra.model_copy(
+                    update={"model_type": item.model_type or extra.model_type}
+                )
+            elif extra:
                 item = enrich(
                     item,
                     extra,
@@ -175,18 +181,27 @@ def assemble(
                 update={"routes": [*model.routes, *routes], "has_rates": True}
             )
 
+    # Index once for all reference feeds. A price book can corroborate an
+    # existing tariff, but cannot create a listing, supply charges or select a route.
+    offered = {
+        (m.provider, m.upstream_id): i
+        for i, m in enumerate(catalog.models)
+        if m.prices and m.access == "api"
+    }
     for source, book in comparisons:
         catalog.sources.append(source)
         if not book:
             continue
-        refs = {(row.provider, row.upstream_id): row.rates for row in book.entries}
-        for index, model in enumerate(catalog.models):
-            prices = refs.get((model.provider, model.upstream_id))
-            if prices and model.prices and model.access == "api":
-                reference = compare(model.prices, prices, source.url)
-                catalog.models[index] = model.model_copy(
-                    update={"comparisons": [*model.comparisons, reference]}
-                )
+        for reference in book.entries:
+            position = offered.get((reference.provider, reference.upstream_id))
+            if position is None:
+                continue
+            model = catalog.models[position]
+            assert model.prices is not None
+            check = compare(model.prices, reference.rates, source.url)
+            catalog.models[position] = model.model_copy(
+                update={"comparisons": [*model.comparisons, check]}
+            )
 
     # Keep page boundaries stable even when upstream JSON object order changes.
     priority = {key: index for index, key in enumerate(registry.provider_order)}

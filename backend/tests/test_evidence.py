@@ -9,6 +9,7 @@ from catalog.schemas.pricing import Multiplier
 from catalog.services.discovery import select
 from catalog.services.merge import enrich
 from catalog.services.refresh import refresh
+from catalog.sources import litellm
 from catalog.sources.listings import listing, tokens
 from catalog.sources.registry import DEFAULT_SOURCES, SourceRegistry
 from tests.test_estimates import quote
@@ -17,8 +18,8 @@ from tests.test_estimates import quote
 def test_reference_map_preserves_id_case_and_never_creates_or_prices_a_listing(
     tmp_path: Path,
 ) -> None:
-    assert DEFAULT_SOURCES.comparisons
-    (feed,) = DEFAULT_SOURCES.comparisons
+    feed = litellm.feed
+    assert feed in DEFAULT_SOURCES.comparisons
 
     async def source(
         _client: httpx.AsyncClient, _path: Path, _direct: frozenset[str]

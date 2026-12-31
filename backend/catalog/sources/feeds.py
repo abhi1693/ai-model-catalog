@@ -3,7 +3,7 @@
 import json
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import TypedDict
@@ -49,6 +49,7 @@ class ProviderFeed:
     allow_directory_prices: bool = True
     text_model_type: str | None = None
     pricing_only: bool = False
+    inventory_only: bool = False
     notices: Callable[[bytes, list[Offering]], Mapping[str, Notice | None]] | None = (
         None
     )
@@ -104,16 +105,40 @@ class ComparisonFeed:
     name: str
     url: str
     parse: Callable[[bytes], list[ReferencePrice]]
+    published_on: Callable[[bytes], date] | None = None
 
     async def fetch(
         self, client: httpx.AsyncClient, path: Path
     ) -> tuple[Source, ReferenceBook | None]:
         def parse(body: bytes) -> ReferenceBook:
-            return ReferenceBook(checked_at=datetime.now(UTC), entries=self.parse(body))
+            return ReferenceBook(
+                checked_at=datetime.now(UTC),
+                entries=self.parse(body),
+                published_on=self.published_on(body) if self.published_on else None,
+            )
 
-        return await download(
-            client, path / "references", self.name, self.url, parse, ReferenceBook
+        def reconcile(
+            data: ReferenceBook, prior: ReferenceBook | None, _body: bytes
+        ) -> None:
+            published = data.published_on
+            if published and (
+                published > data.checked_at.date()
+                or (prior and prior.published_on and published < prior.published_on)
+            ):
+                raise ValueError("Unexpected price publication date")
+
+        source, book = await download(
+            client,
+            path / "references",
+            self.name,
+            self.url,
+            parse,
+            ReferenceBook,
+            reconcile=reconcile,
         )
+        if book:
+            source.published_on = book.published_on
+        return source, book
 
 
 @dataclass(frozen=True)

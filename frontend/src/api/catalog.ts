@@ -184,7 +184,7 @@ export const PriceEvidenceDifferencesItem = {
 } as const;
 
 /**
- * Standard text charges per million tokens from a separate source.
+ * A comparison against a separate source's standard USD text charges.
  */
 export interface PriceEvidence {
   cache_read?: string | null;
@@ -531,6 +531,8 @@ export interface Source {
   checked_at: string | null;
   /** @minLength 1 */
   name: string;
+  /** Upstream publication date when the source declares one. */
+  published_on?: string | null;
   stale: boolean;
   /** @minLength 1 */
   url: string;
@@ -588,6 +590,34 @@ export const ChangeKindsItem = {
   evidence: "evidence",
 } as const;
 
+export type ComparisonSummaryComparedItem =
+  (typeof ComparisonSummaryComparedItem)[keyof typeof ComparisonSummaryComparedItem];
+
+export const ComparisonSummaryComparedItem = {
+  input: "input",
+  output: "output",
+  cache_read: "cache_read",
+} as const;
+
+export type ComparisonSummaryDifferencesItem =
+  (typeof ComparisonSummaryDifferencesItem)[keyof typeof ComparisonSummaryDifferencesItem];
+
+export const ComparisonSummaryDifferencesItem = {
+  input: "input",
+  output: "output",
+  cache_read: "cache_read",
+} as const;
+
+/**
+ * Historic comparisons can record the outcome without publishing the amounts.
+ */
+export interface ComparisonSummary {
+  compared: ComparisonSummaryComparedItem[];
+  differences: ComparisonSummaryDifferencesItem[];
+  /** @minLength 1 */
+  source: string;
+}
+
 export type ChangeStateStatus =
   (typeof ChangeStateStatus)[keyof typeof ChangeStateStatus];
 
@@ -603,7 +633,7 @@ export type ChangeStateCapabilities = { [key: string]: boolean };
 
 export interface ChangeState {
   capabilities?: ChangeStateCapabilities;
-  comparisons?: PriceEvidence[];
+  comparisons?: (PriceEvidence | ComparisonSummary)[];
   context?: number | null;
   input_limit?: number | null;
   /** @items.minLength 1 */

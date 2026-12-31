@@ -50,14 +50,17 @@ class Rates(Record):
     reasoning: Amount | None = None
 
 
+ComparisonField = Literal["input", "output", "cache_read"]
+
+
 class PriceEvidence(Record):
-    """Standard text charges per million tokens from a separate source."""
+    """A comparison against a separate source's standard USD text charges."""
 
     source: str
     input: Amount
     output: Amount
     cache_read: Amount | None = None
-    differences: list[Literal["input", "output", "cache_read"]]
+    differences: list[ComparisonField]
 
 
 class ContextRate(Rates):

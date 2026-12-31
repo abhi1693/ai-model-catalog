@@ -198,6 +198,11 @@ class Offering(NoticeEvidence, PricingInfo):
 
 
 class Source(Record):
+    published_on: date | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Upstream publication date when the source declares one.",
+    )
     name: str
     url: str
     checked_at: datetime | None

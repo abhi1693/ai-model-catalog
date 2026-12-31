@@ -52,6 +52,7 @@ class ReferencePrice(Record):
 
 
 class ReferenceBook(Downloaded):
+    published_on: date | None = None
     entries: list[ReferencePrice] = Field(min_length=1)
 
 

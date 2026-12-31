@@ -140,6 +140,17 @@ def test_public_snapshots_and_provider_isolation(
             "deepseek": ["sample-flash"],
             "gemini": ["gemini-4-carbon", "gemini-example", "gemini-2.5-flash-lite"],
             "groq": ["lab/t", "voice"],
+            "mistral": [
+                "current",
+                "current-latest",
+                "mistral-ocr-test",
+                "mistral-medium-3-5",
+                "older-latest",
+                "voxtral-mini-transcribe-3",
+                "voxtral-mini-tts-3",
+                "voxtral-mini-2602",
+                "voxtral-mini-tts-2603",
+            ],
             "together": ["lab/Case-Sensitive"],
         }
         assert sorted(
@@ -160,9 +171,14 @@ def test_public_snapshots_and_provider_isolation(
         assert len(models) == 1
         assert Decimal(models[0]["prices"]["input"]) == Decimal("0.19")
         assert client.get("/v1/providers/missing.json").status_code == 404
-        assert [
-            m["provider"] for m in client.get("/v1/deprecations.json").json()["models"]
-        ] == ["openai"]
+        deprecated = client.get("/v1/deprecations.json").json()["models"]
+        assert {m["provider"] for m in deprecated} == {"openai", "mistral"}
+        assert {m["upstream_id"] for m in deprecated if m["provider"] == "mistral"} == {
+            "mistral-medium-3-5",
+            "older-latest",
+            "voxtral-mini-2602",
+            "voxtral-mini-tts-2603",
+        }
 
     monkeypatch.setattr(
         api,

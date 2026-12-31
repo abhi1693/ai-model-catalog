@@ -1,5 +1,6 @@
 import { RateNotes } from "./evidence";
 import { CostCalculator } from "./calculator";
+import { nextPriceCheck } from "./expiry";
 import { Skeleton } from "../../ui/atoms/skeleton";
 import { RetryMessage } from "../../ui/molecules/retry-message";
 import {
@@ -279,7 +280,12 @@ export function ModelPricing({
   const needed = compact && !!model.has_rates && !model.tariff;
   const { data, isError, refetch } = useGetModel(
     { provider: model.provider, upstream_id: model.upstream_id },
-    { query: { enabled: needed } },
+    {
+      query: {
+        enabled: needed,
+        refetchInterval: ({ state }) => nextPriceCheck(state.data?.models),
+      },
+    },
   );
   const item = needed && data ? data.models[0] : model;
   const rates = item.current_rates ?? item.tariff?.rates ?? [];

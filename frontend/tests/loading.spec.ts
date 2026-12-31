@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { getBrowseCatalogUrl } from "../src/api/catalog";
+import { getBrowseCatalogUrl, getModel } from "../src/api/catalog";
 
 test("idle pages recheck on the source refresh interval and retain results", async ({
   page,
@@ -171,4 +171,31 @@ test("a delayed catalog doesn't report false empty results while filtering", asy
       .filter({ has: page.getByText("OpenAI", { exact: true }) })
       .getByRole("button", { name: "GPT-6.2 Sol", exact: true }),
   ).toBeVisible();
+});
+
+test("the model page rechecks a scheduled rate at expiry and keeps an open form", async ({
+  page,
+}) => {
+  const data = await getModel({
+    provider: "deepseek",
+    upstream_id: "sample-flash",
+  });
+  const expiry = Date.parse(data.models[0].valid_until ?? "");
+  expect(Number.isFinite(expiry)).toBe(true);
+  await page.clock.install({ time: expiry - 60_000 });
+  const path = "/models/deepseek/sample-flash";
+  await page.goto(path);
+  await page.getByRole("button", { name: "Estimate cost" }).click();
+  const input = page.getByLabel("Uncached input tokens", { exact: true });
+  await input.fill("1234");
+  const updates: string[] = [];
+  page.on("request", (req) => {
+    if (new URL(req.url()).pathname === path && req.headers().rsc === "1")
+      updates.push(req.url());
+  });
+  await page.clock.fastForward(45_000);
+  expect(updates).toHaveLength(0);
+  await page.clock.fastForward(16_000);
+  await expect.poll(() => updates.length, { timeout: 5000 }).toBe(1);
+  await expect(input).toHaveValue("1234");
 });

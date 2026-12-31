@@ -15,6 +15,7 @@ import {
   type BrowsePage,
   useBrowseCatalog,
 } from "../api/catalog";
+import { nextPriceCheck } from "./pricing/expiry";
 import { Models } from "./browse/models";
 
 import type { Section } from "./layout";
@@ -50,7 +51,12 @@ export function Browser({
     isError: error,
     refetch,
     isPlaceholderData,
-  } = useBrowseCatalog(params, { query: { placeholderData: preview } });
+  } = useBrowseCatalog(params, {
+    query: {
+      placeholderData: preview,
+      refetchInterval: ({ state }) => nextPriceCheck(state.data?.models),
+    },
+  });
   const data = latest ?? preview;
   const loading = (isPlaceholderData || !latest) && !error;
   const facets = data ?? initial;

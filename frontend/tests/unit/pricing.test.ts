@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { nextPriceCheck } from "../../src/catalog/pricing/expiry";
 import { rateUnit } from "../../src/catalog/format";
 import {
   adjustmentLabel,
@@ -426,4 +427,14 @@ void test("a video pivot consistently labels published variants", () => {
   assert.equal(row.title, "720p");
   assert.equal(row.cells.get("With input video"), "$0.15");
   assert.equal(row.cells.get("Without input video"), "$0.20");
+});
+
+void test("recheck the first scheduled price to expire, with a bounded retry on clock skew", () => {
+  const at = Date.parse("2027-01-04T00:59:59Z");
+  const first = model({ valid_until: "2027-01-04T01:00:00Z" });
+  const later = model({ valid_until: "2027-01-04T02:00:00Z" });
+  assert.equal(nextPriceCheck([later, model(), first], at), 1000);
+  assert.equal(nextPriceCheck([later, model()], at), 30 * 60_000);
+  assert.equal(nextPriceCheck(undefined, at), 30 * 60_000);
+  assert.equal(nextPriceCheck([first], at + 1000), 60_000);
 });

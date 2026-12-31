@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Braces, ChevronRight, FileText } from "lucide-react";
 import { getGetModelUrl } from "../../../../api/catalog";
 import { publicApiOrigin } from "../../../../api/endpoints";
+import { ScheduledRefresh } from "../../../../catalog/pricing/scheduled-refresh";
 import { ModelArticle } from "../../../../catalog/details/model-article";
 import { describe, modelPath } from "../../../../catalog/format";
 import { CatalogLayout } from "../../../../catalog/layout";
@@ -117,6 +118,9 @@ export default async function Page({ params }: Props) {
             Some source data is cached and may be outdated.
           </p>
         )}
+        {model.current_rates?.length && model.valid_until ? (
+          <ScheduledRefresh until={model.valid_until} />
+        ) : null}
         <ModelArticle
           apiOrigin={api}
           model={model}

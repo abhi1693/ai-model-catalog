@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { nextPriceCheck } from "./expiry";
 import { useHydrated } from "../../ui/atoms/use-hydrated";
 import { Calculator, ChevronDown } from "lucide-react";
 import {
@@ -25,7 +26,12 @@ function Breakdown({
   compare: boolean;
 }) {
   const { data, isError, refetch } = useEstimateCost(params, {
-    query: { retry: false },
+    query: {
+      retry: false,
+      refetchInterval: params.at
+        ? false
+        : ({ state }) => nextPriceCheck(state.data ? [state.data] : []),
+    },
   });
   return (
     <div className="cost-result">

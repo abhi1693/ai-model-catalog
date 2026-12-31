@@ -1,0 +1,64 @@
+---
+title: "Track catalog changes"
+sidebar_label: Changes and RSS
+slug: /changes/
+sidebar_class_name: doc-changes
+description: "Compare prices over time, follow model and provider updates in an RSS reader and poll for new changes with a JSON cursor."
+---
+
+import ServerCode from "@site/src/ServerCode";
+import { CatalogLink } from "@site/src/server";
+
+Open <CatalogLink path="/changes">Changes</CatalogLink> to see what changed between catalog refreshes. Each row groups updates to one listing in one refresh. Times are in UTC and show when the catalog observed the change. A provider may have published it earlier.
+
+## Follow a provider
+
+1. Choose a provider and **Pricing**, or open <CatalogLink path="/changes?provider=cerebras&kind=price">Cerebras price changes</CatalogLink>.
+2. Search by model name or ID to narrow the results. Copy the page URL to share those filters.
+3. Select a model name to inspect its current specification. Use **Older changes** to look back further in the feed.
+
+| Filter                 | What it tells you                                                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| First seen in catalog  | The catalog found this ID on this provider for the first time. An older model can already be deprecated when first indexed.            |
+| Pricing                | Published rates, routes or billing rules changed.                                                                                      |
+| Scheduled rates        | The current rate changed under an existing schedule.                                                                                   |
+| Availability           | The status, [retirement date or replacement](./retirements.mdx) changed.                                                               |
+| Limits or Capabilities | A token limit, input or output modality, or supported capability changed.                                                              |
+| Sources                | A source changed or a price disagreement appeared, changed or cleared. A new source confirming a matching rate produces no feed entry. |
+
+The first [refresh](./freshness.mdx) establishes a baseline. An empty feed can mean that no later changes match your filters. A listing disappearing from a source alone does not establish retirement.
+
+## Read a model’s price history
+
+Open a listing’s **Full specs** and select **Price history**. Compare **Previous** and **New** for the same billing unit. For a route update, check which route and charges changed. A price change can coincide with a smaller context window or a change in supported inputs. Those details appear below the rates.
+
+![A price history entry with lower input, cache read and output rates alongside reduced context and output limits](./images/price-history.png)
+
+In this example, the input price fell by 22.2% and the context window shrank to 262,144 tokens. Check the [new limits and price conditions](./prices.mdx#choose-the-right-rate) before sending the same workload.
+
+## Subscribe by RSS
+
+- **All listings** — Open <CatalogLink path="/changes">Changes</CatalogLink> with no filters and copy the URL beside **RSS feed**.
+- **A provider or change type** — Apply filters first, then copy the feed URL. For example, follow <CatalogLink path="/changes?kind=lifecycle">availability changes</CatalogLink> to watch for retirements.
+- **One listing** — Copy **Model RSS feed** in **Price history**. It covers every kind of change for that exact provider and model ID.
+
+Paste the URL into your RSS reader. Each feed includes the 50 most recent matching updates, even when you copy it from an older results page. See the [RSS feed reference](/api-reference/models/subscribe-to-changes/) for the available filters.
+
+## Poll for updates in JSON
+
+Select **JSON** on Changes to inspect the current page, or use [List changes](/api-reference/models/list-changes/).
+
+<ServerCode
+  language="bash"
+  title="Read the latest observed price changes on Cerebras"
+>{`curl -fsS '{server}/v1/changes?provider=cerebras&kind=price&compact=true&limit=5'`}</ServerCode>
+
+Use `before` with the last item’s `id` to read an older page. To follow new updates, keep the same filters and use a separate cursor.
+
+1. Save `latest_id` from the first response.
+2. Send that ID as `after`. The API returns newer items in ascending ID order.
+3. After processing a page, advance to the last processed item’s `id`. Repeat while `has_more` is true. Keep your cursor if the page is empty.
+
+With `compact=true`, `items[].details[]` still includes the changed fields. For route updates, `route_changes` gives the previous and new values for the affected charges or terms. Omit `compact` for the full before and after records.
+
+Supply both `provider` and `upstream_id` to read `first_observed_at` and `last_price_change`. A null change date means this installation has no recorded price change for that listing.

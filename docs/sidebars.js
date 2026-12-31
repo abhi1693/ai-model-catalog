@@ -19,6 +19,7 @@ module.exports = {
       "find-and-compare",
       "prices",
       "specifications",
+      "changes",
       "retirements",
     ]),
     guides("Data quality", [

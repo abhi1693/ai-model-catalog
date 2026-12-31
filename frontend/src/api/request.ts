@@ -27,5 +27,7 @@ export async function request(
   });
   if (!response.ok) throw new ApiError(response.status);
   const format = response.headers.get("content-type")?.split(";")[0].trim();
-  return format === "application/rss+xml" ? response.text() : response.json();
+  if (format === "application/rss+xml") return response.text();
+  const body: unknown = await response.json();
+  return body;
 }

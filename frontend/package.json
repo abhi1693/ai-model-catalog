@@ -12,7 +12,12 @@
     "test:architecture": "node --test tests/*.test.mjs",
     "test:ci": "playwright test --config playwright.ci.config.ts",
     "ci:generate": "(cd ../backend && uv run --locked --no-build python export_openapi.py) && npm run generate",
-    "ci:build": "BROWSER_COVERAGE=1 npm run build && BROWSER_COVERAGE=1 npm run test:ci && node tests/coverage/report.mjs && node --test tests/coverage/reports.test.mjs"
+    "ci:build": "BROWSER_COVERAGE=1 npm run build && BROWSER_COVERAGE=1 npm run test:ci && NODE_V8_COVERAGE=.next/coverage/unit npm run test:unit && node tests/coverage/report.mjs && node --test tests/coverage/reports.test.mjs",
+    "lint": "oxlint --deny-warnings && npm run format:check",
+    "lint:fix": "oxlint --fix --deny-warnings",
+    "format": "prettier --write src tests \"*.ts\" \"*.mjs\" package.json tsconfig.json .oxlintrc.json",
+    "format:check": "prettier --check src tests \"*.ts\" \"*.mjs\" package.json tsconfig.json .oxlintrc.json",
+    "test:unit": "esbuild tests/unit/*.test.* --bundle --packages=external --platform=node --target=node24 --sourcemap --loader:.svg=file --asset-names=icons/[name] --alias:@lobehub/icons-static-svg=./node_modules/@lobehub/icons-static-svg --outdir=.next/unit --log-level=warning && node --test .next/unit/*.test.js"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
@@ -31,8 +36,11 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
     "monocart-coverage-reports": "3.3.3",
     "orval": "8.57.0",
+    "oxlint": "1.100.0",
+    "oxlint-tsgolint": "7.1.2000",
     "prettier": "^3.6.2",
     "typescript": "7.1.2"
   }

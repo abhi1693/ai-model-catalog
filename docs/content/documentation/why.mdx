@@ -14,7 +14,10 @@ The same lookup answers three practical questions. **What does this host charge?
 
 ## Follow a real listing
 
-<ServerCode language="bash" title="Look up Inkling 2 Small on Cerebras">{`curl -fsS '{server}/v1/model?provider=cerebras&upstream_id=inkling-2-small'`}</ServerCode>
+<ServerCode
+  language="bash"
+  title="Look up Inkling 2 Small on Cerebras"
+>{`curl -fsS '{server}/v1/model?provider=cerebras&upstream_id=inkling-2-small'`}</ServerCode>
 
 Cerebras publishes prompt and completion prices per token. The catalog converts those amounts to USD per million tokens and keeps the [source URL](https://api.cerebras.ai/public/v1/models). If the directory lacks a price, the direct feed can still supply it. An exact directory match can add protocol details without displacing the direct rate.
 
@@ -22,13 +25,13 @@ You can use that listing to [estimate a request](./prices.mdx), check support fo
 
 ## Choose the right source
 
-| Start with | When it fits |
-| --- | --- |
-| A bundled price file | You need a fixed, reproducible table that only changes with a software release. |
-| A provider’s own API or billing console | You need a private rate, actual account access, regional availability or the amount charged for a request. |
-| [Models.dev](https://github.com/anomalyco/models.dev) | You want its original provider records, lab metadata or experimental provider files in their native format. |
-| [OpenRouter’s catalog](https://openrouter.ai/docs/api-reference/list-available-models) | You route through OpenRouter and need its endpoint-specific routing information or modality-specific catalogs. |
-| AI Model Catalog | You need one provider-aware lookup across these sources, visible freshness, exact-ID price precedence, retirement notices and a feed you can validate before import. |
+| Start with                                                                             | When it fits                                                                                                                                                         |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A bundled price file                                                                   | You need a fixed, reproducible table that only changes with a software release.                                                                                      |
+| A provider’s own API or billing console                                                | You need a private rate, actual account access, regional availability or the amount charged for a request.                                                           |
+| [Models.dev](https://github.com/anomalyco/models.dev)                                  | You want its original provider records, lab metadata or experimental provider files in their native format.                                                          |
+| [OpenRouter’s catalog](https://openrouter.ai/docs/api-reference/list-available-models) | You route through OpenRouter and need its endpoint-specific routing information or modality-specific catalogs.                                                       |
+| AI Model Catalog                                                                       | You need one provider-aware lookup across these sources, visible freshness, exact-ID price precedence, retirement notices and a feed you can validate before import. |
 
 ## What the catalog adds
 

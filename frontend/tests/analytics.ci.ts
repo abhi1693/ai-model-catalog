@@ -28,8 +28,13 @@ test("tag management is opt-in and initializes once across app navigation", asyn
   ]);
   expect(
     await page.evaluate(() => {
-      const layer: IArguments[] = Reflect.get(window, "dataLayer");
-      return layer.map((entry) => [entry[0], entry[1] instanceof Date]);
+      const layer: unknown = Reflect.get(window, "dataLayer");
+      if (!Array.isArray(layer))
+        throw new Error("Missing analytics data layer");
+      return layer.map((entry: ArrayLike<unknown>) => [
+        entry[0],
+        entry[1] instanceof Date,
+      ]);
     }),
   ).toEqual([["js", true]]);
 });

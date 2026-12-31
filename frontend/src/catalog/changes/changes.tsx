@@ -11,12 +11,12 @@ import {
   X,
 } from "lucide-react";
 import {
+  type ChangePage,
+  type GetChangesRssParams,
   getGetChangesRssUrl,
   getListChangesUrl,
   ListChangesKind,
   useListChanges,
-  type ChangePage,
-  type GetChangesRssParams,
 } from "../../api/catalog";
 import { Button } from "../../ui/atoms/button";
 import { CopyField } from "../../ui/molecules/copy-field";

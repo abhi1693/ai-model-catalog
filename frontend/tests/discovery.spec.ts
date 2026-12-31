@@ -90,7 +90,7 @@ test("crawlers can discover useful HTML, model facts and provider pages without 
   await expect(
     page.getByText("Inkling 2 Small", { exact: true }).first(),
   ).toBeVisible();
-  const jsonld = JSON.parse(
+  const jsonld: unknown = JSON.parse(
     (await page
       .locator("script[type='application/ld+json']")
       .first()
@@ -124,7 +124,7 @@ test("crawlers can discover useful HTML, model facts and provider pages without 
     "href",
     baseURL + "/models/cerebras/inkling-2-small",
   );
-  const modelPage = JSON.parse(
+  const modelPage: unknown = JSON.parse(
     (await page.locator('script[type="application/ld+json"]').textContent())!,
   );
   expect(modelPage).toMatchObject({
@@ -285,8 +285,8 @@ test("read-only MCP discovery reaches FastAPI directly", async ({
     data: { jsonrpc: "2.0", method: "tools/list", id: 1 },
   });
   expect(response.status()).toBe(200);
-  const result = await response.json();
-  expect(result.result.tools.map((t: { name: string }) => t.name)).toContain(
-    "get_model",
+  expect(await response.json()).toHaveProperty(
+    "result.tools",
+    expect.arrayContaining([expect.objectContaining({ name: "get_model" })]),
   );
 });

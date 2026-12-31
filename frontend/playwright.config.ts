@@ -1,4 +1,9 @@
 import { defineConfig } from "@playwright/test";
+import { apiOrigin } from "./tests/api";
+
+// Point Node-side generated API calls at the same preview as the browser.
+process.env.CATALOG_INTERNAL_API = apiOrigin;
+
 export default defineConfig({
   testDir: "tests",
   testMatch: "**/*.spec.ts",

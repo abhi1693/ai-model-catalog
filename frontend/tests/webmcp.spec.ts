@@ -5,11 +5,22 @@ test("WebMCP tools expose real read-only catalog lookups when supported", async 
   page,
 }) => {
   await page.addInitScript(() => {
-    const tools = new Map();
+    type Register = NonNullable<Document["modelContext"]>["registerTool"];
+    type Tool = Parameters<Register>[0];
+    type Input = Parameters<Tool["execute"]>[0];
+    const tools = new Map<
+      string,
+      Omit<Tool, "execute"> & { execute(params: Input): Promise<unknown> }
+    >();
+    const run = (name: string, params: Input) => {
+      const tool = tools.get(name);
+      if (!tool) throw new Error("Missing tool " + name);
+      return tool.execute(params);
+    };
     Object.defineProperty(document, "modelContext", {
       configurable: true,
       value: {
-        registerTool(tool: { name: string }, options: { signal: AbortSignal }) {
+        registerTool(tool: Tool, options: Parameters<Register>[1]) {
           if (tools.has(tool.name)) throw new Error("duplicate WebMCP tool");
           tools.set(tool.name, tool);
           options.signal.addEventListener(
@@ -18,21 +29,23 @@ test("WebMCP tools expose real read-only catalog lookups when supported", async 
             { once: true },
           );
           document.documentElement.dataset.toolNames = Array.from(tools.keys())
-            .sort()
+            .sort((a, b) => a.localeCompare(b))
             .join(",");
         },
       },
     });
     document.addEventListener("run-lookup", async () => {
-      const tool = tools.get("search_models");
-      const params = { provider: "cerebras", capability: ["tools", "vision"] };
-      const matches = await tool.execute(params);
       const key = { provider: "cerebras", upstream_id: "inkling-2-small" };
-      const found = await tools.get("get_model").execute(key);
-      const notices = await tools
-        .get("find_replacements")
-        .execute({ provider: "openai", upstream_id: "gpt-image-2" });
-      const compared = await tools.get("compare_models").execute({
+      const matches = await run("search_models", {
+        provider: "cerebras",
+        capability: ["tools", "vision"],
+      });
+      const found = await run("get_model", key);
+      const notices = await run("find_replacements", {
+        provider: "openai",
+        upstream_id: "gpt-image-2",
+      });
+      const compared = await run("compare_models", {
         ids: [
           "cerebras/inkling-2-small",
           "fireworks/accounts/fireworks/models/glm-5p3",
@@ -45,16 +58,12 @@ test("WebMCP tools expose real read-only catalog lookups when supported", async 
             t.annotations.untrustedContentHint &&
             t.inputSchema.type === "object",
         ),
-        estimate: (
-          await tools
-            .get("estimate_cost")
-            .execute({ ...key, input_tokens: 1000 })
-        ).currency,
-        history: (await tools.get("list_changes").execute(key)).items,
-        matches: matches.results,
-        model: found.models[0],
+        estimate: await run("estimate_cost", { ...key, input_tokens: 1000 }),
+        history: await run("list_changes", key),
+        matches,
+        found,
         notices,
-        second: compared.models[1],
+        compared,
       });
     });
   });
@@ -76,23 +85,35 @@ test("WebMCP tools expose real read-only catalog lookups when supported", async 
   });
   expect((await search).ok()).toBe(true);
   await expect(root).toHaveAttribute("data-tool-result", /.+/);
-  expect(
-    JSON.parse((await root.getAttribute("data-tool-result"))!),
-  ).toMatchObject({
+  const result: unknown = JSON.parse(
+    (await root.getAttribute("data-tool-result"))!,
+  );
+  expect(result).toMatchObject({
     safe: true,
-    estimate: "USD",
-    history: [],
-    matches: expect.arrayContaining([
-      expect.objectContaining({ upstream_id: "inkling-2-small" }),
-    ]),
-    model: { upstream_id: "inkling-2-small", capabilities: { tools: true } },
+    estimate: { currency: "USD" },
+    history: { items: [] },
+    matches: {
+      results: expect.arrayContaining([
+        expect.objectContaining({ upstream_id: "inkling-2-small" }),
+      ]),
+    },
     notices: {
       retirement: "2027-02-10",
       replacements: expect.arrayContaining(["gpt-image-2.6-flare"]),
     },
-    second: {
+  });
+  expect(result).toHaveProperty(
+    "found.models.0",
+    expect.objectContaining({
+      upstream_id: "inkling-2-small",
+      capabilities: expect.objectContaining({ tools: true }),
+    }),
+  );
+  expect(result).toHaveProperty(
+    "compared.models.1",
+    expect.objectContaining({
       provider: "fireworks",
       upstream_id: "accounts/fireworks/models/glm-5p3",
-    },
-  });
+    }),
+  );
 });

@@ -156,9 +156,11 @@ coverage and inspect uncovered behavior. Test actual interactions with accessibl
 Playwright. Keep independent tests isolated and parallel. Replace only external services in
 integrated tests. Never call paid inference endpoints or use private provider credentials.
 
-- From `backend/`, run `uv sync --locked --no-build`, `uv run --locked ruff check`,
+- From `backend/`, run `uv sync --locked --no-build`, the isort, Black and Flake8 checks in the
+  [contributor guide](docs/content/documentation/contributing.mdx#verify-a-change), `uv run --locked ruff check`,
   `uv run --locked ruff format --check`, `uv run --locked mypy --python-version 3.12`,
-  `uv run --locked mypy --python-version 3.13` and `uv run --locked pytest --cov=. --cov-fail-under=80`.
+  `uv run --locked mypy --python-version 3.13` and `uv run --locked pytest --cov=. --cov=../scripts --cov-fail-under=80`.
+- Run `npm --prefix frontend run lint` and `npm --prefix docs run lint` to check code and formatting.
 - After schema changes run `(cd backend && uv run --locked python export_openapi.py)` and
   `npm --prefix frontend run generate`. Review generated differences. Run `bash scripts/check-contract.sh`
   for drift and type checks, then `npm --prefix frontend run test:architecture` for layer boundaries.

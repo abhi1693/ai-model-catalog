@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { expect, test } from "./fixtures";
 import { getEstimateCostUrl, getListChangesUrl } from "../src/api/catalog";
 
 const sample = { provider: "openai", upstream_id: "example-a" };
@@ -301,7 +301,59 @@ test.describe("server-rendered pricing", () => {
     await page.getByLabel("Image output tokens").fill("200");
     await page.getByRole("button", { name: "Calculate" }).click();
     await expect(page).toHaveURL(/\/v1\/estimate\?/);
-    const result = JSON.parse(await page.locator("body").innerText());
+    const result: unknown = JSON.parse(await page.locator("body").innerText());
+    if (!result || typeof result !== "object" || !("total" in result))
+      throw new Error("Missing total");
     expect(Number(result.total)).toBe(0.011);
   });
+});
+
+test("clearing advanced inputs removes the time, duration and quantities from the request", async ({
+  page,
+}) => {
+  await page.goto("/models/openai/example-a");
+  await page.getByRole("button", { name: "Estimate cost" }).click();
+  await page.getByRole("button", { name: "Cache and usage" }).click();
+  const duration = page.getByLabel("Cache duration");
+  const at = page.getByLabel("Execution time (UTC)");
+  const input = page.getByLabel("Uncached input tokens");
+  await duration.selectOption("12h");
+  await at.fill("2027-01-01T03:45");
+  const calculate = page.getByRole("button", { name: "Calculate" });
+  const endpoint = getEstimateCostUrl(sample).split("?")[0];
+  const submitted = () =>
+    page.waitForRequest((req) => new URL(req.url()).pathname === endpoint);
+  const first = submitted();
+  await calculate.click();
+  const params = new URL((await first).url()).searchParams;
+  expect(params.get("cache_ttl")).toBe("12h");
+  expect(params.get("at")).toBe("2027-01-01T03:45Z");
+  await duration.selectOption("");
+  await at.clear();
+  await input.clear();
+  const next = submitted();
+  await calculate.click();
+  const cleared = new URL((await next).url()).searchParams;
+  for (const key of ["cache_ttl", "input_tokens", "at"])
+    expect(cleared.has(key), key).toBe(false);
+});
+
+test("clearing a required video variant explains why an estimate is unavailable", async ({
+  page,
+}) => {
+  await page.goto("/models/vercel/sample/tokens");
+  await page.getByRole("button", { name: "Estimate cost" }).click();
+  const resolution = page.getByLabel("Resolution");
+  const input = page.getByRole("combobox", {
+    name: "Input video",
+    exact: true,
+  });
+  await resolution.selectOption("720p");
+  await input.selectOption("false");
+  await resolution.selectOption("");
+  await input.selectOption("");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(
+    page.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("Estimate unavailable");
 });

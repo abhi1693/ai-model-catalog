@@ -1,9 +1,9 @@
 import { expect, test } from "./fixtures";
 import {
-  getGetCatalogUrl,
-  getBrowseCatalogUrl,
   type BrowsePage,
   type Error as CatalogError,
+  getBrowseCatalogUrl,
+  getGetCatalogUrl,
 } from "../src/api/catalog";
 
 test("catalog loads and can recover when the source is unavailable", async ({
@@ -650,13 +650,23 @@ test("the table loads only the requested page with filtering and sorting on the 
     timeout: 5000,
   });
   await page.goto("/");
-  const data: BrowsePage = await (await response).json();
+  const data: unknown = await (await response).json();
+  if (
+    !data ||
+    typeof data !== "object" ||
+    !("models" in data) ||
+    !("total" in data) ||
+    !Array.isArray(data.models)
+  )
+    throw new Error("Missing first page");
+  const first: unknown = data.models[0];
   expect(data.total).toBeGreaterThan(20);
   expect(data.models).toHaveLength(20);
   const next = page.waitForResponse("**" + getBrowseCatalogUrl({ offset: 20 }));
   await page.getByRole("button", { name: "Next page" }).click();
-  const second: BrowsePage = await (await next).json();
-  expect(second.models[0]).not.toEqual(data.models[0]);
+  const second: unknown = await (await next).json();
+  expect(second).toHaveProperty("models.0");
+  expect(second).not.toHaveProperty("models.0", first);
   await expect(
     page.getByRole("button", { name: "Previous page" }),
   ).toBeEnabled();

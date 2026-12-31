@@ -1,8 +1,8 @@
 import {
-  getGetChangesRssUrl,
-  ListChangesKind,
-  listChanges,
   type GetChangesRssParams,
+  getGetChangesRssUrl,
+  listChanges,
+  ListChangesKind,
 } from "../../api/catalog";
 import { publicApiOrigin } from "../../api/endpoints";
 import { Changes } from "../../catalog/changes/changes";

@@ -109,7 +109,7 @@ export function adjustmentLabel(factor: Multiplier["factor"], scope: string) {
   function collect(value: unknown, path: string[]) {
     for (const [name, child] of fields(value)) {
       if (typeof child === "object") collect(child, [...path, name]);
-      else {
+      else if (typeof child === "string" || typeof child === "number") {
         const key = String(child);
         const unit = [...path, name]
           .slice(1)

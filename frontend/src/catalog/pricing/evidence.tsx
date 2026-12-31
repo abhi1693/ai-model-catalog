@@ -14,16 +14,16 @@ import {
 import {
   getGetChangesRssUrl,
   getListChangesUrl,
-  useListChanges,
   type Offering,
   type Source,
+  useListChanges,
 } from "../../api/catalog";
 import { Disclosure } from "../../ui/molecules/disclosure";
 import { Button } from "../../ui/atoms/button";
 import { RetryMessage } from "../../ui/molecules/retry-message";
 import { ChangeDetails, timestamp } from "../changes/activity";
 import { label, price } from "../format";
-import { weeklySchedule, ruleLabel } from "./condition-labels";
+import { ruleLabel, weeklySchedule } from "./condition-labels";
 import { charges } from "../rules";
 import { WorkloadEditor } from "./calculator";
 

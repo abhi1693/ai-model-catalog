@@ -1,18 +1,18 @@
-// Convert Chromium and Next.js V8 ranges to the same repository-relative
+// Convert browser, server and unit test V8 ranges to the same repository-relative
 // TypeScript paths used by the scanner, including Turbopack's indexed maps.
 import { mergeScriptCovs } from "@bcoe/v8-coverage";
 import { AnyMap, encodedMap } from "@jridgewell/trace-mapping";
 import { CoverageReport } from "monocart-coverage-reports";
-import { copyFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = process.cwd();
-const server = resolve(".next/server") + sep;
 const browser = resolve(".next/static/chunks");
 
 function loadChunks(target) {
   const directory = ".next/coverage/" + target;
+  const bundleRoot = resolve(".next", target) + sep;
   const entries = new Map();
   for (const name of readdirSync(directory)) {
     if (!name.endsWith(".json")) continue;
@@ -20,10 +20,10 @@ function loadChunks(target) {
     for (const entry of result) {
       // Resolve only files from this build. Never fetch a map URL from a page.
       let file;
-      if (target === "server") {
+      if (target !== "browser") {
         if (!entry.url.startsWith("file:")) continue;
         file = fileURLToPath(entry.url);
-        if (!file.startsWith(server)) continue;
+        if (!file.startsWith(bundleRoot)) continue;
       } else {
         file = join(browser, basename(new URL(entry.url).pathname));
       }
@@ -37,12 +37,13 @@ function loadChunks(target) {
 
 function sourcePath(file) {
   if (file.includes("node_modules")) return file;
+  if (file.endsWith("/next.config.ts")) return "next.config.ts";
   return decodeURIComponent(file).replace(/^.*?\/src\//, "src/");
 }
 
 function isSource(file) {
   return (
-    file.startsWith("src/") &&
+    (file.startsWith("src/") || file === "next.config.ts") &&
     /\.tsx?$/.test(file) &&
     file !== "src/api/catalog.ts" &&
     existsSync(file)
@@ -84,3 +85,4 @@ async function generate(target) {
 
 await generate("browser");
 await generate("server");
+await generate("unit");

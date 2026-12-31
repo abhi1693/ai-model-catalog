@@ -1,0 +1,405 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type {
+  Change,
+  ChangePage,
+  Offering,
+  Tariff,
+} from "../../src/api/catalog";
+import { Activity, timestamp } from "../../src/catalog/changes/activity";
+import { Changes } from "../../src/catalog/changes/changes";
+import { ModelArticle } from "../../src/catalog/details/model-article";
+import { ModelSupport } from "../../src/catalog/details/model-support";
+import { Specifications } from "../../src/catalog/details/specifications";
+import { modelText } from "../../src/catalog/markdown";
+import {
+  CostCalculator,
+  WorkloadEditor,
+} from "../../src/catalog/pricing/calculator";
+import { PricingConditions } from "../../src/catalog/pricing/conditions";
+import { PriceSources, RateNotes } from "../../src/catalog/pricing/evidence";
+import { ModelPricing } from "../../src/catalog/pricing/model-pricing";
+import { model, provider, rate } from "./models";
+
+const site = "https://example.org";
+const api = "https://api.example.org";
+const stale = { ...provider, stale: true };
+const peak = {
+  utc_days: { in: ["sat", "sun"] },
+  any: [
+    { all: [{ utc_hours: { gte: "10:00" } }, { utc_hours: { lt: "12:00" } }] },
+  ],
+};
+const regional = { region: { equals: "us" } };
+const tariff: Tariff = {
+  effective_from: "2027-01-01",
+  effective_until: "2027-04-01",
+  rates: [
+    rate({
+      unit: "token",
+      cache: {
+        read: "0",
+        write: "1",
+        storage: "2",
+        explicit: { read: "0", write: "1" },
+      },
+    }),
+    rate({
+      modality: "image",
+      unit: "image",
+      quantity: 1,
+      minimum: "2",
+      require_match: true,
+      source: site + "/images",
+      cache: { write: { "5m": "3" } },
+      multipliers: [{ when: regional, factor: "1.1" }],
+    }),
+    rate({ modality: "audio", unit: "minute", quantity: 1, minimum: "15" }),
+    rate({ modality: "video", unit: "hour", quantity: 1, minimum: "30" }),
+  ],
+  multipliers: [{ when: { batch: { equals: true } }, factor: { text: "0.5" } }],
+};
+
+function render(content: ReactNode) {
+  return renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      {content}
+    </QueryClientProvider>,
+  );
+}
+
+void test("list the effective dates, active rates, minima and explicit cache terms", () => {
+  const row = model({
+    tariff,
+    applied_rules: [peak, regional],
+    discount: "0.2",
+    cache_block_tokens: 128,
+  });
+  const summary = render(<RateNotes model={row} compact />);
+  for (const note of [
+    "Peak hours · Weekends · 10:00–12:00 UTC",
+    "Current rates · US region",
+    "20% discount included",
+    "Effective from 2027-01-01",
+    "Ends before 2027-04-01",
+    "Explicit cache blocks of 128 tokens",
+    "Explicit cache uses the same read and write rates.",
+    "Image minimum 2 image",
+    "Audio minimum 15 seconds",
+    "Video minimum 30 seconds",
+  ])
+    assert.ok(summary.includes(note), note);
+  const page = render(<RateNotes model={row} compact={false} />);
+  assert.doesNotMatch(page, /Peak hours/);
+  const different = model({
+    tariff: {
+      rates: [rate({ cache: { explicit: { write: { "5m": "3" } } } })],
+    },
+  });
+  assert.match(
+    render(<RateNotes model={different} compact />),
+    /Explicit cache · cache write 5m \$3.00/,
+  );
+  assert.match(
+    render(<ModelPricing model={row} compact={false} />),
+    /Cache write · 5m/,
+  );
+});
+
+function regionalListing(): Offering {
+  return model({
+    tariff,
+    summary: "Low latency inference",
+    price_source: provider.url,
+    applied_rules: [regional],
+    comparison_basis: { input: "1", output: "2" },
+    comparisons: [
+      {
+        source: site + "/other",
+        input: "1.5",
+        output: "3",
+        differences: ["input", "output"],
+      },
+      { source: site + "/same", input: "1", output: "2", differences: [] },
+    ],
+    routes: [
+      { id: "us", source: site + "/us", tariff },
+      { id: "eu", source: site + "/eu" },
+    ],
+  });
+}
+
+void test("separate stale primary prices, fallback attribution and missing routes", () => {
+  const row = regionalListing();
+  const html = render(<PriceSources model={row} sources={[stale]} api={api} />);
+  for (const text of [
+    "Stale prices from Example",
+    "Published rate",
+    "before scheduled changes",
+    "Another source",
+    "Different input, output rates",
+    "2 routes",
+    "No published prices",
+    "Effective from 2027-01-01",
+  ])
+    assert.ok(html.includes(text), text);
+  const plan = model({ access: "oauth_plan" });
+  assert.equal(
+    render(<PriceSources model={plan} sources={[]} api={api} />),
+    "",
+  );
+  const only = model({ routes: [{ id: "eu", source: site + "/eu" }] });
+  assert.match(
+    render(<PriceSources model={only} sources={[]} api={api} />),
+    /1 route</,
+  );
+  const form = render(<WorkloadEditor models={[row, only]} api={api} />);
+  assert.match(form, /Pro route/);
+  assert.match(form, /Default/);
+  assert.match(form, /Select a route/);
+});
+
+void test("Markdown reports time limits, comparison prices, routes and nested rates", () => {
+  const text = modelText(site, regionalListing());
+  for (const part of [
+    "Low latency inference",
+    "Effective from 2027-01-01",
+    "Effective until 2027-04-01 (exclusive)",
+    "Minimum billable quantity 15 seconds",
+    "Minimum billable quantity 30 seconds",
+    "Minimum billable quantity 2",
+    "[Rate source](https://example.org/images)",
+    "×1.1",
+    "Text ×0.5",
+    "Current prices include",
+    "Standard rates before scheduled changes",
+    "Different input, output",
+    "Same base prices",
+    "[Route eu]",
+    "Price unknown",
+  ])
+    assert.ok(text.includes(part), part);
+  assert.doesNotMatch(
+    modelText(site, model({ access: "oauth_plan" })),
+    /Observed changes/,
+  );
+  assert.doesNotMatch(
+    modelText(site, regionalListing(), "##"),
+    /Standard price comparison/,
+  );
+});
+
+void test("the model header uses a provider summary and links only to secure references", () => {
+  const row = model({
+    summary: "A concise description",
+    capabilities: { vision: true },
+    parameters: { temperature: true },
+  });
+  const metadata = {
+    id: "lab/pro",
+    name: "Pro",
+    links: [{ url: site + "/guide", label: "Guide" }, { url: "data:,invalid" }],
+  };
+  const html = render(
+    <ModelArticle
+      model={row}
+      sources={[stale]}
+      apiOrigin={api}
+      sidebar={
+        <Specifications model={row} metadata={metadata} sources={[stale]} />
+      }
+    />,
+  );
+  assert.match(html, /A concise description/);
+  assert.match(html, /Stale · /);
+  assert.match(html, /https:\/\/example.org\/guide/);
+  assert.doesNotMatch(html, /data:,invalid/);
+  assert.match(render(<ModelSupport model={row} preview />), /<h3>Parameters/);
+  assert.match(render(<ModelSupport model={row} />), /<h2>Capabilities/);
+  assert.equal(render(<ModelSupport model={model()} />), "");
+});
+
+void test("the rate expander counts only the rows beyond the initial six", () => {
+  for (const size of [7, 8]) {
+    const row = model({
+      tariff: {
+        rates: [
+          rate({
+            overrides: Array.from({ length: size }, (_, i) => ({
+              when: { resolution: { equals: String(i) + "p" } },
+              price: String(i),
+            })),
+          }),
+        ],
+      },
+    });
+    const html = render(<PricingConditions model={row} />);
+    assert.ok(
+      html.includes(size === 7 ? "Show 1 more rate<" : "Show 2 more rates<"),
+    );
+  }
+});
+
+void test("before a first observation the feed distinguishes loading and empty states", () => {
+  const initial: ChangePage = {
+    items: [],
+    providers: [],
+    has_more: false,
+    first_observed_at: null,
+    last_price_change: null,
+    latest_id: 0,
+  };
+  assert.match(render(<Changes api={api} />), /Loading changes/);
+  assert.match(
+    render(<Changes api={api} initial={initial} />),
+    /No changes observed since the first refresh/,
+  );
+  assert.equal(timestamp("unavailable"), "unavailable");
+});
+
+void test("activity keeps deleted prices distinct from withdrawn listings", () => {
+  const item: Change = {
+    id: 1,
+    provider: "example",
+    upstream_id: "lab/pro",
+    name: "lab/pro",
+    observed_at: "2027-01-01T00:00:00Z",
+    kinds: ["price", "lifecycle"],
+    details: [
+      { label: "Input", kind: "price", unit: "per token", before: "$1.00" },
+      { label: "Notice", kind: "lifecycle", before: "Available" },
+      { label: "Output", kind: "price", after: "$4.00", unit: "per token" },
+    ],
+  };
+  const html = render(<Activity items={[item]} />);
+  for (const text of [
+    "<code>example</code>",
+    "Unpriced",
+    "Not listed",
+    "Show 1 more",
+    "per token",
+  ])
+    assert.ok(html.includes(text), text);
+});
+
+void test("search allowances stay attached to the corresponding billing period", () => {
+  const row = model({
+    tariff: {
+      rates: [
+        rate({
+          modality: "web_search",
+          direction: "request",
+          unit: "search",
+          quantity: 1000,
+          included_monthly: 1500,
+        }),
+        rate({
+          modality: "maps_search",
+          direction: "request",
+          unit: "grounded_prompt",
+          quantity: 1000,
+          included_daily: 250,
+        }),
+      ],
+    },
+  });
+  const html = render(<ModelPricing model={row} compact />);
+  assert.match(html, /1,500 per month \(shared\)/);
+  assert.match(html, /250 per day/);
+  const markdown = modelText(site, row);
+  assert.match(markdown, /Shared monthly allowance 1500/);
+  assert.match(markdown, /Daily allowance 250/);
+  assert.doesNotMatch(markdown, /Effective from|Standard rates before/);
+});
+
+void test("render documented tiers, request metadata and per-duration cache fees", () => {
+  const row = model({
+    details: {
+      description: "Text and images",
+      input_formats: ["text"],
+      output_formats: ["text"],
+      protocols: { chat: { base_url: site, sdk: {} } },
+      recommended_api: "chat",
+      cache: { minimum: 1024, policy: "explicit", modes: [true, "fast"] },
+      file_limits: { image: { count: 10 } },
+    },
+    prices: {
+      input: "1",
+      output: "3",
+      tiers: [{ above_tokens: 1000, input: "2", output: "4" }],
+    },
+    tariff: {
+      rates: [
+        rate({
+          unit: "token",
+          cache: { write: { "5m": "1.25" } },
+          overrides: [
+            {
+              when: { service_tier: { equals: "fast" } },
+              price: "3",
+              cache: { read: "0.2", write: "2" },
+            },
+            {
+              when: { context: { gt: 1000 } },
+              price: "2",
+              replace_cache: true,
+              cache: { write: { "5m": "2.50" } },
+            },
+          ],
+        }),
+        rate({
+          modality: "audio",
+          cache: { read: "0.05" },
+          overrides: [{ when: regional, cache: { write: "2" } }],
+        }),
+      ],
+    },
+  });
+  const html = render(
+    <ModelArticle
+      model={row}
+      sources={[provider]}
+      apiOrigin={api}
+      sidebar={<Specifications model={row} sources={[provider]} />}
+    />,
+  );
+  for (const part of [
+    "Text and images",
+    "Recommended API",
+    "Example cost for 1,000 input",
+  ])
+    assert.ok(modelText(site, row).includes(part), part);
+  for (const part of [
+    "Pricing conditions",
+    "Cache write · 5m",
+    "$2.50",
+    "Minimum · 1024",
+    "Policy · explicit",
+    "true, fast",
+  ])
+    assert.ok(html.includes(part), part);
+  const preview = render(
+    <ModelArticle model={row} sources={[provider]} close={() => {}} />,
+  );
+  assert.doesNotMatch(preview, /Pricing conditions/);
+});
+
+void test("only a billable selection exposes the comparison calculator", () => {
+  const plan = model({
+    access: "oauth_plan",
+    prices: { input: "0", output: "0" },
+  });
+  const priced = model({ prices: { input: "0", output: "1" } });
+  assert.equal(render(<CostCalculator models={[plan, model()]} />), "");
+  assert.match(
+    render(<CostCalculator models={[plan, priced]} />),
+    /Estimate cost/,
+  );
+  assert.match(
+    render(<CostCalculator models={[model({ has_rates: true })]} />),
+    /Estimate cost/,
+  );
+});

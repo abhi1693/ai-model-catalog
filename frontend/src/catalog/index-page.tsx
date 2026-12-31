@@ -1,10 +1,10 @@
-import { getGetCatalogUrl, type BrowsePage } from "../api/catalog";
+import { type BrowsePage, getGetCatalogUrl } from "../api/catalog";
 import { publicApiOrigin } from "../api/endpoints";
 import { notFound } from "next/navigation";
 import { modelPath } from "./format";
 import { CatalogLayout, type Section } from "./layout";
 import { Browser } from "./browser";
-import { origin, firstPage } from "./site";
+import { firstPage, origin } from "./site";
 import { collection, Structured } from "./structured";
 
 export async function IndexPage({

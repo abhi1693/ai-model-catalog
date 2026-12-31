@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type {
-  Offering,
   BrowseCatalogParams,
   BrowsePage,
+  Offering,
 } from "../../api/catalog";
 import { Comparison } from "../comparison/comparison";
 import { ModelDialog } from "../details/model-dialog";

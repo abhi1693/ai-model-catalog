@@ -11,9 +11,9 @@ import Link from "next/link";
 import { useState } from "react";
 
 import {
-  useBrowseCatalog,
-  type BrowsePage,
   type BrowseCatalogParams,
+  type BrowsePage,
+  useBrowseCatalog,
 } from "../api/catalog";
 import { Models } from "./browse/models";
 

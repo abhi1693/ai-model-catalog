@@ -44,7 +44,10 @@ You can select a different route for each model. Check for a partial estimate be
 
 Send one `ids` value per listing in the order you want to display them.
 
-<ServerCode language="bash" title="Compare two Cerebras listings">{`curl -fsS '{server}/v1/compare?ids=cerebras/inkling-2-small&ids=cerebras/gpt-oss-120b'`}</ServerCode>
+<ServerCode
+  language="bash"
+  title="Compare two Cerebras listings"
+>{`curl -fsS '{server}/v1/compare?ids=cerebras/inkling-2-small&ids=cerebras/gpt-oss-120b'`}</ServerCode>
 
 Each value starts with the provider ID and a slash. Keep all remaining slashes in the upstream ID. The [comparison response](/api-reference/models/compare-models/) returns the listings in request order.
 
@@ -52,7 +55,10 @@ A 404 means at least one listing could not be found. [Look up its ID](#open-the-
 
 ## Search from a terminal
 
-<ServerCode language="bash" title="Models with image input and tools">{`curl -fsS '{server}/v1/search?capability=tools&capability=vision&input=image&min_context=64000&limit=5'`}</ServerCode>
+<ServerCode
+  language="bash"
+  title="Models with image input and tools"
+>{`curl -fsS '{server}/v1/search?capability=tools&capability=vision&input=image&min_context=64000&limit=5'`}</ServerCode>
 
 Read `results` for compact matches. If `has_more` is true, add `offset=5` to read the next five. [Search models](/api-reference/models/search-models/) returns five matches by default. [Browse catalog](/api-reference/models/browse-catalog/) returns twenty with the available filters. Both accept a limit of 1 to 50.
 

@@ -1,13 +1,13 @@
 import {
-  Specifications,
   ModelEvidence,
+  Specifications,
 } from "../../../../catalog/details/specifications";
 import Link from "next/link";
-import { ChevronRight, FileText, Braces } from "lucide-react";
+import { Braces, ChevronRight, FileText } from "lucide-react";
 import { getGetModelUrl } from "../../../../api/catalog";
 import { publicApiOrigin } from "../../../../api/endpoints";
 import { ModelArticle } from "../../../../catalog/details/model-article";
-import { modelPath, describe } from "../../../../catalog/format";
+import { describe, modelPath } from "../../../../catalog/format";
 import { CatalogLayout } from "../../../../catalog/layout";
 import {
   listing,

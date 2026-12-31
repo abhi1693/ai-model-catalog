@@ -2,8 +2,8 @@ import { publicApiOrigin } from "../../api/endpoints";
 import {
   indexText,
   modelText,
-  sourceText,
   plainText,
+  sourceText,
 } from "../../catalog/markdown";
 import { origin, snapshot } from "../../catalog/site";
 export async function GET() {

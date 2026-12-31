@@ -7,7 +7,7 @@ import { StatusBadge } from "../status-badge";
 import { RateCell } from "../pricing/rate-cell";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
-import { useCompareModels, type Offering } from "../../api/catalog";
+import { type Offering, useCompareModels } from "../../api/catalog";
 import { key, label, modelPath, price, supportedNames } from "../format";
 import { ProviderIcon } from "../providers/provider-icon";
 const rows: [string, (m: Offering) => ReactNode][] = [

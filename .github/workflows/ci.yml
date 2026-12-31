@@ -23,11 +23,15 @@ jobs:
       uv-version: '0.14.0'
       sync-command: uv sync --locked --no-build
       lint-command: |
-        uv run --locked ruff check
-        uv run --locked ruff format --check
+        files=(catalog examples tests export_openapi.py ../scripts/sync-provider-icons.py)
+        uv run --locked isort --check-only --diff "${files[@]}"
+        uv run --locked black --check "${files[@]}"
+        uv run --locked flake8 "${files[@]}"
+        uv run --locked ruff check "${files[@]}"
+        uv run --locked ruff format --check "${files[@]}"
       test-command: >-
         uv run --locked pytest --junitxml=reports/pytest.xml --junit-prefix=backend
-        --cov=.
+        --cov=. --cov=../scripts
         --cov-report=term-missing --cov-report=xml:reports/coverage.xml --cov-fail-under=80
       validation-command: |
         uv run --locked mypy --python-version 3.12
@@ -50,8 +54,8 @@ jobs:
       uv-version: '0.14.0'
       uv-directory: backend
       uv-sync-args: '["--no-build"]'
-      checks: '["generate","typecheck","test","build"]'
-      scripts: '{"typecheck":"typecheck","test":"test:architecture"}'
+      checks: '["generate","lint","typecheck","test","build"]'
+      scripts: '{"lint":"lint","typecheck":"typecheck","test":"test:architecture"}'
       generated-paths: '["openapi.json","src/api/catalog.ts","src/api/tools.json"]'
       browser: playwright
       test-results-path: frontend/reports/
@@ -71,8 +75,8 @@ jobs:
       uv-directory: backend
       uv-sync-args: '["--no-build"]'
       browser: playwright
-      checks: '["test","build"]'
-      scripts: '{"test":"ci:coverage","build":"build"}'
+      checks: '["lint","test","build"]'
+      scripts: '{"lint":"lint","test":"ci:coverage","build":"build"}'
       test-results-path: docs/reports/docs.info
       test-results-name: docs-coverage-${{ github.run_attempt }}
       browser-results-path: artifacts/docs-playwright/
@@ -144,7 +148,7 @@ jobs:
         with:
           name: backend-${{ github.run_attempt }}
           path: backend/reports
-      - name: Download Chromium and Next.js server coverage
+      - name: Download browser, server and unit test coverage
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: frontend-${{ github.run_attempt }}
@@ -160,6 +164,7 @@ jobs:
           test -s backend/reports/pytest.xml
           test -s frontend/reports/browser.info
           test -s frontend/reports/server.info
+          test -s frontend/reports/unit.info
           test -s docs/reports/docs.info
       - name: Cache SonarQube packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

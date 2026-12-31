@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { expect, test } from "./fixtures";
 
 test("compare service tiers within a prompt size, then check cache durations", async ({
   page,

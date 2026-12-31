@@ -24,11 +24,11 @@ curl -fsS 'http://127.0.0.1:8100/v1/model?provider=cerebras&upstream_id=inkling-
 
 A successful request returns a `models` array and the associated `sources`. Open the local services in a browser.
 
-| Service | Local address |
-| --- | --- |
-| Catalog | [localhost:3000](http://localhost:3000/) |
-| JSON API | [localhost:8100/v1/providers.json](http://localhost:8100/v1/providers.json) |
-| Documentation | [localhost:3100/models/](http://localhost:3100/models/) |
+| Service       | Local address                                                               |
+| ------------- | --------------------------------------------------------------------------- |
+| Catalog       | [localhost:3000](http://localhost:3000/)                                    |
+| JSON API      | [localhost:8100/v1/providers.json](http://localhost:8100/v1/providers.json) |
+| Documentation | [localhost:3100/models/](http://localhost:3100/models/)                     |
 
 Compose Watch syncs edits to the app, collectors, corrections, guides and assets. It restarts the affected service for configuration changes and rebuilds it for dependency changes. Restart the Compose Watch command after editing `compose.yaml` or `.env`.
 
@@ -88,12 +88,12 @@ Mount the contents of `docs/build/` at the configured path. Serve `index.html` f
 
 ## Troubleshooting
 
-| Symptom | What to check |
-| --- | --- |
-| A lookup returns 404 | Confirm the exact provider and upstream ID with [Search models](/api-reference/models/search-models/). Keep namespaces and encode query values. |
-| A query returns 422 | Inspect `detail` and check the required fields, accepted values and limits in the [API Reference](../api-reference/index.mdx). |
+| Symptom                                             | What to check                                                                                                                                                        |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A lookup returns 404                                | Confirm the exact provider and upstream ID with [Search models](/api-reference/models/search-models/). Keep namespaces and encode query values.                      |
+| A query returns 422                                 | Inspect `detail` and check the required fields, accepted values and limits in the [API Reference](../api-reference/index.mdx).                                       |
 | Changes or RSS returns 503 while model lookups work | Check the backend logs for `Change history unavailable` and verify the data volume is writable and has free space. Preserve the database before attempting recovery. |
-| Reads return 503 | Check `docker compose logs backend` for upstream failures. For `Price corrections require review`, validate the [corrections file](./corrections.mdx). |
-| The UI reports cached data | Inspect `sources` and [check freshness](./freshness.mdx). A successful upstream check clears that source’s warning. |
-| The API works in a terminal but the browser fails | Compare the page origin with the site and docs settings. Check the public API host, scheme, port and network access from the browser. |
-| The docs home page opens but links fail | Check the trailing slash, deployment prefix and static host’s directory index handling. Rebuild after changing public URLs. |
+| Reads return 503                                    | Check `docker compose logs backend` for upstream failures. For `Price corrections require review`, validate the [corrections file](./corrections.mdx).               |
+| The UI reports cached data                          | Inspect `sources` and [check freshness](./freshness.mdx). A successful upstream check clears that source’s warning.                                                  |
+| The API works in a terminal but the browser fails   | Compare the page origin with the site and docs settings. Check the public API host, scheme, port and network access from the browser.                                |
+| The docs home page opens but links fail             | Check the trailing slash, deployment prefix and static host’s directory index handling. Rebuild after changing public URLs.                                          |

@@ -1,18 +1,19 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
+import { useHydrated } from "../../ui/atoms/use-hydrated";
 import { Calculator, ChevronDown } from "lucide-react";
 import {
-  getEstimateCostUrl,
-  useEstimateCost,
-  type Offering,
   type EstimateCostParams,
+  getEstimateCostUrl,
+  type Offering,
+  useEstimateCost,
 } from "../../api/catalog";
 import { Button } from "../../ui/atoms/button";
 import { RetryMessage } from "../../ui/molecules/retry-message";
 import { key, label, price } from "../format";
 import { condition } from "../rules";
-import { choices, flags, switches, usageFields, type Usage } from "./usage";
+import { choices, flags, switches, type Usage, usageFields } from "./usage";
 
 function Breakdown({
   model,
@@ -114,8 +115,7 @@ export function WorkloadEditor({
     usageFields(models);
   const [usage, setUsage] = useState<Usage>(defaults);
   const [routes, setRoutes] = useState<Record<string, string>>({});
-  const [interactive, setInteractive] = useState(false);
-  useEffect(() => setInteractive(true), []);
+  const interactive = useHydrated();
   const [showMore, setMore] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const id = useId();

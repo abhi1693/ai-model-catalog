@@ -13,7 +13,10 @@ Open <CatalogLink path="/deprecations">Deprecations</CatalogLink> and select you
 
 ## Check a notice
 
-<ServerCode language="bash" title="Look up the OpenAI listing">{`curl -fsS '{server}/v1/replacements?provider=openai&upstream_id=gpt-4o'`}</ServerCode>
+<ServerCode
+  language="bash"
+  title="Look up the OpenAI listing"
+>{`curl -fsS '{server}/v1/replacements?provider=openai&upstream_id=gpt-4o'`}</ServerCode>
 
 Read `status`, `retirement` and `replacements` together. Follow `notice_source` for the announcement and check `sources` for freshness. A missing retirement date means no date was supplied. An empty replacement list means no successor is recorded.
 

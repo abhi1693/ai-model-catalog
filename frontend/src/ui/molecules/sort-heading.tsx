@@ -1,4 +1,4 @@
-import { ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { Button } from "../atoms/button";
 
 type Props = {

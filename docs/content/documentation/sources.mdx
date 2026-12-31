@@ -12,39 +12,42 @@ A **provider** is the host serving the model. A **listing** is one model on that
 
 ## Trace one listing
 
-<ServerCode language="bash" title="Download the Cerebras catalog">{`curl -fsS '{server}/v1/providers/cerebras.json'`}</ServerCode>
+<ServerCode
+  language="bash"
+  title="Download the Cerebras catalog"
+>{`curl -fsS '{server}/v1/providers/cerebras.json'`}</ServerCode>
 
 Find `inkling-2-small` in `models`. Follow the URLs on the listing to see which sources supplied it.
 
-| Field | What it tells you |
-| --- | --- |
-| `source` | Who supplied the listing and its upstream ID |
-| `price_source` | Which source supplied the default tariff |
-| `tariff.rates[].source` | Which source supplied a separately priced component, when different |
-| `routes[].source` | Where to check a route and its prices |
-| `comparisons` | Other published input, output and cache read amounts for this exact listing |
-| `metadata_source` | Which directory enriched a direct listing |
-| `notice_source` | Where to check a retirement or replacement |
-| `price_review` | When a manual correction was reviewed, why it applies and when it expires |
+| Field                   | What it tells you                                                           |
+| ----------------------- | --------------------------------------------------------------------------- |
+| `source`                | Who supplied the listing and its upstream ID                                |
+| `price_source`          | Which source supplied the default tariff                                    |
+| `tariff.rates[].source` | Which source supplied a separately priced component, when different         |
+| `routes[].source`       | Where to check a route and its prices                                       |
+| `comparisons`           | Other published input, output and cache read amounts for this exact listing |
+| `metadata_source`       | Which directory enriched a direct listing                                   |
+| `notice_source`         | Where to check a retirement or replacement                                  |
+| `price_review`          | When a manual correction was reviewed, why it applies and when it expires   |
 
 The same URL can appear in several fields. Match a feed URL to `sources[].url` for its [last successful check](./freshness.mdx). A manual review can cite a page outside the scheduled feeds.
 
 ## Which sources are checked?
 
-| Source | What the catalog uses |
-| --- | --- |
-| [Cerebras public models](https://api.cerebras.ai/public/v1/models) | Model IDs, prompt and completion prices, limits, supported parameters, capability flags and status |
-| [OpenRouter models](https://openrouter.ai/api/v1/models) | Listings from its default endpoint, modalities, supported parameters, limits, usable token tariffs and expiration dates |
-| [DeepInfra](https://api.deepinfra.com/models/list) | Model IDs, availability, published token and media rates, and supported variants |
-| [Vercel AI Gateway](https://ai-gateway.vercel.sh/v1/models) | Gateway listings, token tiers, transcription options, realtime sessions, image and video charges |
-| [Hugging Face router](https://router.huggingface.co/v1/models) | Individual hosting routes and their reported limits and prices |
-| [OpenAI](https://developers.openai.com/api/docs/pricing.md), [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing.md), [Gemini](https://aistudio.google.com/docs/pricing.md) and [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing.md) | First-party pricing tables with supported service tiers, cache durations, prompt sizes or time windows |
-| [Groq](https://console.groq.com/docs/models.md) and [Together](https://docs.together.ai/docs/serverless/models.md) | Published rates tied to exact model IDs |
-| [Amazon Bedrock price lists](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/region_index.json) | In-region Mantle On-Demand routes with matching SKU IDs and service tiers |
-| [LiteLLM price map](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) ([license](https://github.com/BerriAI/litellm/blob/main/LICENSE)) | Independent comparisons of matching standard token prices |
-| [Models.dev](https://github.com/anomalyco/models.dev#experimental-v2) | Provider directory, listings, detailed billing rules, formats, API protocols and request limits |
-| [Lab metadata](https://models.dev/models.json?type=all) | Shared model facts such as release dates, licenses, weights and reported benchmarks |
-| [OpenAI](https://developers.openai.com/api/docs/deprecations), [Anthropic](https://platform.claude.com/docs/en/about-claude/model-deprecations) and [Google](https://aistudio.google.com/docs/deprecations) | Published model deprecations, retirement dates and replacement IDs |
+| Source                                                                                                                                                                                                                                                            | What the catalog uses                                                                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [Cerebras public models](https://api.cerebras.ai/public/v1/models)                                                                                                                                                                                                | Model IDs, prompt and completion prices, limits, supported parameters, capability flags and status                      |
+| [OpenRouter models](https://openrouter.ai/api/v1/models)                                                                                                                                                                                                          | Listings from its default endpoint, modalities, supported parameters, limits, usable token tariffs and expiration dates |
+| [DeepInfra](https://api.deepinfra.com/models/list)                                                                                                                                                                                                                | Model IDs, availability, published token and media rates, and supported variants                                        |
+| [Vercel AI Gateway](https://ai-gateway.vercel.sh/v1/models)                                                                                                                                                                                                       | Gateway listings, token tiers, transcription options, realtime sessions, image and video charges                        |
+| [Hugging Face router](https://router.huggingface.co/v1/models)                                                                                                                                                                                                    | Individual hosting routes and their reported limits and prices                                                          |
+| [OpenAI](https://developers.openai.com/api/docs/pricing.md), [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing.md), [Gemini](https://aistudio.google.com/docs/pricing.md) and [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing.md) | First-party pricing tables with supported service tiers, cache durations, prompt sizes or time windows                  |
+| [Groq](https://console.groq.com/docs/models.md) and [Together](https://docs.together.ai/docs/serverless/models.md)                                                                                                                                                | Published rates tied to exact model IDs                                                                                 |
+| [Amazon Bedrock price lists](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/region_index.json)                                                                                                                                     | In-region Mantle On-Demand routes with matching SKU IDs and service tiers                                               |
+| [LiteLLM price map](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) ([license](https://github.com/BerriAI/litellm/blob/main/LICENSE))                                                                                          | Independent comparisons of matching standard token prices                                                               |
+| [Models.dev](https://github.com/anomalyco/models.dev#experimental-v2)                                                                                                                                                                                             | Provider directory, listings, detailed billing rules, formats, API protocols and request limits                         |
+| [Lab metadata](https://models.dev/models.json?type=all)                                                                                                                                                                                                           | Shared model facts such as release dates, licenses, weights and reported benchmarks                                     |
+| [OpenAI](https://developers.openai.com/api/docs/deprecations), [Anthropic](https://platform.claude.com/docs/en/about-claude/model-deprecations) and [Google](https://aistudio.google.com/docs/deprecations)                                                       | Published model deprecations, retirement dates and replacement IDs                                                      |
 
 A pricing page can confirm a rate without establishing availability. The catalog reads supported tables and leaves unrecognized or ambiguous charges unpriced. The directory covers more providers than the direct feeds.
 
@@ -52,7 +55,10 @@ Bedrock routes cover `us-east-1`, `us-west-2`, `eu-west-1`, `eu-central-1`, `ap-
 
 ## Match a provider and model
 
-<ServerCode language="bash" title="List provider IDs">{`curl -fsS '{server}/v1/providers.json'`}</ServerCode>
+<ServerCode
+  language="bash"
+  title="List provider IDs"
+>{`curl -fsS '{server}/v1/providers.json'`}</ServerCode>
 
 Use `id` for API requests. Each entry includes a display `name` and a model `count`. Some directory IDs have a catalog alias. For example, `google` maps to `gemini`, `fireworks-ai` to `fireworks` and `togetherai` to `together`. The directory’s original ID appears as `source_id` where available.
 

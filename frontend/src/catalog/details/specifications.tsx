@@ -4,8 +4,8 @@ import { ProtocolOptions } from "./protocol-options";
 import { CopyField } from "../../ui/molecules/copy-field";
 import { ExternalLink } from "lucide-react";
 import type {
-  Offering,
   ModelMetadata,
+  Offering,
   Reference,
   Source,
 } from "../../api/catalog";
@@ -35,7 +35,8 @@ function attributes(value: unknown): string {
   if (value === false || value == null) return "";
   if (Array.isArray(value))
     return value.map(attributes).filter(Boolean).join(", ");
-  if (typeof value !== "object") return String(value);
+  if (typeof value === "number" || typeof value === "string" || value === true)
+    return String(value);
   return fields(value)
     .flatMap(([key, item]) => {
       if (key === "supported") return [];

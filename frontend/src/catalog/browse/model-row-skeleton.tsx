@@ -22,7 +22,7 @@ export function ModelRowSkeleton({ columns }: { columns: readonly string[] }) {
           )}
         </td>
       ))}
-      <td />
+      <td aria-hidden="true" />
     </tr>
   );
 }

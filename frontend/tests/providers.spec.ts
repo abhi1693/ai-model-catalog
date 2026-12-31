@@ -1,18 +1,11 @@
 import { apiOrigin } from "./api";
 import { expect, test } from "./fixtures";
-import {
-  getGetProvidersUrl,
-  getGetProviderUrl,
-  type Provider,
-} from "../src/api/catalog";
+import { getGetProviderUrl, getProviders } from "../src/api/catalog";
 
 test("the local provider icons cover the directory and fit the picker and model results", async ({
   page,
-  request,
 }) => {
-  const providers: Provider[] = await (
-    await request.get(apiOrigin + getGetProvidersUrl())
-  ).json();
+  const providers = await getProviders();
   await page.goto("/providers");
   const alpha = page.getByRole("link", { name: /Cerebras/ });
   await expect(alpha.locator("img")).toBeVisible();
@@ -20,9 +13,15 @@ test("the local provider icons cover the directory and fit the picker and model 
   await expect(links).toHaveCount(providers.length);
   expect(
     await links.evaluateAll((nodes) =>
-      nodes.every((node) =>
-        node.querySelector("img")?.getAttribute("src")?.startsWith("/"),
-      ),
+      nodes.every((node) => {
+        const icon = node.querySelector("img");
+        if (!icon) return false;
+        const url = new URL(icon.src);
+        return (
+          url.origin === location.origin &&
+          /^\/(logos|_next\/static\/media)\/[^/]+\.svg$/.test(url.pathname)
+        );
+      }),
     ),
   ).toBe(true);
   await page.getByRole("link", { name: "Models", exact: true }).click();

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { ReactNode } from "react";
 import { PageLayout } from "../ui/templates/page-layout";
 import { BookOpen, Braces } from "lucide-react";
@@ -39,7 +40,14 @@ export function CatalogLayout({
         navigation,
         brand: (
           <>
-            <img src="/icon.svg" width="38" height="38" alt="" />
+            <Image
+              unoptimized
+              loading="eager"
+              src="/icon.svg"
+              width="38"
+              height="38"
+              alt=""
+            />
             AI Model Catalog
           </>
         ),

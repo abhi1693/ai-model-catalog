@@ -171,5 +171,29 @@ test("the RSS reference distinguishes an unchanged feed from XML and JSON", asyn
   await expect(example).toContainText("Unchanged feed");
   await expect(example.locator("pre")).toHaveCount(0);
   await example.getByRole("button", { name: "503" }).click();
-  await expect(example.locator("pre")).toContainText("Change history unavailable");
+  await expect(example.locator("pre")).toContainText(
+    "Change history unavailable",
+  );
+});
+
+test("request examples remain selectable when storage is unavailable", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    for (const method of ["getItem", "setItem"]) {
+      const original = Storage.prototype[method];
+      Storage.prototype[method] = function (key, ...args) {
+        if (key === "ai-model-catalog.docs.requestLanguage")
+          throw new DOMException("Storage blocked", "SecurityError");
+        return original.call(this, key, ...args);
+      };
+    }
+  });
+  await page.goto("./api-reference/models/get-model/");
+  const language = page.getByRole("button", { name: /^Request language:/ });
+  await expect(language).toHaveText("cURL");
+  await language.click();
+  await page.getByRole("menuitemradio", { name: "Python" }).click();
+  await expect(language).toHaveText("Python");
+  await expect(page.locator(".api-request pre")).toContainText("import");
 });

@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { registerCatalogTools } from "../catalog/webmcp";
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 export function Queries({ children }: { children: ReactNode }) {
   useEffect(registerCatalogTools, []);

@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { expect, test } from "./fixtures";
 import { getChangesRss, getListChangesUrl } from "../src/api/catalog";
 
 test("scan each model once per refresh, search, and inspect price history on mobile", async ({
@@ -140,4 +140,54 @@ test("a feed deep link shows its exact model and date filters and ignores blank 
   ).not.toHaveAttribute("href", /since/);
   await filters.getByRole("button", { name: "Clear filters" }).click();
   await expect(search).toHaveValue("");
+});
+
+test("change cursors keep the filter, focus and matching model across pages", async ({
+  page,
+}) => {
+  await page.goto("/changes?provider=openrouter&kind=price");
+  const updates = page.getByRole("link", {
+    name: "openrouter/test/model-0",
+    exact: true,
+  });
+  await expect(updates).toHaveCount(20);
+  const first = page.getByRole("listitem").filter({ has: updates }).first();
+  await first.getByRole("button", { name: /Show \d+ more/ }).click();
+  await expect(first).toContainText("Unpriced");
+  await first.getByRole("button", { name: "Show less" }).click();
+  const rss = page.getByRole("link", { name: "RSS feed", exact: true });
+  const subscription = await rss.getAttribute("href");
+  await page.getByRole("button", { name: "Older changes" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Catalog changes" }),
+  ).toBeFocused();
+  await expect(updates).toHaveCount(3);
+  await expect(rss).toHaveAttribute("href", subscription!);
+  await expect(
+    page.getByRole("link", { name: "Changes JSON" }),
+  ).toHaveAttribute("href", /before=/);
+  await page.getByRole("button", { name: "Newer changes" }).click();
+  await expect(updates).toHaveCount(20);
+  await page.getByRole("combobox", { name: "Change type" }).click();
+  await page.getByRole("option", { name: "All changes" }).click();
+  await expect(rss).not.toHaveAttribute("href", /kind=/);
+  await page.getByRole("combobox", { name: "Provider" }).click();
+  await page.getByRole("option", { name: "All providers" }).click();
+  await expect(rss).not.toHaveAttribute("href", /provider=/);
+  await expect(
+    page.getByRole("link", { name: "cerebras/gpt-oss-120b", exact: true }),
+  ).toBeVisible();
+});
+
+test("model price history pages forward and back through verified rates", async ({
+  page,
+}) => {
+  await page.goto("/models/openrouter/test/model-0");
+  await page.getByRole("button", { name: "Price history" }).click();
+  const history = page.getByRole("region", { name: "Price history" });
+  await expect(history).toContainText("Unpriced");
+  await history.getByRole("button", { name: "Older changes" }).click();
+  await expect(history).not.toContainText("Unpriced");
+  await history.getByRole("button", { name: "Newer changes" }).click();
+  await expect(history).toContainText("Unpriced");
 });

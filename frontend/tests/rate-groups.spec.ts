@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { expect, test } from "./fixtures";
 import type { Offering, Rate, RateOverride } from "../src/api/catalog";
 import { rateGroups } from "../src/catalog/pricing/condition-rows";
 

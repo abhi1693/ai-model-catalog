@@ -15,14 +15,14 @@ For a single lookup, give your agent a [model request](/api-reference/models/get
 
 Choose **Streamable HTTP** in your client and enter <ServerUrl path="/mcp" />. No provider API key is needed. Verify that the client discovers these six tools.
 
-| Tool | What to send |
-| --- | --- |
-| `search_models` | A free-text `query` and optional filters such as `provider`, `capability` and `min_context` |
-| `get_model` | The exact `provider` and `upstream_id` from a search result |
-| `compare_models` | An `ids` array with two to five `provider/upstream_id` values |
-| `estimate_cost` | The exact provider and model IDs and a `workload` object such as `{"input_tokens":10000,"output_tokens":2000}` |
-| `list_changes` | Optional `provider`, `upstream_id`, `q`, `kind`, time and cursor filters |
-| `find_replacements` | The provider and upstream ID of a model you may need to migrate |
+| Tool                | What to send                                                                                                   |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `search_models`     | A free-text `query` and optional filters such as `provider`, `capability` and `min_context`                    |
+| `get_model`         | The exact `provider` and `upstream_id` from a search result                                                    |
+| `compare_models`    | An `ids` array with two to five `provider/upstream_id` values                                                  |
+| `estimate_cost`     | The exact provider and model IDs and a `workload` object such as `{"input_tokens":10000,"output_tokens":2000}` |
+| `list_changes`      | Optional `provider`, `upstream_id`, `q`, `kind`, time and cursor filters                                       |
+| `find_replacements` | The provider and upstream ID of a model you may need to migrate                                                |
 
 The `catalog://providers` resource lists provider IDs. The `evaluate_model` prompt takes a provider and upstream ID. Clients can discover the service through the <CatalogLink path="/.well-known/ai-catalog.json">AI catalog</CatalogLink> and <CatalogLink path="/mcp/server-card">MCP server card</CatalogLink>.
 
@@ -38,7 +38,10 @@ The catalog registers the same six operations in browsers that support WebMCP. U
 
 ## Read Markdown
 
-- <CatalogLink path="/llms.txt">Catalog index</CatalogLink> lists entry points and lookup instructions. <CatalogLink path="/llms-full.txt">Bulk Markdown</CatalogLink> contains the model data.
+- <CatalogLink path="/llms.txt">Catalog index</CatalogLink> lists entry points
+  and lookup instructions.
+  <CatalogLink path="/llms-full.txt">Bulk Markdown</CatalogLink> contains the
+  model data.
 - Append `.md` to a model URL, as in <CatalogLink path="/models/cerebras/inkling-2-small.md">the Inkling specification</CatalogLink>. You can also send `Accept: text/markdown` on the HTML model URL.
 - The <a href={useBaseUrl("/llms.txt")}>documentation index</a> and <a href={useBaseUrl("/llms-full.txt")}>full documentation</a> cover guides and API operations. Append `index.md` to a documentation page ending in a slash for its Markdown version.
 

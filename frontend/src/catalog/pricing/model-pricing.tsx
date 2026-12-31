@@ -3,11 +3,11 @@ import { CostCalculator } from "./calculator";
 import { Skeleton } from "../../ui/atoms/skeleton";
 import { RetryMessage } from "../../ui/molecules/retry-message";
 import {
-  useGetModel,
+  type CacheRatesWrite,
   type Offering,
   type Prices,
   type Rate,
-  type CacheRatesWrite,
+  useGetModel,
 } from "../../api/catalog";
 import { label, price, rateUnit } from "../format";
 import { contextThreshold } from "../rules";

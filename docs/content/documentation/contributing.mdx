@@ -26,13 +26,13 @@ npm --prefix docs ci --ignore-scripts
 
 Choose the adapter that matches what the source publishes.
 
-| Source | Adapter |
-| --- | --- |
-| Prices or capabilities for one provider | [ProviderFeed](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/catalog/sources/cerebras.py) parses response bytes into listings. Use `json_models` for decimal-safe JSON. |
-| Retirements and replacements | [NoticeFeed](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/catalog/sources/notices/openai.py) maps exact upstream IDs to notices. A separate document URL can point to a machine-readable copy. |
-| First-party rate cards | Use a `ProviderFeed` with `pricing_only=True` so the rate card preserves matching listing metadata. Keep regional SKU feeds in `regions`. |
-| Independent price comparisons | Use `ComparisonFeed` to return exact provider and model pairs with complete token prices. |
-| A directory covering several providers | A [directory loader](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/catalog/sources/models_dev/source.py) returns a catalog with source timestamps, offerings and optional metadata. |
+| Source                                  | Adapter                                                                                                                                                                                                            |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Prices or capabilities for one provider | [ProviderFeed](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/catalog/sources/cerebras.py) parses response bytes into listings. Use `json_models` for decimal-safe JSON.                         |
+| Retirements and replacements            | [NoticeFeed](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/catalog/sources/notices/openai.py) maps exact upstream IDs to notices. A separate document URL can point to a machine-readable copy. |
+| First-party rate cards                  | Use a `ProviderFeed` with `pricing_only=True` so the rate card preserves matching listing metadata. Keep regional SKU feeds in `regions`.                                                                          |
+| Independent price comparisons           | Use `ComparisonFeed` to return exact provider and model pairs with complete token prices.                                                                                                                          |
+| A directory covering several providers  | A [directory loader](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/catalog/sources/models_dev/source.py) returns a catalog with source timestamps, offerings and optional metadata.             |
 
 1. Verify the public source and its redistribution terms. Add [test fixtures](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/tests/test_sources.py) for valid data, a malformed response and an outage. Include missing and zero rates.
 2. Implement the adapter with a distinct name and fixed public HTTPS URL. Keep provider-specific units and rules in the adapter. Preserve the exact upstream ID.
@@ -55,22 +55,34 @@ Check whether readers need to do or understand anything differently. Update the 
 
 ## Verify a change
 
+The frontend and docs both use Oxlint and Prettier. Run `npm --prefix frontend run lint:fix` for safe lint fixes and `npm --prefix frontend run format` to format files. Replace `frontend` with `docs` for guides, examples and site code. Each `lint` command checks formatting without changing files. The frontend also checks TypeScript rules against the generated client.
+
+For Python, run isort before Black. From `backend/`, use `uv run --locked isort catalog examples tests export_openapi.py ../scripts/sync-provider-icons.py`, then repeat with `black` in place of `isort`. Run all checks from the repository root.
+
 ```bash
 docker compose config -q
 (
   cd backend
-  uv run --locked ruff check
-  uv run --locked ruff format --check
+  files=(catalog examples tests export_openapi.py ../scripts/sync-provider-icons.py)
+  uv run --locked isort --check-only --diff "${files[@]}"
+  uv run --locked black --check "${files[@]}"
+  uv run --locked flake8 "${files[@]}"
+  uv run --locked ruff check "${files[@]}"
+  uv run --locked ruff format --check "${files[@]}"
   uv run --locked mypy --python-version 3.12
   uv run --locked mypy --python-version 3.13
-  uv run --locked pytest --cov=. --cov-fail-under=80
+  uv run --locked pytest --cov=. --cov=../scripts --cov-fail-under=80
 )
+npm --prefix frontend run lint
+npm --prefix docs run lint
+bash scripts/check-contract.sh
 npm --prefix frontend run test:architecture
+npm --prefix frontend run test:unit
 npm --prefix frontend run build
 ```
 
 - **Live preview.** With Compose running, use `npm --prefix frontend test`. Set `BASE_URL` to test a different preview and `TEST_API_ORIGIN` if the API is on a different origin. Review [keyboard and layout checks](./interface.mdx).
-- **Isolated app.** With ports 3000 and 8100 free, run `npm --prefix frontend run ci:build`. The backend reads fixed upstream responses and the tests exercise the production Next.js build.
+- **Isolated app.** With ports 3000 and 8100 free, run `npm --prefix frontend run ci:build`. The backend reads fixed upstream responses and the tests exercise the production Next.js build. This command also collects browser, server and unit test coverage.
 - **Documentation.** With ports 4283 and 8114 free, run `npm --prefix docs run ci:coverage`. The tests build the site, open it in Chromium and send the published request examples to an isolated API.
 
 [CI](https://github.com/abhi1693/ai-model-catalog/blob/master/.github/workflows/ci.yml) checks generated files, tests all three projects, builds the Compose services and scans code and dependencies. Trusted runs report coverage to [SonarQube Cloud](https://sonarcloud.io/dashboard?id=abhi1693_ai-model-catalog).

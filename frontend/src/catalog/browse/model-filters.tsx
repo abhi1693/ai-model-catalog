@@ -2,7 +2,8 @@ import { Button } from "../../ui/atoms/button";
 import { IconButton } from "../../ui/molecules/icon-button";
 import { SearchField } from "../../ui/molecules/search-field";
 import { ResultCount } from "../../ui/molecules/result-count";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useHydrated } from "../../ui/atoms/use-hydrated";
 import {
   ArrowDown,
   ArrowUp,
@@ -11,17 +12,17 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import {
-  MoreFilters,
-  AdvancedFilters,
   ActiveFilters,
   activeFilters,
+  AdvancedFilters,
+  MoreFilters,
 } from "./advanced";
 import { ProviderIcon } from "../providers/provider-icon";
 import { Picker } from "../../ui/molecules/picker";
 import {
+  type BrowseCatalogParams,
   BrowseCatalogSort,
   type BrowseCatalogStatus,
-  type BrowseCatalogParams,
   type BrowsePage,
 } from "../../api/catalog";
 import { label } from "../format";
@@ -44,8 +45,7 @@ export function ModelFilters({
   count?: number;
 }) {
   // Server-rendered controls must not accept input until their event handlers are attached.
-  const [interactive, setInteractive] = useState(false);
-  useEffect(() => setInteractive(true), []);
+  const interactive = useHydrated();
   const [expanded, setExpanded] = useState(false);
   const advanced = activeFilters(filters);
   const { q: search = "", sort, descending = false } = filters;

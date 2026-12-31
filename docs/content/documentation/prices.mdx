@@ -10,7 +10,10 @@ import { CatalogLink } from "@site/src/server";
 
 ## Estimate a text request
 
-<ServerCode language="bash" title="Estimate one request without running inference">{`curl -fsS '{server}/v1/estimate?provider=cerebras&upstream_id=inkling-2-small&input_tokens=10000&output_tokens=2000'`}</ServerCode>
+<ServerCode
+  language="bash"
+  title="Estimate one request without running inference"
+>{`curl -fsS '{server}/v1/estimate?provider=cerebras&upstream_id=inkling-2-small&input_tokens=10000&output_tokens=2000'`}</ServerCode>
 
 Or open <CatalogLink path="/models/cerebras/inkling-2-small">Inkling 2 Small on Cerebras</CatalogLink>, select **Estimate cost**, enter the quantities below and choose **Calculate**.
 
@@ -20,10 +23,10 @@ Without JavaScript, enter `0` for any unused quantities. **Calculate** opens the
 
 At these example rates, one request costs **$0.0049**. The amount can change when the provider updates its rates.
 
-| Component | Calculation | USD |
-| --- | --- | ---: |
-| Input | 10,000 × $0.19 ÷ 1,000,000 | $0.0019 |
-| Output | 2,000 × $1.50 ÷ 1,000,000 | $0.0030 |
+| Component | Calculation                |     USD |
+| --------- | -------------------------- | ------: |
+| Input     | 10,000 × $0.19 ÷ 1,000,000 | $0.0019 |
+| Output    | 2,000 × $1.50 ÷ 1,000,000  | $0.0030 |
 
 Read `total` and `warnings` together. A **null total** means the catalog could not verify a complete estimate. The `subtotal` covers only the priced lines. Check each line’s source, the rules in `applied` and the execution time in `at`. An explicit zero is a valid price. Keep decimal precision when calculating a bill.
 
@@ -37,15 +40,15 @@ On a full model page, **Pricing** shows the current rates. **Additional rates** 
 
 In this example, a prompt of exactly 272,000 tokens uses the smaller band. At 272,001 the long-context prices apply to the whole request. The Ultrafast price changes at the UTC time shown. A dash means there is no separate rate listed for that field.
 
-| When you use | What to enter in [Estimate cost](/api-reference/models/estimate-cost/) |
-| --- | --- |
-| Cached prompts | Count uncached `input_tokens`, `cache_read_tokens` and `cache_write_tokens` separately. Choose `cache_ttl` when the provider distinguishes durations. Set `explicit_cache=true` for explicit caching. |
-| Stored prompts | Enter `storage_token_hours`. Storing 100,000 tokens for two hours uses 200,000 token-hours. |
-| Reasoning | Exclude separately counted `reasoning_tokens` from `output_tokens`. |
-| Images, audio or video | Use the published unit. Select the resolution, input video, audio or other options when required. A **From** price is the lowest listed variant. |
-| Regional or routed models | Use a published `route` ID for a distinct host or regional endpoint. Use `region` only for an adjustment within the tariff. |
-| Scheduled or batch work | Set `at` to a timestamp with a time zone, or leave it empty for now. Select the actual service tier, batch setting or completion window. The estimator uses the rules in the current catalog. |
-| Repeated requests | Enter quantities for one request and set `requests`. For shared allowances, enter the prior usage for the day or month once. |
+| When you use              | What to enter in [Estimate cost](/api-reference/models/estimate-cost/)                                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cached prompts            | Count uncached `input_tokens`, `cache_read_tokens` and `cache_write_tokens` separately. Choose `cache_ttl` when the provider distinguishes durations. Set `explicit_cache=true` for explicit caching. |
+| Stored prompts            | Enter `storage_token_hours`. Storing 100,000 tokens for two hours uses 200,000 token-hours.                                                                                                           |
+| Reasoning                 | Exclude separately counted `reasoning_tokens` from `output_tokens`.                                                                                                                                   |
+| Images, audio or video    | Use the published unit. Select the resolution, input video, audio or other options when required. A **From** price is the lowest listed variant.                                                      |
+| Regional or routed models | Use a published `route` ID for a distinct host or regional endpoint. Use `region` only for an adjustment within the tariff.                                                                           |
+| Scheduled or batch work   | Set `at` to a timestamp with a time zone, or leave it empty for now. Select the actual service tier, batch setting or completion window. The estimator uses the rules in the current catalog.         |
+| Repeated requests         | Enter quantities for one request and set `requests`. For shared allowances, enter the prior usage for the day or month once.                                                                          |
 
 ### Read a price table in JSON
 

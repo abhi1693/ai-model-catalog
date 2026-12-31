@@ -1,11 +1,11 @@
 import { apiOrigin } from "./api";
-import { test, expect } from "./fixtures";
+import { expect, test } from "./fixtures";
 import {
-  getGetModelUrl,
-  getGetIndexUrl,
-  getGetShardUrl,
   getCompareModelsUrl,
-  type Manifest,
+  getGetIndexUrl,
+  getGetModelUrl,
+  getGetShardUrl,
+  getIndex,
 } from "../src/api/catalog";
 import { createHash } from "node:crypto";
 
@@ -207,8 +207,7 @@ for (const width of [390, 1440]) {
 test("agents discover the index and detailed image prices on the public origin", async ({
   request,
 }) => {
-  const index = await request.get(apiOrigin + getGetIndexUrl());
-  const { providers }: Manifest = await index.json();
+  const { providers } = await getIndex();
   const shard = await request.get(apiOrigin + getGetShardUrl("cerebras"));
   const data = await shard.body();
   expect(data.length).toBe(providers.cerebras.bytes);
@@ -451,13 +450,13 @@ test("media pricing is consistent in link previews and structured search results
     "content",
     description!,
   );
-  const data = JSON.parse(
+  const data: unknown = JSON.parse(
     (await page
       .locator("script[type='application/ld+json']")
       .first()
       .textContent())!,
   );
-  expect(data.description).toEqual(description);
+  expect(data).toHaveProperty("description", description);
 });
 
 test("direct image listings show fixed prices and explain unavailable ones", async ({

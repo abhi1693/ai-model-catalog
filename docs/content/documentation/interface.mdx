@@ -18,12 +18,12 @@ Remove personal information from screenshots and logs. Follow the [security poli
 
 The Next.js [App Router](https://github.com/abhi1693/ai-model-catalog/tree/master/frontend/src/app) supplies pages. The [catalog feature](https://github.com/abhi1693/ai-model-catalog/tree/master/frontend/src/catalog) owns model data, React Query, filters and provider rules. The [shared UI](https://github.com/abhi1693/ai-model-catalog/tree/master/frontend/src/ui) contains reusable components.
 
-| Layer | Responsibility |
-| --- | --- |
-| Atoms | One visual primitive or control such as `Button`, `Badge` or `Skeleton` |
-| Molecules | A single task such as `Picker`, `CopyField`, `Pagination` or `SearchField` |
+| Layer     | Responsibility                                                                     |
+| --------- | ---------------------------------------------------------------------------------- |
+| Atoms     | One visual primitive or control such as `Button`, `Badge` or `Skeleton`            |
+| Molecules | A single task such as `Picker`, `CopyField`, `Pagination` or `SearchField`         |
 | Organisms | A complete interaction or section such as `ResultsTable`, `Dialog` or `PageHeader` |
-| Templates | Page structure with slots, such as `PageLayout` |
+| Templates | Page structure with slots, such as `PageLayout`                                    |
 
 Each layer can use its own or simpler layers. Keep app routes, generated API types and catalog decisions in the feature. For example, `ModelTable` supplies rows, sort actions and price formatting. `ResultsTable` renders the accessible headings and structure. Place each shared component in a kebab-case file.
 

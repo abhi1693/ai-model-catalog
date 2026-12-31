@@ -1,7 +1,8 @@
 import { Skeleton } from "../../ui/atoms/skeleton";
 import { SearchField } from "../../ui/molecules/search-field";
 import { ResultCount } from "../../ui/molecules/result-count";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useHydrated } from "../../ui/atoms/use-hydrated";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import type { Provider } from "../../api/catalog";
@@ -14,8 +15,7 @@ export function ProviderDirectory({
   loading: boolean;
 }) {
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(false);
-  useEffect(() => setActive(true), []);
+  const active = useHydrated();
   const pending = loading && !providers.length;
   const term = query.toLowerCase().trim();
   const rows = providers.filter((p) =>

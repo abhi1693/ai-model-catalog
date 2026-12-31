@@ -303,7 +303,9 @@ html:root[data-theme="dark"] {
     padding-inline-start: 1.25rem;
     margin-top: 0.125rem;
   }
-  .theme-doc-sidebar-item-category-level-1 > .menu__list-item-collapsible > .menu__link--sublist {
+  .theme-doc-sidebar-item-category-level-1
+    > .menu__list-item-collapsible
+    > .menu__link--sublist {
     color: var(--ifm-heading-color);
     font-weight: 650;
     font-size: 0.83rem;
@@ -553,9 +555,13 @@ article .theme-doc-toc-mobile {
 
 /* Pair each setting with its explanation when columns would crowd the text. */
 @media (max-width: 520px) {
-  .theme-doc-markdown table:not(.provider-directory table, :has(th:nth-child(3))) {
+  .theme-doc-markdown
+    table:not(.provider-directory table, :has(th:nth-child(3))) {
     width: 100%;
-    thead, tbody, tr, td {
+    thead,
+    tbody,
+    tr,
+    td {
       display: block;
     }
     thead tr {
@@ -625,10 +631,21 @@ article .theme-doc-toc-mobile {
 }
 
 html[data-theme="light"] {
-  .theme-code-block .token:is(.function, .keyword, .attr-name, .selector, .tag) {
+  .theme-code-block
+    .token:is(.function, .keyword, .attr-name, .selector, .tag) {
     color: #074f85 !important;
   }
-  .theme-code-block .token:is(.boolean, .number, .variable, .constant, .property, .url, .symbol, .regex) {
+  .theme-code-block
+    .token:is(
+      .boolean,
+      .number,
+      .variable,
+      .constant,
+      .property,
+      .url,
+      .symbol,
+      .regex
+    ) {
     color: #006860 !important;
   }
   .theme-code-block .token.string {

@@ -66,6 +66,7 @@ def current_rate(
                     # The resolved input tier is a complete table. A missing
                     # charge here must clear the previous tier's price.
                     replace_cache=rate.direction == "input",
+                    replace_reasoning=rate.direction == "output",
                     reasoning=tier.reasoning,
                 )
             )

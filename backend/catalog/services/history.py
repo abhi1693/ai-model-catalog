@@ -1,5 +1,6 @@
 """One transaction per verified refresh. Keep the baseline across process restarts."""
 
+import logging
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
@@ -7,6 +8,7 @@ from pathlib import Path
 
 from ..schemas.catalog import Catalog, Offering
 from ..schemas.changes import Change, ChangePage, ChangeQuery, ChangeState, Kind
+from ..schemas.snapshots import Notice
 from .change_details import describe
 
 SCHEMA = """
@@ -72,6 +74,45 @@ def timestamp(instant: datetime) -> str:
 class History:
     def __init__(self, directory: Path) -> None:
         self.file = directory / "history.sqlite3"
+
+    def retirements(self, provider: str, url: str) -> dict[str, Notice]:
+        """Seed a new notice snapshot from verified history of this exact authority."""
+        if not self.file.is_file():
+            return {}
+        # Only the most recent lifecycle change can represent a displaced notice.
+        # An explicit re-listing by the authority must never resurrect an older date.
+        query = """
+            SELECT model, previous FROM events
+            WHERE id IN (
+                SELECT MAX(id) FROM events
+                WHERE provider=? AND kind='lifecycle' GROUP BY model
+            ) AND json_extract(previous, '$.notice_source')=?
+              AND json_extract(previous, '$.retirement') IS NOT NULL
+              AND json_extract(current, '$.notice_source') IS NULL
+              AND json_extract(current, '$.source')!=?
+            UNION ALL
+            SELECT model, state FROM baseline WHERE provider=?
+              AND json_extract(state, '$.notice_source')=?
+              AND json_extract(state, '$.retirement') IS NOT NULL
+        """
+        try:
+            with closing(
+                sqlite3.connect(f"{self.file.resolve().as_uri()}?mode=ro", uri=True)
+            ) as db:
+                rows = db.execute(query, (provider, url, url, provider, url))
+                return {
+                    key: Notice.model_validate_json(blob, extra="ignore").model_copy(
+                        update={"retained": True}
+                    )
+                    for key, blob in rows
+                }
+        except (sqlite3.Error, ValueError) as exc:
+            logging.getLogger(__name__).warning(
+                "Retirement history unavailable for %s (%s)",
+                provider,
+                type(exc).__name__,
+            )
+            return {}
 
     def record(self, catalog: Catalog, instant: datetime) -> None:
         observed = timestamp(instant)

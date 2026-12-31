@@ -255,6 +255,8 @@ export interface RateOverride {
   price?: string | null;
   reasoning?: string | null;
   replace_cache?: boolean;
+  /** When true, a missing reasoning price clears the previous rate. */
+  replace_reasoning?: boolean;
   when: RateOverrideWhen;
 }
 
@@ -439,6 +441,10 @@ export interface Offering {
   model_type?: string | null;
   /** @minLength 1 */
   name: string;
+  /** Last verified time of a retained notice, when known. */
+  notice_last_seen?: string | null;
+  /** The last official notice is absent or incomplete in the latest source. */
+  notice_retained?: boolean;
   notice_source?: string | null;
   open_weights?: boolean | null;
   output_limit?: number | null;
@@ -772,6 +778,10 @@ export const ReplacementInfoStatus = {
 } as const;
 
 export interface ReplacementInfo {
+  /** Last verified time of a retained notice, when known. */
+  notice_last_seen?: string | null;
+  /** The last official notice is absent or incomplete in the latest source. */
+  notice_retained?: boolean;
   notice_source: string | null;
   /** @minLength 1 */
   provider: string;

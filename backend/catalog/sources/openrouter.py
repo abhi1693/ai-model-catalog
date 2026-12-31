@@ -6,6 +6,7 @@ from typing import Literal, NotRequired, TypedDict
 
 from ..schemas.catalog import Offering
 from ..schemas.pricing import CacheCost, Rate, RateOverride, Tariff
+from ..schemas.snapshots import Notice
 from ..services.tariffs import token_prices
 from .amounts import per_million
 from .feeds import ModelList, ProviderFeed, json_models
@@ -120,7 +121,7 @@ def router_tariff(price: Pricing, outputs: list[str]) -> Tariff | None:
         "internal_reasoning",
     }
     for row in overrides:
-        if text_fields.intersection(row) != text_fields.intersection(price):
+        if "prompt" not in row or "completion" not in row:
             return None
         if (
             set(row)
@@ -135,7 +136,8 @@ def router_tariff(price: Pricing, outputs: list[str]) -> Tariff | None:
             }
         ):
             return None
-    if "text" in outputs or outputs in (["embeddings"], ["decisions"]):
+    completion = bool({"text", "decision", "decisions"}.intersection(outputs))
+    if completion or outputs in (["embeddings"], ["embedding"]):
         rates.append(
             Rate(
                 modality="text",
@@ -148,12 +150,13 @@ def router_tariff(price: Pricing, outputs: list[str]) -> Tariff | None:
                         when=condition(row),
                         price=per_million(row["prompt"]),
                         cache=cache(row),
+                        replace_cache=True,
                     )
                     for row in overrides
                 ],
             )
         )
-        if "text" in outputs:
+        if completion:
             rates.append(
                 Rate(
                     modality="text",
@@ -169,6 +172,7 @@ def router_tariff(price: Pricing, outputs: list[str]) -> Tariff | None:
                         RateOverride(
                             when=condition(row),
                             price=per_million(row["completion"]),
+                            replace_reasoning=True,
                             reasoning=(
                                 per_million(row["internal_reasoning"])
                                 if "internal_reasoning" in row
@@ -218,6 +222,7 @@ def router_tariff(price: Pricing, outputs: list[str]) -> Tariff | None:
                         RateOverride(
                             when=condition(row),
                             price=per_million(row[key]),
+                            replace_cache=key == "audio",
                             cache=(
                                 CacheCost(read=per_million(row["input_audio_cache"]))
                                 if "input_audio_cache" in row
@@ -271,36 +276,47 @@ def parse(data: ModelList[Model]) -> list[Offering]:
         pricing = row.get("pricing") or Pricing()
         tariff = router_tariff(pricing, outputs)
         retirement = row.get("expiration_date")
-        results.append(
-            Offering(
-                provider="openrouter",
-                provider_name="OpenRouter",
-                upstream_id=row["id"],
-                name=row["name"],
-                summary=(row.get("description") or "").strip()[:1000] or None,
-                model_type=TYPES.get(outputs[0]) if len(outputs) == 1 else None,
-                inputs=inputs,
-                outputs=outputs,
-                capabilities=caps,
-                parameters=params,
-                context=row.get("context_length") or None,
-                output_limit=(row.get("top_provider") or {}).get(
-                    "max_completion_tokens"
-                )
-                or None,
-                open_weights=row.get("is_open_weight"),
-                reasoning_efforts=(row.get("reasoning") or {}).get("supported_efforts")
-                or [],
-                tariff=tariff,
-                prices=token_prices(tariff.rates) if tariff else None,
-                price_source=URL if tariff else None,
-                source=URL,
-                status="deprecated" if retirement else "active",
-                retirement=date.fromisoformat(retirement) if retirement else None,
-                notice_source=URL if retirement else None,
-            )
+        model = Offering(
+            provider="openrouter",
+            provider_name="OpenRouter",
+            upstream_id=row["id"],
+            name=row["name"],
+            summary=(row.get("description") or "").strip()[:1000] or None,
+            model_type=TYPES.get(outputs[0]) if len(outputs) == 1 else None,
+            inputs=inputs,
+            outputs=outputs,
+            capabilities=caps,
+            parameters=params,
+            context=row.get("context_length") or None,
+            output_limit=(row.get("top_provider") or {}).get("max_completion_tokens")
+            or None,
+            open_weights=row.get("is_open_weight"),
+            reasoning_efforts=(row.get("reasoning") or {}).get("supported_efforts")
+            or [],
+            tariff=tariff,
+            prices=token_prices(tariff.rates) if tariff else None,
+            price_source=URL if tariff else None,
+            source=URL,
+            status="deprecated" if retirement else "active",
+            notice_source=URL if retirement else None,
         )
+        if "expiration_date" in row:
+            model.retirement = (
+                date.fromisoformat(retirement) if retirement is not None else None
+            )
+        results.append(model)
     return results
+
+
+def notices(_body: bytes, models: list[Offering]) -> dict[str, Notice | None]:
+    # Only an explicit null on a re-listed model withdraws a previous date.
+    return {
+        item.upstream_id: Notice(retirement=item.retirement)
+        if item.retirement
+        else None
+        for item in models
+        if "retirement" in item.model_fields_set
+    }
 
 
 feed = ProviderFeed(
@@ -310,4 +326,5 @@ feed = ProviderFeed(
     text_model_type="chat",
     parse=json_models(parse),
     allow_directory_prices=False,
+    notices=notices,
 )

@@ -44,6 +44,8 @@ async def download[T: Downloaded](
     *,
     document_url: str | None = None,
     validate: Callable[[T], None] | None = None,
+    reconcile: Callable[[T, T | None, bytes], None] | None = None,
+    revision: int = REVISION,
 ) -> tuple[Source, T | None]:
     file = directory / f"{name}.json"
     target = document_url or url
@@ -54,7 +56,7 @@ async def download[T: Downloaded](
             receipt = stored.receipt
             if (
                 not receipt
-                or receipt.revision != REVISION
+                or not REVISION <= receipt.revision <= revision
                 or receipt.source_url != url
                 or receipt.request_url != target
             ):
@@ -67,12 +69,14 @@ async def download[T: Downloaded](
 
     def read(response: httpx.Response) -> T:
         data = parse(response.content)
+        if reconcile:
+            reconcile(data, cached, response.content)
         if validate:
             validate(data)
         data.receipt = Receipt(
             source_url=url,
             request_url=target,
-            revision=REVISION,
+            revision=revision,
             etag=response.headers.get("etag") or None,
             last_modified=response.headers.get("last-modified") or None,
         )
@@ -80,7 +84,8 @@ async def download[T: Downloaded](
 
     cached = await asyncio.to_thread(previous)
     headers = {}
-    if cached and cached.receipt:
+    # A readable older snapshot is a fallback, never a reason to skip parsing.
+    if cached and cached.receipt and cached.receipt.revision == revision:
         if cached.receipt.etag:
             headers["If-None-Match"] = cached.receipt.etag
         if cached.receipt.last_modified:

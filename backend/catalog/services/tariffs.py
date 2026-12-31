@@ -45,6 +45,8 @@ def token_prices(rates: list[Rate]) -> Prices | None:
                 target = tiers.setdefault(threshold, {})
                 if item.replace_cache:
                     target.update(cache_read=None, cache_write=None)
+                if item.replace_reasoning:
+                    target["reasoning"] = None
             if item.price is not None:
                 target[rate.direction] = item.price * scale
             if item.reasoning is not None:
@@ -106,7 +108,7 @@ def resolve(
             price = change.price
         if change.add is not None:
             additions += change.add
-        if change.reasoning is not None:
+        if change.replace_reasoning or change.reasoning is not None:
             reasoning = change.reasoning
         if change.replace_cache:
             cache = change.cache

@@ -4,7 +4,15 @@ from typing import Annotated, Literal
 from pydantic import Field, NonNegativeInt
 
 from .base import Record, bounds
-from .catalog import Access, Catalog, Offering, ProviderInfo, Source, Status
+from .catalog import (
+    Access,
+    Catalog,
+    NoticeEvidence,
+    Offering,
+    ProviderInfo,
+    Source,
+    Status,
+)
 from .pricing import BaseRate
 
 PageSize = Annotated[int, bounds(1, 50)]
@@ -38,7 +46,7 @@ class Page(Record):
     sources: list[Source]
 
 
-class ReplacementInfo(Record):
+class ReplacementInfo(NoticeEvidence):
     provider: str
     upstream_id: str
     status: Status

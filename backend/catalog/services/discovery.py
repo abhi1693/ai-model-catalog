@@ -157,6 +157,8 @@ def replacements(catalog: Catalog, provider: str, upstream_id: str) -> Replaceme
         retirement=m.retirement,
         replacements=m.replacements,
         notice_source=m.notice_source,
+        notice_retained=m.notice_retained,
+        notice_last_seen=m.notice_last_seen,
         sources=select(catalog, [m]).sources,
     )
 

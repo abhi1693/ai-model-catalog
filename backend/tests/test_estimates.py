@@ -529,3 +529,28 @@ def test_current_context_tiers_replace_cache_even_when_the_new_table_is_empty() 
     assert current.prices.tiers[0].cache_write is None
     assert current.current_rates[0].overrides[0].replace_cache
     assert quote(model, input_tokens=10, cache_read_tokens=1).total is None
+
+
+@pytest.mark.parametrize("status", ["deprecated", "retired", "active"])
+def test_retirement_is_an_exclusive_utc_boundary(status: str) -> None:
+    model = example().model_copy(
+        update={"status": status, "retirement": datetime.fromisoformat(TIME).date()}
+    )
+    before = quote(model, input_tokens=1500, at="2027-01-28T05:29:59.999999+05:30")
+    assert before.total == Decimal("0.003") and not before.warnings
+    for instant in ("2027-01-28T05:30:00+05:30", "2027-01-29T00:00:00Z"):
+        result = quote(model, input_tokens=1500, at=instant)
+        assert result.total is None and result.subtotal == 0 and not result.lines
+        assert result.sources and "2027-01-28" in result.warnings[0]
+
+
+def test_retirement_without_requested_time_or_known_boundary() -> None:
+    from datetime import date
+
+    model = example()
+    model.retirement = date.min
+    assert quote(model, at=None, input_tokens=1).total is None
+    model.status = "retired"
+    model.retirement = None
+    result = quote(model, input_tokens=100)
+    assert not result.lines and result.total is None and "retired" in result.warnings[0]

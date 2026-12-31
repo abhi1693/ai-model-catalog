@@ -13,7 +13,9 @@ from .pricing import Rates
 class Notice(Record):
     status: Literal["deprecated", "retired"] = "deprecated"
     retirement: date | None = None
-    replacements: list[str]
+    replacements: list[str] = Field(default_factory=list)
+    retained: bool = Field(default=False, exclude_if=lambda value: not value)
+    last_seen: datetime | None = None
 
 
 class Receipt(Record):

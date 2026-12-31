@@ -175,6 +175,11 @@ Unit = Literal[
 
 class RateOverride(Record):
     replace_cache: bool = Field(default=False, exclude_if=lambda v: not v)
+    replace_reasoning: bool = Field(
+        default=False,
+        exclude_if=lambda v: not v,
+        description="When true, a missing reasoning price clears the previous rate.",
+    )
     when: Condition
     price: Amount | None = None
     add: Amount | None = Field(

@@ -1812,6 +1812,25 @@
             "title": "Name",
             "type": "string"
           },
+          "notice_last_seen": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last verified time of a retained notice, when known.",
+            "title": "Notice Last Seen"
+          },
+          "notice_retained": {
+            "default": false,
+            "description": "The last official notice is absent or incomplete in the latest source.",
+            "title": "Notice Retained",
+            "type": "boolean"
+          },
           "notice_source": {
             "anyOf": [
               {
@@ -2610,6 +2629,12 @@
             "title": "Replace Cache",
             "type": "boolean"
           },
+          "replace_reasoning": {
+            "default": false,
+            "description": "When true, a missing reasoning price clears the previous rate.",
+            "title": "Replace Reasoning",
+            "type": "boolean"
+          },
           "when": {
             "additionalProperties": true,
             "propertyNames": {
@@ -2744,6 +2769,25 @@
       "ReplacementInfo": {
         "additionalProperties": false,
         "properties": {
+          "notice_last_seen": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last verified time of a retained notice, when known.",
+            "title": "Notice Last Seen"
+          },
+          "notice_retained": {
+            "default": false,
+            "description": "The last official notice is absent or incomplete in the latest source.",
+            "title": "Notice Retained",
+            "type": "boolean"
+          },
           "notice_source": {
             "anyOf": [
               {

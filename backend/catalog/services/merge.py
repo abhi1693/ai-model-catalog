@@ -209,5 +209,7 @@ def assemble(
             model.retirement = notice.retirement
             model.replacements = notice.replacements
             model.notice_source = source.url
+            model.notice_retained = notice.retained
+            model.notice_last_seen = notice.last_seen
             model.status = notice.status
     return catalog

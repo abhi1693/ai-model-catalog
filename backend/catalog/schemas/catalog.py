@@ -112,7 +112,20 @@ class Route(Record):
     tariff: Tariff | None = None
 
 
-class Offering(Record):
+class NoticeEvidence(Record):
+    notice_retained: bool = Field(
+        default=False,
+        exclude_if=lambda value: not value,
+        description="The last official notice is absent or incomplete in the latest source.",
+    )
+    notice_last_seen: datetime | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Last verified time of a retained notice, when known.",
+    )
+
+
+class Offering(NoticeEvidence):
     comparison_basis: Rates | None = Field(
         default=None,
         exclude_if=lambda value: value is None,

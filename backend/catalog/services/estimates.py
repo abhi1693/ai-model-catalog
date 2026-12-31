@@ -149,6 +149,26 @@ def component_price(component: str, rate: Rate, work: Workload) -> Decimal | Non
 
 def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate:
     instant = (work.at or datetime.now(UTC)).astimezone(UTC)
+    retirement = model.retirement
+    if (retirement and instant.date() >= retirement) or (
+        retirement is None and model.status == "retired"
+    ):
+        reason = (
+            f"No estimate is available from the retirement date, {retirement} at 00:00 UTC."
+            if retirement
+            else "This offering is retired. Its retirement date is unknown."
+        )
+        return Estimate(
+            provider=model.provider,
+            upstream_id=model.upstream_id,
+            at=instant,
+            sources=sources,
+            applied=[],
+            lines=[],
+            subtotal=Decimal(0),
+            total=None,
+            warnings=[reason],
+        )
     attrs = attributes(work, instant)
     lines: list[Charge] = []
     applied: list[Condition] = []
@@ -192,7 +212,7 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     tariff = model.tariff
     rules = tariff.multipliers if tariff else []
     rates = tariff.rates if tariff else []
-    if model.access != "api" or model.status in {"retired", "missing"}:
+    if model.access != "api" or model.status == "missing":
         warnings.append("No billable API offering.")
     if tariff:
         if (tariff.effective_from and instant.date() < tariff.effective_from) or (

@@ -19,30 +19,45 @@ async def refresh(
     async with httpx.AsyncClient(
         transport=transport, timeout=10, headers={"User-Agent": "ai-model-catalog/0.1"}
     ) as client:
-        (
-            providers,
-            directories,
-            notices,
-            comparisons,
-            regions,
-            supplements,
-        ) = await asyncio.gather(
-            asyncio.gather(*(feed.fetch(client) for feed in sources.providers)),
-            asyncio.gather(
-                *(load(client, sources.provider_ids) for load in sources.directories)
-            ),
-            asyncio.gather(*(feed.fetch(client) for feed in sources.notices)),
-            asyncio.gather(*(feed.fetch(client) for feed in sources.comparisons)),
-            asyncio.gather(*(feed.fetch(client) for feed in sources.regions)),
-            asyncio.gather(*(feed.fetch(client) for feed in sources.supplements)),
+        providers = [
+            asyncio.create_task(feed.fetch(client)) for feed in sources.providers
+        ]
+        directories = [
+            asyncio.ensure_future(load(client, sources.provider_ids))
+            for load in sources.directories
+        ]
+        notices = [asyncio.create_task(feed.fetch(client)) for feed in sources.notices]
+        comparisons = [
+            asyncio.create_task(feed.fetch(client)) for feed in sources.comparisons
+        ]
+        regions = [asyncio.create_task(feed.fetch(client)) for feed in sources.regions]
+        supplements = [
+            asyncio.create_task(feed.fetch(client)) for feed in sources.supplements
+        ]
+        checks = (
+            *providers,
+            *directories,
+            *notices,
+            *comparisons,
+            *regions,
+            *supplements,
         )
+        try:
+            await asyncio.gather(*checks)
+        except BaseException:
+            # gather returns at the first failure. Finish every transaction before
+            # closing the HTTP client or letting shutdown dispose the database pool.
+            for check in checks:
+                check.cancel()
+            await asyncio.gather(*checks, return_exceptions=True)
+            raise
     return await asyncio.to_thread(
         assemble,
         sources,
-        providers,
-        directories,
-        notices,
-        comparisons,
-        regions,
-        supplements,
+        [task.result() for task in providers],
+        [task.result() for task in directories],
+        [task.result() for task in notices],
+        [task.result() for task in comparisons],
+        [task.result() for task in regions],
+        [task.result() for task in supplements],
     )

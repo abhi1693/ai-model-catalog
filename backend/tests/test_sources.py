@@ -327,3 +327,38 @@ async def test_slow_writer_cannot_replace_a_newer_snapshot() -> None:
     with pytest.raises(ValueError):
         await recheck("tariffs", "New", old)
     assert await load("tariffs", "New", Snapshot) == new
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("failure", [asyncio.CancelledError, RuntimeError])
+async def test_interrupted_refresh_drains_siblings_before_closing_the_client(
+    failure: type[BaseException],
+) -> None:
+    ready = asyncio.Event()
+    finished: set[str] = set()
+    waiting: set[str] = set()
+    release = asyncio.Event()
+
+    async def check(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == URL:
+            await ready.wait()
+            raise failure()
+        waiting.add(str(request.url))
+        if len(waiting) == 2:
+            ready.set()
+        try:
+            await release.wait()
+        finally:
+            await asyncio.sleep(0)
+            finished.add(str(request.url))
+        return httpx.Response(503)
+
+    other = replace(PROVIDER, name="Other", provider="other", url=URL + "/other")
+    sources = SourceRegistry(providers=(PROVIDER, other), notices=(NOTICES,))
+    try:
+        async with asyncio.timeout(5):
+            with pytest.raises(failure):
+                await refresh(httpx.MockTransport(check), sources=sources)
+        assert finished == {NOTICE, other.url}
+    finally:
+        release.set()

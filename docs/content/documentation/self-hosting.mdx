@@ -66,6 +66,46 @@ The app and documentation use separate Google Tag Manager containers. Set `CATAL
 
 Configure the GA4 destination and consent settings in your own container. The site initializes the data layer once per page load. Publishing a container controls which tags run.
 
+## Monitor the API
+
+The backend exports no telemetry by default. Set the options on the **backend process** and restart it. The Compose preview leaves them unset. A failed source check still writes the source, cause and fallback to the backend log.
+
+### Scrape with Prometheus
+
+Set `OTEL_METRICS_EXPORTER=prometheus`. From the backend's network namespace, check the listener after the first refresh.
+
+```bash
+curl -fsS http://127.0.0.1:9464/metrics
+```
+
+The listener is separate from the public API. Set `OTEL_EXPORTER_PROMETHEUS_HOST` and `OTEL_EXPORTER_PROMETHEUS_PORT` to change the loopback address or port. Keep this unauthenticated listener private and allow only your scraper to reach it.
+
+### Send metrics or traces to a collector
+
+For OTLP over HTTP with Protobuf, point the backend at your collector. This configuration sends only metrics to a collector on the same host.
+
+```text
+OTEL_SERVICE_NAME=ai-model-catalog
+OTEL_METRICS_EXPORTER=otlp
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+```
+
+Set `OTEL_TRACES_EXPORTER=otlp` to send traces independently. Use `OTEL_RESOURCE_ATTRIBUTES` to distinguish deployments and instances. The SDK adds `/v1/metrics` or `/v1/traces` to the base URL. For separate receivers, use the full URLs in `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`. Use `OTEL_METRICS_EXPORTER=prometheus,otlp` for both metric destinations. Set `OTEL_SDK_DISABLED=true` to stop all exports.
+
+HTTP timings use the standard `http.server.request.duration` and `http.client.request.duration` instruments. Requests use route templates and upstream hostnames. The backend omits raw paths, query strings, bodies, credentials and exception messages from telemetry.
+
+### Diagnose a failed sync
+
+Check the following Prometheus series for your API instance. The scheduler runs at startup and waits 30 minutes between runs. A healthy browse request can still use stale prices. For the two failure metrics, alert on a value of `1`. A successful retry reports `0` for one run before the backend drops the old labels.
+
+| Signal                                                            | What to check                                                                                                                                                                                   |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ai_model_catalog_source_sync_failure`                            | `source`, `error_type` and `fallback` identify the failed check. For example, `http_429` with `cache` means the upstream rate-limited the request and the catalog kept the last valid snapshot. |
+| `ai_model_catalog_source_last_success_timestamp_seconds`          | Compare the last verification time with [source freshness](./freshness.mdx). Zero means no verified snapshot.                                                                                   |
+| `ai_model_catalog_task_failure`                                   | Check `task` and `error_type` for refresh or history failures. A later successful run clears the failure.                                                                                       |
+| `ai_model_catalog_task_last_completed_timestamp_seconds`          | Check for a stuck scheduler. Compare with `ai_model_catalog_task_last_success_timestamp_seconds` to distinguish a failed run from a missed run.                                                 |
+| `ai_model_catalog_ready` and `ai_model_catalog_history_available` | Zero indicates a failed publication or an unavailable change history. Monitor missing telemetry separately.                                                                                     |
+
 ## Publish the documentation
 
 Use the same published release tag for the app, API and documentation. From that checkout, export the public URLs and run these commands with Node.js 24 and npm.

@@ -1,7 +1,6 @@
 """Replace only complete, validated source snapshots. Retain the last good copy on failure."""
 
 import asyncio
-import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,11 +10,11 @@ import httpx
 from ..schemas.base import Record
 from ..schemas.catalog import Source
 from ..schemas.snapshots import Downloaded, Receipt
+from .diagnostics import get, sync_failed
 
 # Bump when a collector changes how an unchanged document is interpreted.
 REVISION = 1
 
-log = logging.getLogger(__name__)
 FETCH_ERRORS = (
     httpx.HTTPError,
     ValueError,
@@ -87,16 +86,16 @@ async def download[T: Downloaded](
         if cached.receipt.last_modified:
             headers["If-Modified-Since"] = cached.receipt.last_modified
     try:
-        response = await client.get(target, headers=headers)
-        if response.status_code == 304 and cached and headers:
+        result = await get(client, target, headers=headers)
+        if result.status_code == 304 and cached and headers:
             snapshot = cached.model_copy(update={"checked_at": datetime.now(UTC)})
         else:
-            response.raise_for_status()
-            snapshot = await asyncio.to_thread(read, response)
+            result.raise_for_status()
+            snapshot = await asyncio.to_thread(read, result)
         await asyncio.to_thread(save, file, snapshot)
         stale = False
     except FETCH_ERRORS as error:
-        log.warning("%s refresh failed (%s)", name, type(error).__name__)
+        sync_failed(name, error, "cache" if cached is not None else "none")
         if cached is None:
             return Source(name=name, url=url, checked_at=None, stale=True), None
         snapshot = cached

@@ -607,12 +607,22 @@ export const ChangeDetailKind = {
   evidence: "evidence",
 } as const;
 
+export interface ChangeValue {
+  after?: string | null;
+  before?: string | null;
+  /** @minLength 1 */
+  label: string;
+  unit?: string | null;
+}
+
 export interface ChangeDetail {
   after?: string | null;
   before?: string | null;
   kind: ChangeDetailKind;
   /** @minLength 1 */
   label: string;
+  /** Changed charges and terms for this route, including in compact history. */
+  route_changes?: ChangeValue[];
   unit?: string | null;
 }
 

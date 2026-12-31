@@ -196,6 +196,8 @@ def test_change_rss_is_filterable_conditional_and_escapes_untrusted_labels(
 ) -> None:
     from xml.etree import ElementTree
 
+    from catalog.schemas.catalog import Route
+
     monkeypatch.setenv("CATALOG_SITE_URL", "https://catalog.example")
     monkeypatch.setenv("CATALOG_API", "https://api.example")
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
@@ -208,10 +210,11 @@ def test_change_rss_is_filterable_conditional_and_escapes_untrusted_labels(
         key = "lab/a&b ?#+"
         name = "A & B <test>"
         store.record(book(sample(key=key, name=name)), START)
-        store.record(
-            book(sample("0.45", key=key, name=name, context=10000)),
-            START + timedelta(hours=1),
-        )
+        changed = sample("0.45", key=key, name=name, context=10000)
+        changed.routes = [
+            Route(id="east & west", source=URL, tariff=sample("0.345").tariff)
+        ]
+        store.record(book(changed), START + timedelta(hours=1))
         params = {"provider": "alpha", "q": "a&b", "kind": "price"}
         response = client.get(path, params=params)
         root = ElementTree.fromstring(response.content)
@@ -235,6 +238,9 @@ def test_change_rss_is_filterable_conditional_and_escapes_untrusted_labels(
         description = item.findtext("description", "")
         assert "Input" in description and "$0.45" in description
         assert "Context window" in description
+        assert (
+            "east &amp; west route Added<br>Input $0.345 per 1M tokens" in description
+        )
         assert item.findtext("pubDate") == "Tue, 05 Jan 2027 01:00:00 GMT"
         guid = item.find("guid")
         assert guid is not None
@@ -525,3 +531,82 @@ def test_reasoning_amounts_distinguish_free_from_missing_or_included() -> None:
     assert amounts(tariff)[key] == "$0.00"
     output.reasoning = Decimal("0.0125")
     assert amounts(tariff)[key] == "$0.0125"
+
+
+def test_compact_route_history_includes_exact_changes_from_each_saved_tariff(
+    tmp_path: Path,
+) -> None:
+    from catalog.schemas.catalog import Route
+    from catalog.schemas.changes import ChangeQuery
+    from catalog.schemas.pricing import Tariff
+    from catalog.services.history import History
+
+    def route(name: str, cost: str, cache: str) -> Route:
+        return Route(
+            id=name,
+            source=URL,
+            tariff=Tariff(
+                rates=tokens(Decimal(cost), Decimal(4), CacheCost(read=Decimal(cache)))
+            ),
+        )
+
+    store = History(tmp_path)
+    row = sample()
+    row.routes = [route("fireworks-ai", "3", "0.30"), route("west", "0", "0")]
+    store.record(book(row), START)
+    row.routes = [
+        route("sail-research", "0.345", "0"),
+        route("fireworks-ai", "1.50", "0.15"),
+    ]
+    row.routes[1].context = 262144
+    store.record(book(row), START + timedelta(hours=1))
+    (event,) = store.read(ChangeQuery(kind="price", compact=True)).items
+    assert event.before is None and event.after is None
+    updated, added, removed = event.details
+    assert (updated.label, updated.after) == ("fireworks-ai route", "Updated")
+    assert [(r.label, r.before, r.after, r.unit) for r in updated.route_changes] == [
+        ("Input", "$3.00", "$1.50", "per 1M tokens"),
+        ("Cache read", "$0.30", "$0.15", "per 1M tokens"),
+        ("Context window", None, "262,144", None),
+    ]
+    assert (added.label, added.after) == ("sail-research route", "Added")
+    assert [(r.before, r.after) for r in added.route_changes] == [
+        (None, "$0.345"),
+        (None, "$0.00"),
+        (None, "$4.00"),
+    ]
+    assert (removed.label, removed.after) == ("west route", "Removed")
+    assert [(r.before, r.after) for r in removed.route_changes] == [
+        ("$0.00", None),
+        ("$0.00", None),
+        ("$4.00", None),
+    ]
+
+
+def test_route_terms_are_explained_even_when_prices_do_not_move(tmp_path: Path) -> None:
+    from catalog.schemas.catalog import Route
+    from catalog.schemas.changes import ChangeQuery
+    from catalog.services.history import History
+
+    store = History(tmp_path)
+    row = sample("1")
+    route = Route(id="east", source=URL, tariff=row.tariff)
+    row.tariff = None
+    row.routes = [route]
+    store.record(book(row), START)
+    assert route.tariff
+    route.region = "us-east-1"
+    route.skus = {"Input": "new-sku"}
+    route.output_limit = 2048
+    route.tariff.effective_from = START.date()
+    route.tariff.notes.append("Available to all accounts.")
+    store.record(book(row), START + timedelta(hours=1))
+    (event,) = store.read(ChangeQuery(compact=True)).items
+    (updated,) = event.details
+    assert {v.label: v.after for v in updated.route_changes} == {
+        "Region": "us-east-1",
+        "Input SKU": "new-sku",
+        "Max output": "2,048",
+        "Effective from": START.date().isoformat(),
+        "Notes": "Available to all accounts.",
+    }

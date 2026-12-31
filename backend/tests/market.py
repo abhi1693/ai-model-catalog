@@ -15,7 +15,7 @@ from tests import documents
 from tests.bedrock import pricelist
 
 
-def market(url: str) -> httpx.Response | None:
+def market(url: str, *, previous: bool = False) -> httpx.Response | None:
     for region in bedrock.REGIONS:
         if url == bedrock.BASE + region + "/index.json":
             return httpx.Response(200, json=pricelist(region))
@@ -155,8 +155,18 @@ def market(url: str) -> httpx.Response | None:
                         {
                             "provider": "cloud",
                             "status": "live",
-                            "pricing": {"input": 1, "output": 4},
-                        }
+                            "pricing": {"input": 2 if previous else 1, "output": 4},
+                        },
+                        {
+                            "provider": "nano",
+                            "status": "live",
+                            "pricing": {
+                                "input": (
+                                    0.000000000123456 if previous else 0.000000000246912
+                                ),
+                                "output": 4,
+                            },
+                        },
                     ],
                 }
             ]

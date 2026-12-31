@@ -64,12 +64,20 @@ class ChangeState(Record):
     notice_source: str | None = None
 
 
-class ChangeDetail(Record):
-    kind: Kind
+class ChangeValue(Record):
     label: str
     before: str | None = None
     after: str | None = None
     unit: str | None = None
+
+
+class ChangeDetail(ChangeValue):
+    kind: Kind
+    route_changes: list[ChangeValue] = Field(
+        default_factory=list,
+        exclude_if=lambda rows: not rows,
+        description="Changed charges and terms for this route, including in compact history.",
+    )
 
 
 class Change(Record):

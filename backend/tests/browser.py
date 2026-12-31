@@ -340,7 +340,7 @@ def upstreams(*, previous: bool = False) -> httpx.MockTransport:
 | Jan 6, 2027 | `gpt-4o` | Deprecated | `gpt-6-luna` | |
 """,
             )
-        if extra := market(url):
+        if extra := market(url, previous=previous):
             return extra
         if url not in feeds:
             raise AssertionError(f"Unexpected upstream request to {url}")

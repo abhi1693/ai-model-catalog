@@ -17,15 +17,22 @@ DATE = r"([A-Za-z]+ \d{1,2}, \d{4})"
 STORAGE = " / 1,000,000 tokens per hour (storage price)"
 # Together with the explicit token floor and family listings in /docs/caching.
 GEMINI_4 = {"gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-helium"}
+# Google links API IDs above the table, but identifies each paid row by feature.
+LYRIA_FEATURES = {
+    "lyria-3-clip-preview": "Lyria 3 Clip Preview (30s)",
+    "lyria-3-pro-preview": "Lyria 3 Pro Preview (Full Song)",
+    "lyria-3.5": "Lyria 3.5 (Full Song)",
+    "lyria-4": "Lyria 4 (Full Song)",
+}
 
 
 def day(text: str) -> str:
     return datetime.strptime(text, "%B %d, %Y").date().isoformat()
 
 
-def paid_table(
+def paid_rows(
     html: str, column: str = "Paid Tier, per 1M tokens in USD"
-) -> dict[str, str]:
+) -> list[tuple[str, str]]:
     rows = [
         [
             " ".join(c.split())
@@ -34,15 +41,18 @@ def paid_table(
         for row in re.findall(r"<tr>(.*?)</tr>", html, re.DOTALL)
     ]
     if not rows or not rows[0] or rows[0][-1] != column:
-        return {}
-    return {
-        r[0]: r[-1]
-        .replace("\\", "")
-        .replace("  ", " ")
-        .replace("*Same as Standard* ", "")
+        return []
+    return [
+        (
+            r[0],
+            r[-1]
+            .replace("\\", "")
+            .replace("  ", " ")
+            .replace("*Same as Standard* ", ""),
+        )
         for r in rows[1:]
         if len(r) == len(rows[0])
-    }
+    ]
 
 
 def values(cell: str) -> tuple[Decimal, Condition, Decimal]:
@@ -203,32 +213,33 @@ def search_fees(table: dict[str, str]) -> list[Rate]:
 
 
 def songs(section: str) -> list[Offering]:
-    refs = re.findall(r"\[`(lyria-[a-z0-9.-]+)`\]\(/docs/models/\1\)", section)
-    if len(refs) != 1:
+    heading, _, body = section.partition("<table>")
+    refs = re.findall(r"\[`(lyria-[a-z0-9.-]+)`\]\(/docs/models/\1\)", heading)
+    if not refs or "</table>" not in body:
         return []
-    table = re.search(r"<table>(.*?)</table>", section, re.DOTALL)
-    if not table:
-        return []
-    cells = paid_table(table[1], "Paid Tier, per request in USD")
-    fees = [
-        m[1]
-        for value in cells.values()
-        if (m := re.fullmatch(MONEY + r" per song\*?", value))
-    ]
-    if len(fees) != 1:
-        return []
-    rate = Rate(
-        modality="request",
-        direction="request",
-        unit="request",
-        quantity=1,
-        price=usd(fees[0]),
-    )
-    return [
-        listing(
-            "gemini", "Google", URL, refs[0], [rate], kind="audio", outputs=["audio"]
+    rows = paid_rows(body.partition("</table>")[0], "Paid Tier, per request in USD")
+    result = []
+    for key in dict.fromkeys(refs):
+        feature = LYRIA_FEATURES.get(key)
+        cells = [cell for label, cell in rows if label == feature]
+        if len(cells) != 1:
+            continue
+        fee = re.fullmatch(MONEY + r" per song\*?", cells[0])
+        if not fee:
+            continue
+        rate = Rate(
+            modality="request",
+            direction="request",
+            unit="song",
+            quantity=1,
+            price=usd(fee[1]),
         )
-    ]
+        result.append(
+            listing(
+                "gemini", "Google", URL, key, [rate], kind="audio", outputs=["audio"]
+            )
+        )
+    return result
 
 
 def parse(body: bytes) -> list[Offering]:
@@ -258,7 +269,7 @@ def parse(body: bytes) -> list[Offering]:
             section,
             re.MULTILINE | re.DOTALL,
         ):
-            table = paid_table(html)
+            table = dict(paid_rows(html))
             # Only take structured text tariffs. Specialty models have other billing units.
             if (
                 "Output price (including thinking tokens)" not in table
@@ -291,5 +302,5 @@ def parse(body: bytes) -> list[Offering]:
 
 
 feed = ProviderFeed(
-    "gemini", "Gemini pricing", URL, parse, pricing_only=True, revision=2
+    "gemini", "Gemini pricing", URL, parse, pricing_only=True, revision=3
 )

@@ -380,6 +380,32 @@ test("document pages are billed per request", async ({ page }) => {
   ).toContainText("$0.096");
 });
 
+test("Lyria prices and estimates count songs on a shared price sheet", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const [variant, rate, total] of [
+    ["clip", "$0.04", "$0.12"],
+    ["pro", "$0.08", "$0.24"],
+  ]) {
+    await page.goto("/models/gemini/lyria-3-" + variant + "-preview");
+    await expect(
+      page.getByRole("heading", { name: "Pricing USD per song" }),
+    ).toBeVisible();
+    const pricing = page.getByRole("table", { name: "Pricing", exact: true });
+    await expect(pricing.getByRole("columnheader")).toHaveText(
+      "Song generation",
+    );
+    await expect(pricing.getByRole("cell")).toHaveText(rate);
+    await page.getByRole("button", { name: "Estimate cost" }).press("Enter");
+    await page.getByRole("spinbutton", { name: "Songs" }).fill("3");
+    await page.getByRole("button", { name: "Calculate" }).press("Enter");
+    const result = page.getByRole("region", { name: "Cost breakdown" });
+    await expect(result).toContainText("3 × " + rate + " / 1 song");
+    await expect(result).toContainText(total);
+  }
+});
+
 test("video estimates use the selected mode and fractional megapixel-seconds", async ({
   page,
 }) => {

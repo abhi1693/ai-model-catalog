@@ -14,6 +14,7 @@ import { Changes } from "../../src/catalog/changes/changes";
 import { ModelArticle } from "../../src/catalog/details/model-article";
 import { ModelSupport } from "../../src/catalog/details/model-support";
 import { Specifications } from "../../src/catalog/details/specifications";
+import { describe } from "../../src/catalog/format";
 import { modelText } from "../../src/catalog/markdown";
 import {
   CostCalculator,
@@ -543,6 +544,47 @@ void test("discovery is a catalog event even for a deprecated provider listing",
   assert.match(row, /First seen/);
   assert.match(row, /Deprecated/);
   assert.doesNotMatch(row, /New model/);
+});
+
+void test("flat request charges use the published unit and a single label", () => {
+  const image = model({
+    tariff: {
+      rates: [
+        rate({
+          modality: "image",
+          direction: "request",
+          unit: "image",
+          quantity: 1,
+        }),
+      ],
+    },
+  });
+  assert.match(
+    render(<RateCell model={image} direction="output" />),
+    /Image \/ image/,
+  );
+  const row = model({
+    tariff: {
+      rates: [
+        rate({
+          modality: "request",
+          direction: "request",
+          unit: "request",
+          quantity: 1,
+          price: "0.05",
+        }),
+      ],
+    },
+  });
+  assert.match(describe(row), /\$0\.05 per request in USD/);
+  assert.match(modelText(site, row), /Request · \$0\.05 per request/);
+  for (const result of [
+    render(<RateCell model={row} direction="output" />),
+    render(<ModelPricing model={row} compact={false} />),
+  ]) {
+    assert.match(result, /Request/);
+    assert.doesNotMatch(result, /Request request/);
+  }
 });
 
 void test("routing explains why the final charge is variable in HTML and Markdown", () => {

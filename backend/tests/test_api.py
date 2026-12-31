@@ -138,7 +138,13 @@ def test_public_snapshots_and_provider_isolation(
             ],
             "anthropic": ["claude-haiku-5-5"],
             "deepseek": ["sample-flash"],
-            "gemini": ["gemini-4-carbon", "gemini-example", "gemini-2.5-flash-lite"],
+            "gemini": [
+                "gemini-4-carbon",
+                "gemini-example",
+                "gemini-2.5-flash-lite",
+                "lyria-3-clip-preview",
+                "lyria-3-pro-preview",
+            ],
             "groq": ["lab/t", "voice"],
             "mistral": [
                 "current",

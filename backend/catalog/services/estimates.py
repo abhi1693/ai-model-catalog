@@ -20,7 +20,7 @@ class Component(NamedTuple):
     prior: int | None = None
 
 
-def components(work: Workload) -> dict[str, Component]:
+def components(work: Workload, *, per_song: bool) -> dict[str, Component]:
     """Keep cached, reasoning and regular tokens disjoint and quotas per meter."""
     return {
         "input_tokens": Component("text", "input", "token", work.input_tokens),
@@ -126,7 +126,9 @@ def components(work: Workload) -> dict[str, Component]:
             "rerank", "request", "search_unit", work.search_units
         ),
         "tool_calls": Component("tool", "request", "request", work.tool_calls),
-        "requests": Component("request", "request", "request", work.requests),
+        "requests": Component(
+            "request", "request", "song" if per_song else "request", work.requests
+        ),
     }
 
 
@@ -259,9 +261,8 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     selectors = {key for r in rates for o in r.overrides for key in dimensions(o.when)}
     selectors.update(key for rule in rules for key in dimensions(rule.when))
     used: set[str] = set()
-    for component, (modality, direction, unit, quantity_used, prior) in components(
-        work
-    ).items():
+    usage = components(work, per_song=("request", "request", "song") in by_key)
+    for component, (modality, direction, unit, quantity_used, prior) in usage.items():
         if not quantity_used:
             continue
         units = Decimal(str(quantity_used))

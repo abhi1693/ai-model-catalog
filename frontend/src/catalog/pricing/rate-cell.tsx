@@ -1,5 +1,5 @@
 import type { Offering } from "../../api/catalog";
-import { label, price, rateUnit } from "../format";
+import { label, price, rateLabel, rateUnit } from "../format";
 
 export function RateCell({
   model,
@@ -33,18 +33,12 @@ export function RateCell({
         return (
           <span
             key={rate.modality + rate.direction + rate.unit}
-            title={
-              label(rate.modality) +
-              " " +
-              rate.direction +
-              " per " +
-              rateUnit(rate)
-            }
+            title={rateLabel(rate) + " per " + rateUnit(rate)}
           >
             {rate.require_match ? "From " : ""}
             {price(rate.price)}
             <small>
-              {label(rate.modality)}
+              {rate.modality !== "request" && label(rate.modality)}
               {unit}
             </small>
           </span>

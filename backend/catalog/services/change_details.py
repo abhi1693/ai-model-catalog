@@ -104,9 +104,15 @@ def amounts(table: Tariff | None) -> Amounts:
     for rate in table.rates:
         unit = unit_label(rate)
         prefix = (
-            "" if rate.modality == "text" else rate.modality.replace("_", " ") + " "
+            ""
+            if rate.modality in ("text", "request")
+            else rate.modality.replace("_", " ") + " "
         )
-        charge = (prefix + rate.direction).capitalize()
+        charge = (
+            "Song generation"
+            if rate.unit == "song"
+            else (prefix + rate.direction).capitalize()
+        )
         components: list[Rate | RateOverride] = [rate, *rate.overrides]
         for item in components:
             if isinstance(item, Rate):
@@ -200,6 +206,23 @@ def route_change(
     )
 
 
+def unit_change(before: Tariff | None, after: Tariff | None) -> ChangeDetail | None:
+    """Pair a single unchanged fee across units without comparing unlike quantities."""
+    if not before or not after or len(before.rates) != 1 or len(after.rates) != 1:
+        return None
+    old, new = before.rates[0], after.rates[0]
+    if old.require_match or old.unit == new.unit:
+        return None
+    if old.model_copy(update={"unit": new.unit}) != new:
+        return None
+    return ChangeDetail(
+        kind="price",
+        label="Billing unit",
+        before=f"{money(old.price)} {unit_label(old)}",
+        after=f"{money(new.price)} {unit_label(new)}",
+    )
+
+
 def rate_changes(
     before: ChangeState, after: ChangeState, kind: Kind
 ) -> list[ChangeDetail]:
@@ -220,6 +243,12 @@ def rate_changes(
         ChangeDetail(kind=kind, **value.model_dump())
         for value in changed_values(prices(before), prices(after))
     ]
+    if (
+        kind == "price"
+        and len(results) == 2
+        and (change := unit_change(before.tariff, after.tariff))
+    ):
+        results = [change]
     routes = {r.id: r for r in before.routes}
     latest = {r.id: r for r in after.routes}
     for route in sorted(routes.keys() | latest.keys()):

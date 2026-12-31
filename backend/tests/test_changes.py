@@ -45,6 +45,19 @@ def book(*models: Offering, stale: bool = False) -> Catalog:
     )
 
 
+def test_first_token_tariff_keeps_each_new_charge_separate() -> None:
+    from catalog.services.change_details import rate_changes
+    from catalog.services.history import state
+
+    after = state(sample())
+    before = after.model_copy(update={"tariff": None, "prices": None})
+    details = rate_changes(before, after, "price")
+    assert [(d.label, d.before, d.after, d.unit) for d in details] == [
+        ("Input", None, "$0.00", "per 1M tokens"),
+        ("Output", None, "$3.00", "per 1M tokens"),
+    ]
+
+
 def test_history_establishes_a_baseline_once_and_preserves_exact_prices(
     tmp_path: Path,
 ) -> None:

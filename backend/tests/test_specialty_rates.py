@@ -1,18 +1,26 @@
 """A provider's text fields can represent other meters only for documented identities."""
 
+from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 
+import httpx
 import pytest
 
 from catalog.schemas.catalog import Offering
+from catalog.schemas.pricing import RateOverride
+from catalog.services.change_details import amounts, rate_changes
+from catalog.services.history import state
 from catalog.services.merge import enrich
 from catalog.services.pricing_info import describe_prices
 from catalog.sources import openrouter
-from catalog.sources.documents import mistral
+from catalog.sources.documents import gemini, mistral
 from catalog.sources.listings import listing
-from tests.rate_fixtures import VOICE
+from catalog.sources.registry import SourceRegistry
+from tests.rate_fixtures import LYRIA_SHARED, VOICE
 from tests.test_documents import parse
 from tests.test_estimates import quote
+from tests.test_sources import read
 from tests.test_tariff_boundaries import URL
 
 
@@ -107,14 +115,113 @@ LYRIA = """## Lyria 4 {#lyria-4}
 """
 
 
+def test_shared_lyria_table_prices_by_linked_model_instead_of_row_order() -> None:
+    models = {m.upstream_id: describe_prices(m) for m in parse("gemini", LYRIA_SHARED)}
+    totals = {"lyria-3-clip-preview": "0.12", "lyria-3-pro-preview": "0.24"}
+    assert models.keys() == totals.keys()
+    for key, total in totals.items():
+        model = models[key]
+        assert model.price_source == gemini.URL
+        assert model.pricing_status == "complete" and model.priced_components == [
+            "request"
+        ]
+        result = quote(model, requests=3)
+        assert result.total == Decimal(total) and not result.warnings
+        (charge,) = result.lines
+        assert charge.source == gemini.URL and charge.unit == "song"
+        assert charge.units == 3 and charge.component == "requests"
+        assert amounts(model.tariff) == {
+            ("Song generation", "per song"): f"${charge.price}"
+        }
+
+
+def test_billing_unit_change_keeps_the_price_on_both_sides() -> None:
+    (model,) = parse("gemini", LYRIA)
+    after = state(model)
+    before = after.model_copy(deep=True)
+    assert before.tariff
+    before.tariff.rates[0].unit = "request"
+    (detail,) = rate_changes(before, after, "price")
+    assert detail.label == "Billing unit" and detail.unit is None
+    assert detail.before == "$0.10 per request"
+    assert detail.after == "$0.10 per song"
+    before.tariff.rates[0].price = Decimal("0.15")
+    removed, added = rate_changes(before, after, "price")
+    assert (removed.before, removed.after, removed.unit) == (
+        "$0.15",
+        None,
+        "per request",
+    )
+    assert (added.before, added.after, added.unit) == (None, "$0.10", "per song")
+
+
+def test_unit_change_preserves_the_required_condition_and_its_actual_rate() -> None:
+    (model,) = parse("gemini", LYRIA)
+    after = state(model)
+    assert after.tariff
+    rate = after.tariff.rates[0]
+    rate.require_match = True
+    rate.overrides = [
+        RateOverride(when={"batch": {"equals": True}}, price=Decimal("0.05"))
+    ]
+    before = after.model_copy(deep=True)
+    assert before.tariff
+    before.tariff.rates[0].unit = "request"
+    removed, added = rate_changes(before, after, "price")
+    assert "Batch" in removed.label and "Batch" in added.label
+    assert removed.before == added.after == "$0.05"
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("/docs/models/lyria-3-clip-preview", "/docs/models/lyria-3-pro-preview"),
+        ("$0.04 per song", "$0.04 per second"),
+        ("Other feature", "Lyria 3 Clip Preview (30s)"),
+        ("Lyria 3 Clip Preview (30s)", "Unpriced variant"),
+    ],
+)
+def test_unverified_lyria_row_does_not_affect_the_other_model(
+    old: str, new: str
+) -> None:
+    text = LYRIA_SHARED.replace(old, new).replace("$0.08", "$0.095")
+    (pro,) = parse("gemini", text)
+    assert pro.upstream_id == "lyria-3-pro-preview"
+    assert quote(pro, requests=2).total == Decimal("0.19")
+
+
+def test_gemini_reparses_the_shared_table_before_reusing_its_etag(
+    tmp_path: Path,
+) -> None:
+    old = SourceRegistry(providers=(replace(gemini.feed, revision=2),))
+    current = SourceRegistry(providers=(gemini.feed,))
+    headers = {"etag": '"pricing"'}
+    read(tmp_path, old, {gemini.URL: httpx.Response(200, text=LYRIA, headers=headers)})
+    updated = httpx.Response(200, text=LYRIA + LYRIA_SHARED, headers=headers)
+    catalog = read(tmp_path, current, {gemini.URL: updated})
+    assert "If-None-Match" not in updated.request.headers
+    assert {m.upstream_id for m in catalog.models} == {
+        "lyria-4",
+        "lyria-3-clip-preview",
+        "lyria-3-pro-preview",
+    }
+    same = httpx.Response(304)
+    cached = read(tmp_path, current, {gemini.URL: same})
+    assert same.request.headers["If-None-Match"] == '"pricing"'
+    assert cached.models == catalog.models
+    failed = read(tmp_path, current, {gemini.URL: httpx.Response(503)})
+    assert failed.models == catalog.models and failed.sources[0].stale
+    assert failed.sources[0].checked_at == cached.sources[0].checked_at
+
+
 def test_song_generation_uses_request_count_without_free_token_placeholders() -> None:
-    (gemini,) = parse("gemini", LYRIA)
+    (direct,) = parse("gemini", LYRIA)
     routed = router(
         "google/lyria-4",
         ["text", "audio"],
         {"prompt": "0", "completion": "0", "request": "0.10"},
     )
-    for model in (routed, describe_prices(gemini)):
+    for model in (routed, describe_prices(direct)):
         assert model.pricing_status == "complete" and model.priced_components == [
             "request"
         ]

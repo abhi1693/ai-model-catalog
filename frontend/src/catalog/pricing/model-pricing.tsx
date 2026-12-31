@@ -10,7 +10,7 @@ import {
   type Rate,
   useGetModel,
 } from "../../api/catalog";
-import { label, missingRates, price, rateUnit } from "../format";
+import { label, missingRates, price, rateLabel, rateUnit } from "../format";
 import { contextThreshold } from "../rules";
 
 function timeRates(write?: CacheRatesWrite) {
@@ -226,7 +226,7 @@ function MediaPricing({
     const unit = rateUnit(rate);
     groups.set(unit, [...(groups.get(unit) ?? []), rate]);
     return Array.from(rateFees(rate), ([name, value]) => ({
-      name: label(rate.modality) + " " + name.toLowerCase(),
+      name: rateLabel(rate, name),
       value,
     }));
   });

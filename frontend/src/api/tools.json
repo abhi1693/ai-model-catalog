@@ -421,7 +421,7 @@
         },
         "requests": {
           "default": 1,
-          "description": "Number of identical requests. All other quantities are per request.",
+          "description": "Number of identical requests. For per-song pricing, count one request per song. All other quantities are per request.",
           "maximum": 1000000,
           "minimum": 1,
           "title": "Requests",

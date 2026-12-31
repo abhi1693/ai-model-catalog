@@ -50,7 +50,7 @@ In this example, a prompt of exactly 272,000 tokens uses the smaller band. At 27
 | Document extraction       | Use `pages` for OCR billed by page. A 12-page document submitted twice uses `pages=12&requests=2`.                                                                                                          |
 | Image generation          | For per-token image output use `image_output_tokens`. Use `images` only for a per-image price.                                                                                                              |
 | Audio and voice           | Check whether the provider bills `input_characters`, `audio_input_seconds`, `audio_output_seconds` or a whole session. For Grok Voice, use `session_seconds` and count text inputs in `client_messages`.    |
-| Song generation           | For a per-song rate, set `requests` to the number of songs.                                                                                                                                                 |
+| Song generation           | When the unit is `song`, enter the number of **Songs** or set `requests` to that count. [Google’s Lyria 3 table](https://aistudio.google.com/docs/pricing#lyria-3) lists separate Clip and Pro rates.       |
 | Video processing          | Use `video_seconds` for duration. For a megapixel-second rate, multiply output megapixels by seconds and enter `video_megapixel_seconds`. Choose the listed `mode`. Any minimum applies to each generation. |
 | Other media               | Use the published unit. Select the resolution, input video, audio or other options when required. A **From** price is the lowest listed variant.                                                            |
 | Regional or routed models | Use a published `route` ID for a distinct host or regional endpoint. Use `region` only for an adjustment within the tariff.                                                                                 |
@@ -82,7 +82,7 @@ Audio prices are separate charges in `tariff.rates`. Use the [estimate endpoint]
 
 The **Source** row in **Model details** identifies the listing. Prices can come from a different source. Select **Sources** below the prices to compare published base prices. The table names the reference source and highlights the other sources’ amounts where they disagree. A dash means the source gave no comparable amount. The estimator keeps the selected tariff. For a timed price, `comparison_basis` identifies the standard rates used for this comparison.
 
-Select **Price history** to compare **Previous** and **New** rates in the same billing unit. Times show when the catalog observed a change. The **Change** column shows the percentage relative to the previous price. A move from zero has no percentage, and **Unpriced** means the catalog had no rate for that charge.
+Select **Price history** to compare **Previous** and **New** rates in the same billing unit. When only the unit changes for a single fee, **Billing unit** shows both amounts with their units. Times show when the catalog observed a change. The **Change** column shows the percentage relative to the previous price. A move from zero has no percentage, and **Unpriced** means the catalog had no rate for that charge.
 
 For a route update, check the route name above the changed rates. A newly added route shows its first observed prices. A removed route shows its last observed prices. Expand **Other changes** to see limits, capabilities or sources that changed in the same refresh.
 

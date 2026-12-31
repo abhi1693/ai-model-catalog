@@ -23,6 +23,7 @@ import {
   minimumUnit,
   missingRates,
   modelPath,
+  rateLabel,
   rateUnit,
 } from "./format";
 import { docsUrl } from "./site";
@@ -178,9 +179,7 @@ function tariffText(tariff: Tariff, full: boolean, summary: boolean) {
     if (!full && rate.modality === "text" && summary) continue;
     lines.push(
       "- " +
-        label(rate.modality) +
-        " " +
-        rate.direction +
+        rateLabel(rate) +
         " · " +
         inline(charges(rate)) +
         " per " +

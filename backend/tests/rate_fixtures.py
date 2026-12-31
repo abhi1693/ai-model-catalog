@@ -53,3 +53,13 @@ VOICE = """### Voice Pricing
 | Speech to Speech (grok-voice-2.0) — Deprecated | $0.08 / min ($4.80 / hr)<br />$0.004 / text input |
 | Text to Speech | $15 / 1M chars |
 """
+
+LYRIA_SHARED = """## Lyria 3 {#lyria-3}
+*[`lyria-3-clip-preview`](/docs/models/lyria-3-clip-preview) and
+[`lyria-3-pro-preview`](/docs/models/lyria-3-pro-preview)*
+<table><tr><th>Feature</th><th>Free Tier</th><th>Paid Tier, per request in USD</th></tr>
+<tr><td>Lyria 3 Pro Preview (Full Song)</td><td>Free</td><td>$0.08 per song</td></tr>
+<tr><th>Lyria 3 Clip Preview (30s)</th><th>Free</th><th>$0.04 per song</th></tr>
+<tr><td>Other feature</td><td>Free</td><td>$9 per song</td></tr>
+</table>
+"""

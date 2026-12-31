@@ -59,6 +59,7 @@ export const BaseRateUnit = {
   minute: "minute",
   search: "search",
   request: "request",
+  song: "song",
   search_unit: "search_unit",
   grounded_prompt: "grounded_prompt",
   hour: "hour",
@@ -277,6 +278,7 @@ export const RateUnit = {
   minute: "minute",
   search: "search",
   request: "request",
+  song: "song",
   search_unit: "search_unit",
   grounded_prompt: "grounded_prompt",
   hour: "hour",
@@ -1242,7 +1244,7 @@ export type EstimateCostParams = {
    */
   tool_calls?: number;
   /**
-   * Number of identical requests. All other quantities are per request.
+   * Number of identical requests. For per-song pricing, count one request per song. All other quantities are per request.
    * @minimum 1
    * @maximum 1000000
    */

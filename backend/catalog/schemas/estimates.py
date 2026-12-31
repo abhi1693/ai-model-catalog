@@ -93,7 +93,7 @@ class Workload(Record):
     tool_calls: Count = 0
     requests: Annotated[int, bounds(1, 1_000_000)] = Field(
         default=1,
-        description="Number of identical requests. All other quantities are per request.",
+        description="Number of identical requests. For per-song pricing, count one request per song. All other quantities are per request.",
     )
     context_tokens: Count | None = Field(
         default=None,

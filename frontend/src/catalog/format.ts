@@ -49,6 +49,13 @@ export function label(name: string) {
   );
 }
 
+export function rateLabel(rate: BaseRate, field: string = rate.direction) {
+  const charge = field.toLowerCase();
+  if (rate.modality === charge)
+    return rate.unit === "song" ? "Song generation" : label(charge);
+  return label(rate.modality) + " " + charge;
+}
+
 export function missingRates(model: Offering) {
   if (model.pricing_status === "variable")
     return "Pricing depends on which models handle the request.";
@@ -95,14 +102,12 @@ export function describe(model: Offering) {
   else if (model.tariff?.rates?.length) {
     const rates = model.tariff.rates;
     const sameUnit = new Set(rates.map(rateUnit)).size === 1;
-    const fees = rates.map(
-      (rate) =>
-        [
-          (rate.require_match ? "From " : "") + price(rate.price),
-          rate.modality.replaceAll("_", " "),
-          rate.direction,
-        ].join(" ") + (sameUnit ? "" : " per " + rateUnit(rate)),
-    );
+    const fees = rates.map((rate) => {
+      const amount = (rate.require_match ? "From " : "") + price(rate.price);
+      const charge =
+        rate.modality === "request" ? "" : " " + rateLabel(rate).toLowerCase();
+      return amount + charge + (sameUnit ? "" : " per " + rateUnit(rate));
+    });
     parts.push(
       new Intl.ListFormat("en").format(fees) +
         (sameUnit ? " per " + rateUnit(rates[0]) : "") +

@@ -195,6 +195,7 @@ Unit = Literal[
     "minute",
     "search",
     "request",
+    "song",
     "search_unit",
     "grounded_prompt",
     "hour",

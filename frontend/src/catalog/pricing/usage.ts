@@ -206,6 +206,7 @@ export function usageFields(models: Offering[]) {
     ]);
   return {
     inputs,
+    perSong: keys.size === 1 && keys.has("request/request/song"),
     defaults,
     extra,
     durations,

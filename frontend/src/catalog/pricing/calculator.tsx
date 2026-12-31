@@ -5,6 +5,7 @@ import { nextPriceCheck } from "./expiry";
 import { useHydrated } from "../../ui/atoms/use-hydrated";
 import { Calculator, ChevronDown } from "lucide-react";
 import {
+  type Charge,
   type EstimateCostParams,
   getEstimateCostUrl,
   type Offering,
@@ -15,6 +16,10 @@ import { RetryMessage } from "../../ui/molecules/retry-message";
 import { billingUnit, key, label, price } from "../format";
 import { condition } from "../rules";
 import { choices, flags, switches, type Usage, usageFields } from "./usage";
+
+function chargeName(line: Charge) {
+  return line.unit === "song" ? "Songs" : label(line.component);
+}
 
 function Breakdown({
   model,
@@ -68,7 +73,7 @@ function Breakdown({
           {data.lines.map((line) => (
             <div className="cost-line" key={line.component}>
               <div>
-                <span>{label(line.component)}</span>
+                <span>{chargeName(line)}</span>
                 <small>
                   {Number(line.units).toLocaleString("en-US", {
                     maximumFractionDigits: 9,
@@ -81,7 +86,7 @@ function Breakdown({
                 </small>
               </div>
               <a
-                title={"Rate source for " + label(line.component)}
+                title={"Rate source for " + chargeName(line)}
                 href={line.source}
                 rel="noreferrer"
                 target="_blank"
@@ -112,7 +117,7 @@ export function WorkloadEditor({
     upstream_id: models[0].upstream_id,
   };
   const endpoint = api && new URL(getEstimateCostUrl(listing), api);
-  const { inputs, extra, defaults, durations, dimensions, explicit } =
+  const { inputs, extra, defaults, durations, dimensions, explicit, perSong } =
     usageFields(models);
   const [usage, setUsage] = useState<Usage>(defaults);
   const [routes, setRoutes] = useState<Record<string, string>>({});
@@ -170,11 +175,13 @@ export function WorkloadEditor({
         {Object.entries(listing).map(([name, value]) => (
           <input key={name} type="hidden" name={name} value={value} />
         ))}
-        <p>
-          Enter usage per request.
-          {extra.some(([field]) => field.endsWith("_tokens")) &&
-            " Count cached and reasoning tokens separately."}
-        </p>
+        {!perSong && (
+          <p>
+            Enter usage per request.
+            {extra.some(([field]) => field.endsWith("_tokens")) &&
+              " Count cached and reasoning tokens separately."}
+          </p>
+        )}
         <div className="usage-fields">
           {models
             .filter((m) => m.routes?.length)
@@ -203,7 +210,7 @@ export function WorkloadEditor({
               </label>
             ))}
           {inputs.map(([name, title]) => quantity(name, title))}
-          {quantity("requests", "Requests")}
+          {quantity("requests", perSong ? "Songs" : "Requests")}
           {choices.map((name) => {
             const options = dimensions.get(name);
             if (!options?.size) return null;

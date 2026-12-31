@@ -293,6 +293,9 @@ article {
   .flags li {
     padding-block: 3px;
   }
+  dialog .flags li {
+    padding-inline: 6px;
+  }
   .efforts {
     margin-top: 10px;
   }

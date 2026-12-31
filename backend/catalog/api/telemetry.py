@@ -1,7 +1,6 @@
 """Process-local OpenTelemetry instruments. Never install global SDK providers."""
 
 import os
-import sqlite3
 from collections.abc import Generator, Iterable, Iterator
 from contextlib import ExitStack, contextmanager
 from time import monotonic, time
@@ -11,6 +10,7 @@ from fastapi import HTTPException
 from opentelemetry.metrics import CallbackOptions, Meter, Observation
 from opentelemetry.semconv.attributes.error_attributes import ERROR_TYPE
 from opentelemetry.trace import NoOpTracer, StatusCode, Tracer
+from sqlalchemy.exc import SQLAlchemyError
 
 from ..schemas.catalog import Catalog, Source
 from ..services.http_telemetry import HttpTelemetry
@@ -22,8 +22,10 @@ type Task = Literal["refresh", "history"]
 
 def task_reason(exc: Exception) -> str:
     if isinstance(exc, HTTPException):
+        if isinstance(exc.__cause__, SQLAlchemyError):
+            return "database"
         return "corrections" if exc.__cause__ else "empty_catalog"
-    if isinstance(exc, sqlite3.Error):
+    if isinstance(exc, SQLAlchemyError):
         return "database"
     if isinstance(exc, (ValueError, OSError)):
         return reason(exc)

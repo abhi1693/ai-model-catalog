@@ -7,6 +7,7 @@ from contextvars import ContextVar
 from typing import Literal, NamedTuple
 
 import httpx
+from sqlalchemy.exc import SQLAlchemyError
 
 type Fetch = Callable[
     [httpx.AsyncClient, str, dict[str, str] | None], Awaitable[httpx.Response]
@@ -54,6 +55,8 @@ def reason(error: Exception) -> str:
         return "timeout"
     if isinstance(error, httpx.HTTPError):
         return "network"
+    if isinstance(error, SQLAlchemyError):
+        return "database"
     if isinstance(error, OSError):
         return "storage"
     return "invalid_data"

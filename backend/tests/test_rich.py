@@ -18,6 +18,7 @@ from catalog.sources.models_dev.parser import (
     block,
 )
 from catalog.sources.models_dev.pricing import RichCost
+from tests.postgres import corrections, execute
 from tests.test_discovery import rpc
 
 
@@ -123,7 +124,9 @@ def encoded(data: object) -> bytes:
 
 
 @pytest.fixture
-def remote(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Remote:
+def remote(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Remote:
     items = {
         "alpha": provider(),
         "openai-codex": provider("openai-codex", price="0"),
@@ -193,7 +196,6 @@ def remote(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Remote:
             )
         return httpx.Response(503)
 
-    monkeypatch.setattr(api, "DATA", tmp_path)
     monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
     return items, requests, state
 
@@ -427,45 +429,39 @@ def test_provider_index_hashes_are_exact_and_shards_support_conditional_get_and_
 
 
 def test_shard_revisions_ignore_clock_changes_but_follow_price_corrections(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    remote: Remote,
 ) -> None:
-    path = tmp_path / "rules.json"
-    monkeypatch.setattr(api, "OVERRIDES", path)
-    path.write_text("[]")
+
     with TestClient(api.app) as client:
         initial = client.get("/v1/index.json").json()["providers"]
     with TestClient(api.app) as client:
         assert client.get("/v1/index.json").json()["providers"] == initial
-        path.write_text(
-            json.dumps(
-                [
-                    {
-                        "provider": "alpha",
-                        "upstream_id": "org/model",
-                        "source": "https://example.org/rates",
-                        "reason": "Published rate adjustment",
-                        "mode": "replace",
-                        "reviewed": "2025-01-01",
-                        "expires": "2099-01-01",
-                        "tariff": {
-                            "rates": [
-                                {
-                                    "modality": "text",
-                                    "direction": "input",
-                                    "quantity": 1000000,
-                                    "price": "0.80",
-                                },
-                                {
-                                    "modality": "text",
-                                    "direction": "output",
-                                    "quantity": 1000000,
-                                    "price": "2",
-                                },
-                            ]
+        corrections(
+            {
+                "provider": "alpha",
+                "upstream_id": "org/model",
+                "source": "https://example.org/rates",
+                "reason": "Published rate adjustment",
+                "mode": "replace",
+                "reviewed": "2025-01-01",
+                "expires": "2099-01-01",
+                "tariff": {
+                    "rates": [
+                        {
+                            "modality": "text",
+                            "direction": "input",
+                            "quantity": 1000000,
+                            "price": "0.80",
                         },
-                    }
-                ]
-            )
+                        {
+                            "modality": "text",
+                            "direction": "output",
+                            "quantity": 1000000,
+                            "price": "2",
+                        },
+                    ]
+                },
+            }
         )
         changed = client.get("/v1/index.json").json()["providers"]
         assert changed["special"] == initial["special"]
@@ -476,7 +472,7 @@ def test_shard_revisions_ignore_clock_changes_but_follow_price_corrections(
             and len(listing["tariff"]["rates"]) == 2
             and not listing["tariff"]["multipliers"]
         )
-        path.write_text("[")
+        execute("UPDATE corrections SET source='invalid'")
         assert client.get("/v1/index.json").status_code == 503
 
 
@@ -634,15 +630,11 @@ def test_agents_can_explicitly_inspect_plan_models_without_treating_them_as_free
         )
 
 
-def test_fill_missing_preserves_media_rates_and_plan_access(
-    remote: Remote, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_fill_missing_preserves_media_rates_and_plan_access(remote: Remote) -> None:
     items, _, _ = remote
     items["special"]["models"]["org/model"]["cost"] = RichCost(
         image={"output": {"unit": "image", "price": "0.04"}}
     )
-    path = tmp_path / "rules.json"
-    monkeypatch.setattr(api, "OVERRIDES", path)
     rule = {
         "upstream_id": "org/model",
         "source": "https://example.org/rates",
@@ -667,13 +659,9 @@ def test_fill_missing_preserves_media_rates_and_plan_access(
             ]
         },
     }
-    path.write_text(
-        json.dumps(
-            [
-                {**rule, "provider": "special"},
-                {**rule, "provider": "openai-codex", "mode": "replace"},
-            ]
-        )
+    corrections(
+        {**rule, "provider": "special"},
+        {**rule, "provider": "openai-codex", "mode": "replace"},
     )
     with TestClient(api.app) as client:
         listing = client.get("/v1/providers/special.json").json()["models"][0]
@@ -734,3 +722,85 @@ def test_provider_rejects_ambiguous_model_paths(identifier: str) -> None:
     data["models"][identifier] = model
     with pytest.raises(ValueError, match="Invalid model ID"):
         block("alpha", data)
+
+
+def test_catalog_uses_postgres_without_runtime_files(
+    remote: Remote, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    import psycopg
+
+    monkeypatch.chdir(tmp_path)
+    with TestClient(api.app) as client:
+        assert client.get("/v1/browse").is_success
+        assert client.get("/v1/changes").is_success
+    with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+        tables = {
+            row[0]
+            for row in db.execute(
+                "SELECT tablename FROM pg_tables WHERE schemaname=current_schema()"
+            )
+        }
+        assert {"baseline", "events", "snapshots", "corrections"} <= tables
+        assert list(db.execute("SELECT name FROM snapshots"))
+        assert list(db.execute("SELECT model FROM baseline"))
+    assert not list(tmp_path.iterdir())
+
+
+def test_api_follows_committed_postgres_revision(remote: Remote) -> None:
+    with TestClient(api.app) as client:
+        params = {"provider": "alpha", "upstream_id": "org/model"}
+        original = client.get("/v1/model", params=params).json()["models"][0]["name"]
+        execute("""UPDATE listings SET name='Changed in PostgreSQL'
+                   WHERE provider='alpha' AND upstream_id='org/model';
+                   UPDATE catalog_revision SET revision=gen_random_uuid()""")
+        updated = client.get("/v1/model", params=params).json()["models"][0]
+        assert updated["name"] == "Changed in PostgreSQL" != original
+        execute("DELETE FROM catalog_revision")
+        assert client.get("/v1/browse").status_code == 503
+
+
+@pytest.mark.anyio
+async def test_publication_rolls_back_a_failed_replacement_and_removes_missing_ids() -> (
+    None
+):
+    from sqlalchemy.exc import IntegrityError
+
+    from catalog.services.catalog_store import publish, read_catalog
+    from tests.test_changes import book, sample
+
+    original = book(sample(), sample(key="gone"))
+    await publish(original)
+    revision, _, _ = await read_catalog(None)
+    execute(
+        "ALTER TABLE listings ADD CONSTRAINT no_bad_id CHECK (upstream_id != 'bad')"
+    )
+    with pytest.raises(IntegrityError):
+        await publish(book(sample("1"), sample(key="bad")))
+    unchanged, catalog, _ = await read_catalog(None)
+    assert unchanged == revision and catalog == original
+    latest = book(sample("1"))
+    await publish(latest)
+    current, catalog, _ = await read_catalog(revision)
+    assert current != revision and catalog == latest
+
+
+def test_provider_icon_edit_updates_the_directory_browse_and_shards(
+    remote: Remote,
+) -> None:
+    with TestClient(api.app) as client:
+        before = client.get("/v1/index.json").json()["providers"]["alpha"]
+        execute("UPDATE providers SET icon_key='fireworks-ai' WHERE id='alpha'")
+        listing = client.get("/v1/browse?provider=alpha").json()
+        assert listing["overview"]["icon_key"] == "fireworks-ai"
+        assert listing["models"][0]["provider_icon_key"] == "fireworks-ai"
+        assert (
+            next(p for p in listing["providers"] if p["id"] == "alpha")["icon_key"]
+            == "fireworks-ai"
+        )
+        shard = client.get(before["path"])
+        assert shard.json()["provider"]["icon_key"] == "fireworks-ai"
+        assert hashlib.sha256(shard.content).hexdigest() != before["sha256"]
+        execute("UPDATE providers SET icon_key=NULL WHERE id='alpha'")
+        assert client.get("/v1/index.json").json()["providers"]["alpha"] == before

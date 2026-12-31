@@ -1,6 +1,5 @@
 from collections.abc import Callable
 from datetime import date
-from pathlib import Path
 
 import httpx
 import pytest
@@ -40,7 +39,7 @@ def test_gemini_redirects_and_recommendations_do_not_imply_retirement() -> None:
 
 
 def test_global_notices_are_scoped_by_host_and_survive_bad_upstream_tables(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def handle(request: httpx.Request) -> httpx.Response:
         if request.url.host == "models.dev" and request.url.path == "/api.json":
@@ -63,7 +62,6 @@ def test_global_notices_are_scoped_by_host_and_survive_bad_upstream_tables(
             return httpx.Response(200, text=GOOGLE)
         return httpx.Response(503)
 
-    monkeypatch.setattr(api, "DATA", tmp_path)
     monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
     with TestClient(api.app) as client:
         rows = client.get("/v1/deprecations.json").json()["models"]

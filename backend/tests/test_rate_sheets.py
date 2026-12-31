@@ -3,7 +3,6 @@
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
-from pathlib import Path
 
 import httpx
 import pytest
@@ -28,13 +27,12 @@ VECTORS = """
 MODEL_INDEX = MISTRAL + VECTORS
 
 
-def load(tmp_path: Path, prices: str = PRICES, videos: object = SKUS) -> Catalog:
+def load(prices: str = PRICES, videos: object = SKUS) -> Catalog:
     registry = SourceRegistry(
         providers=(mistral.feed, openrouter.feed),
         supplements=DEFAULT_SOURCES.supplements,
     )
     catalog = read(
-        tmp_path,
         registry,
         {
             mistral.URL: httpx.Response(200, text=MODEL_INDEX),
@@ -56,13 +54,11 @@ def load(tmp_path: Path, prices: str = PRICES, videos: object = SKUS) -> Catalog
             VIDEOS: httpx.Response(200, json=videos),
         },
     )
-    return Publication(catalog, b"[]", AT).catalog
+    return Publication(catalog, [], AT).catalog
 
 
-def test_mistral_bills_only_official_identifiers_linked_to_priced_documents(
-    tmp_path: Path,
-) -> None:
-    book = load(tmp_path)
+def test_mistral_bills_only_official_identifiers_linked_to_priced_documents() -> None:
+    book = load()
     models = {r.upstream_id: r for r in book.models if r.provider == "mistral"}
     assert "not-listed" not in models
     for key in ("current", "current-latest"):
@@ -91,10 +87,8 @@ def test_mistral_bills_only_official_identifiers_linked_to_priced_documents(
     assert quote(models["demo-embed"], input_tokens=1000).total == Decimal("0.0001")
 
 
-def test_video_models_use_metered_skus_with_a_per_generation_minimum(
-    tmp_path: Path,
-) -> None:
-    models = {r.upstream_id: r for r in load(tmp_path).models}
+def test_video_models_use_metered_skus_with_a_per_generation_minimum() -> None:
+    models = {r.upstream_id: r for r in load().models}
     assert "lab/unlisted" not in models
     assert not models["lab/other"].has_rates
     edit = models["lab/edit"]
@@ -112,9 +106,9 @@ def test_video_models_use_metered_skus_with_a_per_generation_minimum(
     assert quote(upscale, video_megapixel_seconds=10, mode="other").total is None
 
 
-def test_sheets_fail_independently_and_keep_verified_prices(tmp_path: Path) -> None:
-    prior = load(tmp_path)
-    refreshed = load(tmp_path, prices="No USD prices", videos={"data": []})
+def test_sheets_fail_independently_and_keep_verified_prices() -> None:
+    prior = load()
+    refreshed = load(prices="No USD prices", videos={"data": []})
     assert [s.stale for s in refreshed.sources] == [False, False, True, True]
     assert [s.checked_at for s in refreshed.sources[-2:]] == [
         s.checked_at for s in prior.sources[-2:]
@@ -148,10 +142,8 @@ def test_unverified_units_and_ambiguous_rates_are_rejected() -> None:
         openrouter_video.parse(json.dumps({"data": SKUS["data"] * 2}).encode())
 
 
-def test_separate_audio_input_and_text_output_on_the_same_sheet(tmp_path: Path) -> None:
-    book = load(
-        tmp_path, prices=PRICES.replace("/Min | - | -", "/Min | - | $1 /M Tokens")
-    )
+def test_separate_audio_input_and_text_output_on_the_same_sheet() -> None:
+    book = load(prices=PRICES.replace("/Min | - | -", "/Min | - | $1 /M Tokens"))
     model = next(
         row for row in book.models if row.upstream_id == "voxtral-mini-transcribe-3"
     )
@@ -160,15 +152,15 @@ def test_separate_audio_input_and_text_output_on_the_same_sheet(tmp_path: Path) 
     )
 
 
-def test_video_rate_changes_have_a_readable_billing_unit(tmp_path: Path) -> None:
+def test_video_rate_changes_have_a_readable_billing_unit() -> None:
     from catalog.services.change_details import unit_label
 
-    book = load(tmp_path)
+    book = load()
     tariff = next(row.tariff for row in book.models if row.upstream_id == "lab/scale")
     assert tariff and unit_label(tariff.rates[0]) == "per megapixel-second"
 
 
-def test_rate_sheet_cannot_hide_a_stale_alias_lookup(tmp_path: Path) -> None:
+def test_rate_sheet_cannot_hide_a_stale_alias_lookup() -> None:
     from catalog.schemas.estimates import Workload
     from catalog.services.discovery import select
     from catalog.services.estimates import estimate
@@ -183,7 +175,6 @@ def test_rate_sheet_cannot_hide_a_stale_alias_lookup(tmp_path: Path) -> None:
 
     def refresh_index(response: httpx.Response) -> Catalog:
         return read(
-            tmp_path,
             registry,
             {mistral.URL: response, CLOUD: httpx.Response(200, text=PRICES)},
         )

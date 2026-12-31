@@ -2,7 +2,7 @@
 title: "Run your own catalog"
 slug: /self-hosting/
 sidebar_class_name: doc-install
-description: "Start all three services with Docker Compose Watch, test from a LAN device, set public URLs and troubleshoot failed source checks."
+description: "Start the catalog with Docker Compose Watch, test from a LAN device, set public URLs and troubleshoot failed source checks."
 sidebar_label: Self-hosting
 ---
 
@@ -30,15 +30,63 @@ A successful request returns a `models` array and the associated `sources`. Open
 | JSON API      | [localhost:8100/v1/providers.json](http://localhost:8100/v1/providers.json) |
 | Documentation | [localhost:3100/models/](http://localhost:3100/models/)                     |
 
-Compose Watch syncs edits to the app, collectors, corrections, guides and assets. It restarts the affected service for configuration changes and rebuilds it for dependency changes. Restart the Compose Watch command after editing `compose.yaml` or `.env`.
+Compose Watch syncs edits to the app, collectors, guides and assets. It restarts the affected service for configuration changes and rebuilds it for dependency changes. Restart the Compose Watch command after editing `compose.yaml` or `.env`.
 
-The `snapshots` volume holds validated feed files and the local change history in `history.sqlite3`. Keep the volume across restarts. Deleting it removes both the fallback copies and the history behind [Changes and RSS](./changes.mdx#subscribe-by-rss). A new installation starts with a fresh baseline.
+## Keep catalog data across restarts
+
+Compose starts PostgreSQL and a standalone Valkey server on its private network. The `migrate` service waits for PostgreSQL to become healthy, runs `alembic upgrade head` and exits. The backend starts after a successful migration. Compose Watch rebuilds and reruns `migrate` when a migration, SQLModel table definition or Alembic configuration changes. Check the first publication with the PostgreSQL client in the container.
+
+```bash
+docker compose exec postgres psql -U catalog -d catalog -c 'SELECT count(*) FROM listings'
+```
+
+The `postgres_data` volume holds validated source snapshots, published listings, [price corrections](./corrections.mdx) and [change history](./changes.mdx#subscribe-by-rss). Back up the database before replacing the volume. A new database starts with a fresh baseline. Earlier file-based snapshots, corrections and history are not imported. Old change cursors belong to the previous installation.
+
+For a backend outside Compose, set `DATABASE_URL` to a PostgreSQL connection URL such as `postgresql://catalog@postgres:5432/catalog`. Supply the password through the backend secret environment. Use a dedicated database and a migration role that can create tables and indexes in its schema. History search uses PostgreSQL’s `pg_trgm` extension. The migration enables it automatically in Compose. On a managed server, have the database administrator enable it first if your migration role lacks permission. Run `uv run --locked alembic upgrade head` from `backend/` before starting the API. If migration fails in Compose, check `docker compose logs migrate`, fix the cause and restart the stack. The API needs PostgreSQL even on a warm worker. It returns HTTP `503` if it cannot verify the current revision. The Compose credentials are for local development. Set `POSTGRES_PASSWORD` before the first start to change the initial password.
+
+### Inspect providers and models
+
+Open `docker compose exec postgres psql -U catalog -d catalog`. This query shows the relationship between a provider, an exact upstream ID and a model.
+
+```sql
+SELECT p.name AS provider, l.upstream_id, m.canonical_id,
+       l.input_price, l.output_price
+FROM listings l
+JOIN providers p ON p.id = l.provider
+JOIN models m ON m.id = l.model_id
+WHERE p.id = 'cerebras' AND l.upstream_id = 'inkling-2-small';
+```
+
+Two listings can share a model when the source supplies the same canonical ID. Without that evidence, the identity stays local to the provider and exact upstream ID. The listing owns the provider’s prices, limits and availability. Use `listing_rates` for its published charges and `listing_routes` with `route_rates` for regional options. Use the [estimate API](/api-reference/models/estimate-cost/) for the effective cost of a workload. The published rates alone can omit scheduled adjustments and reviewed corrections.
+
+### Choose provider artwork
+
+The catalog discovers providers from the feeds. The browser looks up bundled artwork by provider ID and shows a generic icon when artwork is missing. To reuse another local mark, set `providers.icon_key` to its key. For example, this selects the reviewed `fireworks-ai.svg` file for Fireworks AI.
+
+```sql
+UPDATE providers SET icon_key = 'fireworks-ai' WHERE id = 'fireworks';
+```
+
+The key accepts letters, digits, periods, underscores and hyphens, starting with a letter or digit. Leave out paths, URLs and the `.svg` suffix. The choice survives feed refreshes. Set the column to `NULL` to restore the default. Provider IDs and model links stay the same.
+
+### Cache change pages
+
+Valkey is optional. Set `VALKEY_URL` on the backend for a standalone server, for example `valkey://valkey:6379/0`. A cached page expires after five minutes and is only eligible for the PostgreSQL history revision that produced it. The backend reads PostgreSQL directly on a cache miss or outage.
+
+For Sentinel discovery, set both of these variables instead of `VALKEY_URL`.
+
+```text
+VALKEY_SENTINELS=sentinel-a:26379,sentinel-b:26379,sentinel-c:26379
+VALKEY_SENTINEL_MASTER=catalog
+```
+
+Use the monitored primary name from Sentinel. If authentication is enabled, set `VALKEY_SENTINEL_USERNAME` and `VALKEY_SENTINEL_PASSWORD` for discovery and `VALKEY_USERNAME` and `VALKEY_PASSWORD` for the data server. Keep these settings private to the backend.
 
 ## Open the preview from another device
 
 Leave the public URL variables unset. Open `http://<host-ip>:3000` or `http://<host-ip>:3100/models/` using the development machine’s private IPv4 address. Both the app and **Try it** contact port 8100 directly on that machine.
 
-Use the same host and scheme for the page and the API. Compose uses HTTP for all three services. If you serve the API over HTTPS on your LAN, open the app and docs over HTTPS too.
+Use the same host and scheme for the page and the API. Compose uses HTTP for the app, API and docs. If you serve the API over HTTPS on your LAN, open the app and docs over HTTPS too.
 
 The preview listens on all IPv4 interfaces. Limit access to a trusted network and allow the three ports from your test device. A browser on your phone resolves `localhost` to the phone itself.
 

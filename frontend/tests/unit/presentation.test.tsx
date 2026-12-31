@@ -9,6 +9,7 @@ import type {
   Offering,
   Tariff,
 } from "../../src/api/catalog";
+import { ProviderIcon } from "../../src/catalog/providers/provider-icon";
 import { Activity, timestamp } from "../../src/catalog/changes/activity";
 import { Changes } from "../../src/catalog/changes/changes";
 import { ModelArticle } from "../../src/catalog/details/model-article";
@@ -643,4 +644,19 @@ void test("a price comparison source is counted once and identifies its addition
   );
   assert.match(noComparison, /2 sources/);
   assert.match(noComparison, /Audio input · \$8\.00 per 1M tokens/);
+});
+
+void test("provider artwork accepts only a local key and falls back to its own ID", () => {
+  const alias = render(<ProviderIcon id="custom" iconKey="fireworks-ai" />);
+  assert.match(alias, /src="\/logos\/fireworks-ai.svg"/);
+  assert.match(
+    render(<ProviderIcon id="custom" />),
+    /src="\/logos\/custom.svg"/,
+  );
+  const invalid = render(
+    <ProviderIcon id="custom" iconKey="https://other.example/icon" />,
+  );
+  assert.doesNotMatch(invalid, /other.example/);
+  assert.match(invalid, /src="\/logos\/custom.svg"/);
+  assert.doesNotMatch(render(<ProviderIcon id="../unknown" />), /<img/);
 });

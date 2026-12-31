@@ -1,5 +1,4 @@
 from collections.abc import Iterator, Mapping
-from pathlib import Path
 
 import httpx
 import pytest
@@ -13,7 +12,9 @@ from catalog.schemas.discovery import Page
 
 
 @pytest.fixture
-def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[TestClient]:
+def client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[TestClient]:
     def handle(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.cerebras.ai":
             return httpx.Response(
@@ -37,7 +38,6 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[TestClie
             )
         return httpx.Response(503)
 
-    monkeypatch.setattr(api, "DATA", tmp_path)
     monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as test_client:
         yield test_client
@@ -406,7 +406,6 @@ def test_reject_addresses_outside_the_lan_ranges(host: str) -> None:
 
 def test_removed_offerings_keep_their_exact_replacement_lookup(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
 ) -> None:
     from catalog.sources.documents import mistral
     from catalog.sources.notices import groq, together
@@ -422,7 +421,6 @@ def test_removed_offerings_keep_their_exact_replacement_lookup(
         content = documents.get(str(request.url))
         return httpx.Response(200, text=content) if content else httpx.Response(503)
 
-    monkeypatch.setattr(api, "DATA", tmp_path)
     monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
         records: list[tuple[str, str, str, list[str], str]] = [

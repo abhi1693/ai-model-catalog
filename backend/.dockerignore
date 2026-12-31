@@ -1,6 +1,7 @@
 *
 !catalog/
-!overrides/
+!alembic.ini
+!migrations/
 !pyproject.toml
 !uv.lock
 **/__pycache__

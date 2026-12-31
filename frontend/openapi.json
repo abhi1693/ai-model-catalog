@@ -689,6 +689,18 @@
             "title": "Latest Id",
             "type": "integer"
           },
+          "provider_icons": {
+            "additionalProperties": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+              "type": "string"
+            },
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Provider Icons",
+            "type": "object"
+          },
           "providers": {
             "items": {
               "minLength": 1,
@@ -1284,6 +1296,20 @@
             },
             "title": "Env",
             "type": "array"
+          },
+          "icon_key": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional local artwork key. Defaults to the provider ID.",
+            "title": "Icon Key"
           },
           "id": {
             "minLength": 1,
@@ -2077,6 +2103,19 @@
             "title": "Provider",
             "type": "string"
           },
+          "provider_icon_key": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Icon Key"
+          },
           "provider_name": {
             "minLength": 1,
             "title": "Provider Name",
@@ -2215,6 +2254,20 @@
             },
             "title": "Env",
             "type": "array"
+          },
+          "icon_key": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional local artwork key. Defaults to the provider ID.",
+            "title": "Icon Key"
           },
           "id": {
             "minLength": 1,
@@ -2506,6 +2559,19 @@
             "title": "Count",
             "type": "integer"
           },
+          "icon_key": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon Key"
+          },
           "id": {
             "minLength": 1,
             "title": "Id",
@@ -2559,6 +2625,20 @@
             },
             "title": "Env",
             "type": "array"
+          },
+          "icon_key": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional local artwork key. Defaults to the provider ID.",
+            "title": "Icon Key"
           },
           "id": {
             "minLength": 1,

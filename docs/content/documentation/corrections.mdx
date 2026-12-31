@@ -30,40 +30,32 @@ A correction cannot create a new model or attach an API tariff to a subscription
 
 ## Review a rule
 
-The catalog reads [prices.json](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/overrides/prices.json) as an array. This example illustrates a fallback for Inkling 2 Small. Cerebras normally supplies the rate directly.
+Use `docker compose exec postgres psql -U catalog -d catalog` to inspect or edit the `corrections` table. Each row covers one provider and upstream ID. The following example uses a transaction and rolls it back so you can check the row without changing live prices. Cerebras normally supplies this rate directly.
 
-```json title="Example review"
-[
-  {
-    "provider": "cerebras",
-    "upstream_id": "inkling-2-small",
-    "mode": "fill_missing",
-    "source": "https://api.cerebras.ai/public/v1/models",
-    "reviewed": "2027-01-01",
-    "expires": "2027-01-30",
-    "reason": "Use the reviewed public token prices if the feed omits the table.",
-    "tariff": {
-      "currency": "USD",
-      "rates": [
-        {
-          "modality": "text",
-          "direction": "input",
-          "unit": "token",
-          "quantity": 1000000,
-          "price": "0.19"
-        },
-        {
-          "modality": "text",
-          "direction": "output",
-          "unit": "token",
-          "quantity": 1000000,
-          "price": "1.50"
-        }
-      ]
-    }
-  }
-]
+```sql title="Review a fallback for Inkling 2 Small"
+BEGIN;
+INSERT INTO corrections
+  (provider, upstream_id, mode, source, reviewed, expires, reason, tariff)
+VALUES (
+  'cerebras', 'inkling-2-small', 'fill_missing',
+  'https://api.cerebras.ai/public/v1/models',
+  DATE '2027-01-01', DATE '2027-01-30',
+  'Use the reviewed public token prices if the feed omits the table.',
+  jsonb_build_object(
+    'currency', 'USD',
+    'rates', jsonb_build_array(
+      jsonb_build_object('modality', 'text', 'direction', 'input',
+                         'unit', 'token', 'quantity', 1000000, 'price', '0.19'),
+      jsonb_build_object('modality', 'text', 'direction', 'output',
+                         'unit', 'token', 'quantity', 1000000, 'price', '1.50')
+    )
+  )
+)
+RETURNING id, provider, upstream_id, reviewed, expires, tariff;
+ROLLBACK;
 ```
+
+For an approved correction, verify the evidence, dates and full tariff first. Use `COMMIT` in place of `ROLLBACK` to publish the row. Record the returned ID for future reviews.
 
 Use one public HTTPS source without credentials for the entire correction. Supply `tariff` in place of the former `prices` object. Leave per-rate source URLs out of the correction. Verify the rates and choose review dates for the actual change. UTC dates include the review day and exclude the expiry day. In this example January 29 is the last eligible day.
 
@@ -74,6 +66,6 @@ Use one public HTTPS source without credentials for the entire correction. Suppl
   title="Inspect the effective price with jq"
 >{`curl -fsS '{server}/v1/model?provider=cerebras&upstream_id=inkling-2-small' | jq '.models[0] | {prices, tariff, price_source, price_review}'`}</ServerCode>
 
-When the rule applies, `price_review` shows the reason and dates. The backend checks the file and UTC date when serving a revision. A changed file or new day can change a price before the next upstream refresh. After expiry, the underlying rates apply again, even if that leaves a blank price.
+When the rule applies, `price_review` shows the reason and dates. The backend checks the committed rules and UTC date when serving a revision. A committed edit or new day can change a price before the next upstream refresh. After expiry, the underlying rates apply again, even if that leaves a blank price.
 
-An unreadable file, invalid rule or overlapping active rules can return HTTP `503` with `Price corrections require review`. Fix the file and repeat the lookup. A consumer using a saved copy should also check the expiry date before quoting a rate.
+An invalid rule or overlapping active rules can return HTTP `503` with `Price corrections require review`. Correct the affected row by ID and repeat the lookup. A consumer using a saved copy should also check the expiry date before quoting a rate.

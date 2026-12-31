@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, Field
 
 from .base import Record, bounds
-from .catalog import Route, Status
+from .catalog import IconKey, Route, Status
 from .discovery import PageSize
 from .pricing import ComparisonField, PriceEvidence, Prices, Tariff
 
@@ -101,6 +101,9 @@ class Change(Record):
 
 
 class ChangePage(Record):
+    provider_icons: dict[str, IconKey] = Field(
+        default_factory=dict, exclude_if=lambda icons: not icons
+    )
     items: list[Change]
     providers: list[str]
     has_more: bool

@@ -1,26 +1,86 @@
+x-database: &database
+  DATABASE_URL: ${DATABASE_URL:-postgresql://catalog@postgres:5432/catalog}
+  PGPASSWORD: ${POSTGRES_PASSWORD:-catalog}
+
 services:
+  postgres:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    environment:
+      POSTGRES_DB: catalog
+      POSTGRES_USER: catalog
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-catalog}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "catalog", "-d", "catalog"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:8-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build:
+      context: ./backend
+      target: development
+    command: [".venv/bin/alembic", "upgrade", "head"]
+    environment: *database
+    depends_on:
+      postgres:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/migrations
+          ignore: ["**/__pycache__/", "*.pyc"]
+        - action: rebuild
+          path: ./backend/alembic.ini
+        - action: rebuild
+          path: ./backend/catalog/database.py
+        - action: rebuild
+          path: ./backend/pyproject.toml
+        - action: rebuild
+          path: ./backend/uv.lock
+        - action: rebuild
+          path: ./backend/Dockerfile
+
   backend:
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_started
     build:
       context: ./backend
       target: development
     init: true
     environment:
+      <<: *database
+      VALKEY_URL: ${VALKEY_URL:-valkey://valkey:6379/0}
+      VALKEY_SENTINELS: ${VALKEY_SENTINELS:-}
+      VALKEY_SENTINEL_MASTER: ${VALKEY_SENTINEL_MASTER:-}
+      VALKEY_SENTINEL_USERNAME: ${VALKEY_SENTINEL_USERNAME:-}
+      VALKEY_SENTINEL_PASSWORD: ${VALKEY_SENTINEL_PASSWORD:-}
+      VALKEY_USERNAME: ${VALKEY_USERNAME:-}
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:-}
       CATALOG_SITE_URL: ${CATALOG_SITE_URL:-}
       CATALOG_API: ${CATALOG_API:-}
       CATALOG_DOCS_URL: ${CATALOG_DOCS_URL:-}
     ports:
       - "0.0.0.0:8100:8100"
-    volumes:
-      - snapshots:/app/data
     develop:
       watch:
         - action: sync
           path: ./backend/catalog
           target: /app/catalog
           ignore: ["**/__pycache__/", "*.pyc"]
-        - action: sync
-          path: ./backend/overrides
-          target: /app/overrides
         - action: rebuild
           path: ./backend/pyproject.toml
         - action: rebuild
@@ -124,4 +184,4 @@ services:
           path: ./.dockerignore
 
 volumes:
-  snapshots:
+  postgres_data:

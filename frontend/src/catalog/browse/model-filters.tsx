@@ -56,6 +56,7 @@ export function ModelFilters({
   const features = new Map(
     (facets?.capabilities ?? []).map((name) => [name, label(name)]),
   );
+  const icons = new Map(facets?.providers.map((p) => [p.id, p.icon_key]));
   const providers = (facets?.providers ?? []).map(
     ({ id, name }): [string, string] => [id, name],
   );
@@ -85,7 +86,11 @@ export function ModelFilters({
             icon={Building2}
             search={{ label: "Search providers", empty: "No providers found" }}
             renderIcon={(id) =>
-              id ? <ProviderIcon id={id} /> : <Building2 size={17} />
+              id ? (
+                <ProviderIcon id={id} iconKey={icons.get(id)} />
+              ) : (
+                <Building2 size={17} />
+              )
             }
             value={provider}
             options={[["", "All providers"], ...providers]}

@@ -135,3 +135,21 @@ test("the directory filters by provider ID, recovers from no matches and opens a
     0,
   );
 });
+
+test("a missing mark still leaves the provider link accessible", async ({
+  page,
+}) => {
+  await page.route(/\/[^/]*cerebras[^/]*\.svg$/, (route) => route.abort());
+  await page.goto("/providers");
+  await page
+    .getByRole("searchbox", { name: "Search providers" })
+    .fill("Cerebras");
+  const link = page.getByRole("link", { name: /Cerebras/ });
+  await expect(link.locator("svg.logo[aria-hidden=true]")).toBeVisible();
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/providers\/cerebras$/);
+  await expect(
+    page.getByRole("heading", { name: "Cerebras", level: 1 }),
+  ).toBeVisible();
+});

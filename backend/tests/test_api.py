@@ -1,5 +1,4 @@
 from decimal import Decimal
-from pathlib import Path
 
 import httpx
 import pytest
@@ -7,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from catalog.api import app
 from tests.market import market
+from tests.postgres import corrections
 
 
 def test_cold_catalog_is_unavailable_not_empty() -> None:
@@ -16,7 +16,7 @@ def test_cold_catalog_is_unavailable_not_empty() -> None:
 
 
 def test_browser_reads_never_start_an_upstream_refresh(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 
     from catalog.api import application as api
@@ -31,7 +31,6 @@ def test_browser_reads_never_start_an_upstream_refresh(
             )
         return httpx.Response(503)
 
-    monkeypatch.setattr(api, "DATA", tmp_path)
     monkeypatch.setattr(api, "transport", httpx.MockTransport(collect))
     with TestClient(app, base_url="http://localhost:8100") as client:
         after_startup = requests.copy()
@@ -48,7 +47,7 @@ def test_browser_reads_never_start_an_upstream_refresh(
 
 
 def test_public_snapshots_and_provider_isolation(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 
     from catalog.api import application as api
@@ -112,7 +111,6 @@ def test_public_snapshots_and_provider_isolation(
             },
         )
 
-    monkeypatch.setattr(api, "DATA", tmp_path, raising=False)
     monkeypatch.setattr(api, "transport", httpx.MockTransport(handle), raising=False)
     with TestClient(app) as client:
         response = client.get("/v1/catalog.json")
@@ -202,13 +200,11 @@ def test_public_snapshots_and_provider_isolation(
 
 
 def test_documented_price_correction_is_scoped_and_auditable(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import json
 
     from catalog.api import application as api
 
-    path = tmp_path / "prices.json"
     rule = {
         "provider": "cerebras",
         "upstream_id": "shared",
@@ -234,9 +230,7 @@ def test_documented_price_correction_is_scoped_and_auditable(
             ]
         },
     }
-    path.write_text(json.dumps([rule]))
-    monkeypatch.setattr(api, "OVERRIDES", path, raising=False)
-    monkeypatch.setattr(api, "DATA", tmp_path)
+    corrections(rule)
     listing: dict[str, object] = {"id": "shared", "name": "Shared"}
 
     def handle(request: httpx.Request) -> httpx.Response:
@@ -266,7 +260,7 @@ def test_documented_price_correction_is_scoped_and_auditable(
         assert Decimal(model["prices"]["output"]) == 2
         assert model["price_review"] is None
 
-    path.write_text(json.dumps([{**rule, "mode": "replace", "expires": "2026-01-11"}]))
+    corrections({**rule, "mode": "replace", "expires": "2026-01-11"})
     with TestClient(app) as client:
         model = client.get("/v1/providers/cerebras.json").json()["models"][0]
         assert Decimal(model["prices"]["output"]) == 2
@@ -274,7 +268,7 @@ def test_documented_price_correction_is_scoped_and_auditable(
 
 
 def test_openrouter_expiration_and_variable_token_pricing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 
     from catalog.api import application as api
@@ -312,7 +306,6 @@ def test_openrouter_expiration_and_variable_token_pricing(
             },
         )
 
-    monkeypatch.setattr(api, "DATA", tmp_path)
     monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
     with TestClient(app) as client:
         response = client.get("/v1/providers/openrouter.json")
@@ -328,7 +321,7 @@ def test_openrouter_expiration_and_variable_token_pricing(
 
 
 def test_deprecation_notice_only_attaches_to_exact_offering(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 
     from catalog.api import application as api
@@ -359,7 +352,6 @@ def test_deprecation_notice_only_attaches_to_exact_offering(
             )
         return httpx.Response(503)
 
-    monkeypatch.setattr(api, "DATA", tmp_path)
     monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
     with TestClient(app) as client:
         results = client.get("/v1/deprecations.json").json()["models"]

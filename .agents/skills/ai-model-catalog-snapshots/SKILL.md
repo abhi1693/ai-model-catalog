@@ -5,9 +5,9 @@ description: Review persisted source snapshots, cache upgrades, fallback behavio
 
 # Change snapshot storage safely
 
-Identify the stored JSON, its Pydantic reader, producer and all dependent public views.
-The development stack persists source files in the Compose `snapshots` volume. Use a temporary
-directory and deterministic HTTP responses for tests. Keep real snapshots and credentials out of Git.
+Identify the stored snapshot, its Pydantic reader, producer and all dependent public views.
+The development stack persists source snapshots in PostgreSQL in the Compose `postgres_data` volume.
+Use an isolated test database and deterministic HTTP responses. Keep real snapshots and credentials out of Git.
 
 ## Failure and recovery
 
@@ -15,7 +15,7 @@ directory and deterministic HTTP responses for tests. Keep real snapshots and cr
    Validate the complete replacement before an atomic swap. Keep the last good record available
    if fetching, decoding, validation or writing fails.
 2. Exercise first boot without a snapshot, a warm cache, unchanged and changed shards, an invalid
-   upstream response, and a corrupt local file. Check the reported source timestamp and stale flag.
+   upstream response, and an invalid database payload. Check the reported source timestamp and stale flag.
    A failed attempt cannot advance the verification time.
 3. Check the versioned schema, served index, shard hashes and conditional GET and HEAD requests.
    Verify a client can keep its last valid dataset if a refresh is incomplete.

@@ -1,7 +1,6 @@
 """Observe the real ASGI app through its private telemetry ports."""
 
 import asyncio
-from pathlib import Path
 
 import httpx
 import pytest
@@ -11,7 +10,7 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
 )
 
 from catalog.api import application as api
-from catalog.services.history import History
+from tests.postgres import execute
 from tests.test_discovery import rpc
 from tests.test_rich import Remote
 
@@ -80,7 +79,8 @@ def test_fallback_preserves_the_last_source_check(
         monkeypatch.setattr(
             api, "transport", httpx.MockTransport(lambda _: httpx.Response(503))
         )
-        asyncio.run(api.collect(api.app))
+        assert client.portal
+        client.portal.call(api.collect, api.app)
         assert client.get("/v1/browse").status_code == 200
         report = metrics(scrape)
         assert stamp in report
@@ -125,10 +125,10 @@ def test_cold_failure_is_not_a_successful_publication(
 
 
 def test_history_write_failure_does_not_mask_successful_publication(
-    remote: Remote, scrape: str, tmp_path: Path
+    remote: Remote,
+    scrape: str,
 ) -> None:
-    blocked = tmp_path / "history.sqlite3"
-    blocked.mkdir()
+    execute("ALTER TABLE baseline RENAME COLUMN state TO unavailable")
     with TestClient(api.app) as client:
         assert client.get("/v1/changes").status_code == 503
         assert client.get("/v1/browse").status_code == 200
@@ -143,8 +143,9 @@ def test_history_write_failure_does_not_mask_successful_publication(
             'ai_model_catalog_task_last_success_timestamp_seconds{task="refresh"}'
             in report
         )
-        blocked.rmdir()
-        asyncio.run(api.collect(api.app))
+        execute("ALTER TABLE baseline RENAME COLUMN unavailable TO state")
+        assert client.portal
+        client.portal.call(api.collect, api.app)
         assert "ai_model_catalog_history_available 1.0" in metrics(scrape)
         assert (
             'ai_model_catalog_task_failure{error_type="database",task="history"} 0.0'
@@ -157,20 +158,20 @@ def test_history_write_failure_does_not_mask_successful_publication(
 
 
 def test_publication_and_history_failures_clear_after_recovery(
-    remote: Remote, scrape: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    remote: Remote,
+    scrape: str,
 ) -> None:
     with TestClient(api.app) as client:
-        with monkeypatch.context() as patch:
-            patch.setattr(api, "OVERRIDES", tmp_path / "missing.json")
-            assert client.get("/v1/browse").status_code == 503
-            assert "ai_model_catalog_ready 0.0" in metrics(scrape)
+        execute("ALTER TABLE corrections RENAME TO unavailable")
+        assert client.get("/v1/browse").status_code == 503
+        assert "ai_model_catalog_ready 0.0" in metrics(scrape)
+        execute("ALTER TABLE unavailable RENAME TO corrections")
         assert client.get("/v1/browse").status_code == 200
         assert "ai_model_catalog_ready 1.0" in metrics(scrape)
-        with monkeypatch.context() as patch:
-            history: History = api.app.state.history
-            patch.setattr(history, "file", tmp_path)
-            assert client.get("/v1/changes.rss").status_code == 503
-            assert "ai_model_catalog_history_available 0.0" in metrics(scrape)
+        execute("ALTER TABLE events RENAME TO unavailable")
+        assert client.get("/v1/changes.rss").status_code == 503
+        assert "ai_model_catalog_history_available 0.0" in metrics(scrape)
+        execute("ALTER TABLE unavailable RENAME TO events")
         assert client.get("/v1/changes").status_code == 200
         assert "ai_model_catalog_history_available 1.0" in metrics(scrape)
 
@@ -307,25 +308,28 @@ def test_source_diagnostics_clear_on_success_without_exposing_content(
         return httpx.Response(failure, content=b"private-body")
 
     monkeypatch.setattr(api, "transport", upstreams())
-    with TestClient(api.app):
+    with TestClient(api.app) as client:
         with monkeypatch.context() as patch:
             patch.setattr(api, "transport", httpx.MockTransport(fail))
-            asyncio.run(api.collect(api.app))
+            assert client.portal
+            client.portal.call(api.collect, api.app)
         report = metrics(scrape)
         assert f'error_type="{reason}",fallback="cache",source="Cerebras"' in report
         assert f"Cerebras sync failed ({reason}, fallback=cache)" in caplog.text
         assert "private-" not in caplog.text + report
-        asyncio.run(api.collect(api.app))
+        assert client.portal
+        client.portal.call(api.collect, api.app)
         # OTLP receivers keep the last sample for several minutes. Publish an explicit recovery.
         assert (
             f'ai_model_catalog_source_sync_failure{{error_type="{reason}",fallback="cache",source="Cerebras"}} 0.0'
             in metrics(scrape)
         )
-        asyncio.run(api.collect(api.app))
+        assert client.portal
+        client.portal.call(api.collect, api.app)
         assert "ai_model_catalog_source_sync_failure{" not in metrics(scrape)
 
 
-@pytest.mark.parametrize("reason", ["storage", "RuntimeError"])
+@pytest.mark.parametrize("reason", ["database", "RuntimeError"])
 def test_scheduler_retries_after_a_failed_run_and_keeps_the_last_publication(
     remote: Remote, scrape: str, monkeypatch: pytest.MonkeyPatch, reason: str
 ) -> None:
@@ -347,12 +351,19 @@ def test_scheduler_retries_after_a_failed_run_and_keeps_the_last_publication(
     with TestClient(api.app) as client:
         with monkeypatch.context() as patch:
             patch.setattr("asyncio.sleep", tick)
-            if reason == "storage":
-                patch.setattr(api, "DATA", api.OVERRIDES)
+            if reason == "database":
+                from catalog.database import close_database
+
+                assert client.portal
+                client.portal.call(close_database)
+                patch.setenv("DATABASE_URL", "invalid")
             else:
                 patch.setattr(api, "transport", httpx.MockTransport(crash))
-            with pytest.raises(asyncio.CancelledError):
-                asyncio.run(api.update(api.app))
+            from concurrent.futures import CancelledError
+
+            assert client.portal
+            with pytest.raises(CancelledError):
+                client.portal.call(api.update, api.app)
         assert calls == 2
         assert client.get("/v1/browse").status_code == 200
         report = metrics(scrape)
@@ -364,7 +375,8 @@ def test_scheduler_retries_after_a_failed_run_and_keeps_the_last_publication(
             'ai_model_catalog_task_last_completed_timestamp_seconds{task="refresh"}'
             in report
         )
-        asyncio.run(api.collect(api.app))
+        assert client.portal
+        client.portal.call(api.collect, api.app)
         assert (
             f'ai_model_catalog_task_failure{{error_type="{reason}",task="refresh"}} 0.0'
             in metrics(scrape)
@@ -372,9 +384,12 @@ def test_scheduler_retries_after_a_failed_run_and_keeps_the_last_publication(
 
 
 def test_correction_failure_is_distinct_from_missing_snapshots(
-    remote: Remote, scrape: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    remote: Remote, scrape: str
 ) -> None:
-    monkeypatch.setattr(api, "OVERRIDES", tmp_path / "private-config-file")
+    execute(
+        """INSERT INTO corrections(provider,upstream_id,mode,reviewed,expires,source,reason,tariff)
+            VALUES ('alpha','a','replace',current_date,current_date+1,'private-config-file','invalid','{}')"""
+    )
     with TestClient(api.app):
         report = metrics(scrape)
         assert 'error_type="corrections",task="refresh"' in report

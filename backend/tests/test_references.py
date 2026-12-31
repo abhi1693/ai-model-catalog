@@ -3,14 +3,13 @@ import json
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from pathlib import Path
 
 import httpx
 import pytest
 
 from catalog.schemas.catalog import Catalog, Source
 from catalog.schemas.changes import ChangeQuery
-from catalog.schemas.pricing import CacheCost
+from catalog.schemas.pricing import CacheCost, Correction
 from catalog.services.corrections import corrected
 from catalog.services.discovery import select
 from catalog.services.history import History
@@ -133,14 +132,12 @@ def test_comparison_sources_reject_duplicate_keys_or_invalid_documents(
         feed(url).parse(b'{"prices": [], "prices": []}')
 
 
-def test_references_are_independent_and_cannot_override_prices_or_disable_history(
-    tmp_path: Path,
-) -> None:
+def test_references_are_independent_and_cannot_override_prices_or_disable_history() -> (
+    None
+):
     amount = Decimal("1.25")
 
-    async def directory(
-        _client: httpx.AsyncClient, _path: Path, _direct: frozenset[str]
-    ) -> Catalog:
+    async def directory(_client: httpx.AsyncClient, _direct: frozenset[str]) -> Catalog:
         return Catalog(
             models=[
                 listing(
@@ -181,9 +178,7 @@ def test_references_are_independent_and_cannot_override_prices_or_disable_histor
                 return httpx.Response(200, json=llm(KEY, "2025-01-01"))
             return httpx.Response(200, json=data[url], headers={"ETag": '"a"'})
 
-        return asyncio.run(
-            refresh(tmp_path, httpx.MockTransport(respond), sources=registry)
-        )
+        return asyncio.run(refresh(httpx.MockTransport(respond), sources=registry))
 
     initial = collect()
     primary, missing, other = initial.models
@@ -224,23 +219,25 @@ def test_references_are_independent_and_cannot_override_prices_or_disable_histor
         }
     ]
     fixed = corrected(
-        [primary], json.dumps(rules).encode(), datetime(2025, 3, 2, tzinfo=UTC).date()
+        [primary],
+        [Correction.model_validate(r) for r in rules],
+        datetime(2025, 3, 2, tzinfo=UTC).date(),
     )[0]
     assert fixed.comparisons[0].differences == ["output"]
     assert fixed.comparisons[1].differences == []
     assert fixed.comparisons[1].output == Decimal(6)
     assert external.differences == ["output"]
-    store = History(tmp_path)
+    store = History()
     now = datetime.now(UTC)
-    store.record(initial, now)
+    asyncio.run(store.record(initial, now))
     amount = Decimal(2)
     newer = collect(True)
     assert [s.stale for s in newer.sources] == [False, False, True, True]
     for i in (2, 3):
         assert initial.sources[i].checked_at == newer.sources[i].checked_at
     assert newer.models[0].comparisons[1].differences == ["input", "output"]
-    store.record(newer, now + timedelta(minutes=30))
-    assert store.read(ChangeQuery(provider="openai", kind="price")).items
+    asyncio.run(store.record(newer, now + timedelta(minutes=30)))
+    assert asyncio.run(store.read(ChangeQuery(provider="openai", kind="price"))).items
 
 
 @pytest.mark.parametrize("base", ["lt-200k", "lte-272k"])

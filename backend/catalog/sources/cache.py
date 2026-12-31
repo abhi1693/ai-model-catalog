@@ -1,15 +1,20 @@
 """Replace only complete, validated source snapshots. Retain the last good copy on failure."""
 
 import asyncio
-from collections.abc import Callable
+import json
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from pathlib import Path
 
 import httpx
+from sqlalchemy import Text, cast, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
+from sqlmodel import col, select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
-from ..schemas.base import Record
+from ..database import StoredSnapshot, database
 from ..schemas.catalog import Source
-from ..schemas.snapshots import Downloaded, Receipt
+from ..schemas.snapshots import Checked, Downloaded, Receipt
 from .diagnostics import get, sync_failed
 
 # Bump when a collector changes how an unchanged document is interpreted.
@@ -23,20 +28,79 @@ FETCH_ERRORS = (
     TypeError,
     AttributeError,
     OSError,
+    SQLAlchemyError,
     ArithmeticError,
 )
 
 
-def save(file: Path, snapshot: Record) -> None:
-    file.parent.mkdir(exist_ok=True, parents=True)
-    temporary = file.with_suffix(".tmp")
-    temporary.write_text(snapshot.model_dump_json(exclude_none=True))
-    temporary.replace(file)
+async def stored_payload(category: str, name: str) -> tuple[datetime, str] | None:
+    statement = select(
+        StoredSnapshot.checked_at, cast(col(StoredSnapshot.payload), Text)
+    ).where(col(StoredSnapshot.category) == category, col(StoredSnapshot.name) == name)
+    async with AsyncSession(await database()) as db:
+        row = (await db.exec(statement)).one_or_none()
+    if row is None:
+        return None
+    checked_at, body = row
+    return checked_at.astimezone(UTC), body
+
+
+async def load[T: Checked](category: str, name: str, schema: type[T]) -> T | None:
+    stored = await stored_payload(category, name)
+    if stored is None:
+        return None
+    checked_at, body = stored
+
+    def decode() -> T:
+        return schema.model_validate({**json.loads(body), "checked_at": checked_at})
+
+    return await asyncio.to_thread(decode)
+
+
+async def save(category: str, name: str, snapshot: Checked) -> None:
+    payload = await asyncio.to_thread(
+        snapshot.model_dump, mode="json", exclude={"checked_at"}, exclude_defaults=True
+    )
+    statement = insert(StoredSnapshot).values(
+        category=category, name=name, checked_at=snapshot.checked_at, payload=payload
+    )
+    async with (await database()).begin() as db:
+        result = await db.execute(
+            statement.on_conflict_do_update(
+                index_elements=["category", "name"],
+                set_={
+                    "payload": statement.excluded.payload,
+                    "checked_at": statement.excluded.checked_at,
+                },
+                where=col(StoredSnapshot.checked_at) <= statement.excluded.checked_at,
+            ).returning(col(StoredSnapshot.checked_at))
+        )
+        if result.scalar_one_or_none() is None:
+            raise ValueError("A newer snapshot is already available")
+
+
+async def recheck[T: Checked](category: str, name: str, cached: T) -> T:
+    """A 304 verifies only the exact copy that supplied the request headers."""
+    now = datetime.now(UTC)
+    statement = (
+        update(StoredSnapshot)
+        .where(
+            col(StoredSnapshot.category) == category,
+            col(StoredSnapshot.name) == name,
+            col(StoredSnapshot.checked_at) == cached.checked_at,
+        )
+        .values(checked_at=now)
+    )
+    async with (await database()).begin() as db:
+        result = await db.execute(statement.returning(col(StoredSnapshot.checked_at)))
+        if result.scalar_one_or_none() is None:
+            raise ValueError("Snapshot changed during recheck")
+    return cached.model_copy(update={"checked_at": now})
 
 
 async def download[T: Downloaded](
     client: httpx.AsyncClient,
-    directory: Path,
+    category: str,
     name: str,
     url: str,
     parse: Callable[[bytes], T],
@@ -44,15 +108,16 @@ async def download[T: Downloaded](
     *,
     document_url: str | None = None,
     validate: Callable[[T], None] | None = None,
-    reconcile: Callable[[T, T | None, bytes], None] | None = None,
+    reconcile: Callable[[T, T | None, bytes], Awaitable[None]] | None = None,
     revision: int = REVISION,
 ) -> tuple[Source, T | None]:
-    file = directory / f"{name}.json"
     target = document_url or url
 
-    def previous() -> T | None:
+    async def previous() -> T | None:
         try:
-            stored = schema.model_validate_json(file.read_bytes())
+            stored = await load(category, name, schema)
+            if stored is None:
+                return None
             receipt = stored.receipt
             if (
                 not receipt
@@ -67,10 +132,10 @@ async def download[T: Downloaded](
         except FETCH_ERRORS:
             return None
 
-    def read(response: httpx.Response) -> T:
-        data = parse(response.content)
+    async def read(response: httpx.Response) -> T:
+        data = await asyncio.to_thread(parse, response.content)
         if reconcile:
-            reconcile(data, cached, response.content)
+            await reconcile(data, cached, response.content)
         if validate:
             validate(data)
         data.receipt = Receipt(
@@ -82,7 +147,7 @@ async def download[T: Downloaded](
         )
         return data
 
-    cached = await asyncio.to_thread(previous)
+    cached = await previous()
     headers = {}
     # A readable older snapshot is a fallback, never a reason to skip parsing.
     if cached and cached.receipt and cached.receipt.revision == revision:
@@ -93,11 +158,11 @@ async def download[T: Downloaded](
     try:
         result = await get(client, target, headers=headers)
         if result.status_code == 304 and cached and headers:
-            snapshot = cached.model_copy(update={"checked_at": datetime.now(UTC)})
+            snapshot = await recheck(category, name, cached)
         else:
             result.raise_for_status()
-            snapshot = await asyncio.to_thread(read, result)
-        await asyncio.to_thread(save, file, snapshot)
+            snapshot = await read(result)
+            await save(category, name, snapshot)
         stale = False
     except FETCH_ERRORS as error:
         sync_failed(name, error, "cache" if cached is not None else "none")

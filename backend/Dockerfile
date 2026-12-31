@@ -7,20 +7,20 @@ COPY pyproject.toml uv.lock ./
 ARG TARGETARCH
 RUN --mount=type=cache,target=/root/.cache/uv \
     case "$TARGETARCH" in arm64) arch=aarch64 ;; amd64) arch=x86_64 ;; *) exit 1 ;; esac && \
-    uv sync --locked --no-build --no-dev --no-install-project --python-platform "$arch-unknown-linux-gnu" && mkdir data
+    uv sync --locked --no-build --no-dev --no-install-project --python-platform "$arch-unknown-linux-gnu"
 
 FROM ${PYTHON_IMAGE} AS runtime
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY --from=dependencies /app/.venv ./.venv
-COPY --from=dependencies --chown=1000:1000 /app/data ./data
+COPY --chown=1000:1000 alembic.ini ./
+COPY --chown=1000:1000 migrations ./migrations
 COPY --chown=1000:1000 catalog ./catalog
-COPY --chown=1000:1000 overrides ./overrides
 USER 1000:1000
 EXPOSE 8100
 
 FROM runtime AS development
-CMD [".venv/bin/uvicorn", "catalog.api:app", "--host", "0.0.0.0", "--port", "8100", "--reload", "--reload-dir", "catalog", "--reload-dir", "overrides", "--reload-include", "*.json"]
+CMD [".venv/bin/uvicorn", "catalog.api:app", "--host", "0.0.0.0", "--port", "8100", "--reload", "--reload-dir", "catalog"]
 
 FROM runtime AS production
 CMD [".venv/bin/uvicorn", "catalog.api:app", "--host", "0.0.0.0", "--port", "8100"]

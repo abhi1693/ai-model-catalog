@@ -1,17 +1,23 @@
 """One consistent catalog revision, including a conditional index and provider files."""
 
+import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
 from threading import RLock
 from urllib.parse import quote
 
+from pydantic import TypeAdapter
+
 from ..schemas.base import Record
 from ..schemas.catalog import Catalog, ProviderInfo
+from ..schemas.pricing import Correction
 from ..schemas.publication import Entry, Manifest, Shard
 from .corrections import corrected
-from .discovery import BrowseIndex, model_types, values, visible
+from .discovery import BrowseIndex, model_types, select, values, visible
 from .schedule import schedule
+
+CATALOG = TypeAdapter(Catalog)
 
 
 @dataclass(frozen=True)
@@ -26,7 +32,7 @@ class Document:
 
 
 class Publication:
-    def __init__(self, raw: Catalog, rules: bytes, now: datetime) -> None:
+    def __init__(self, raw: Catalog, rules: list[Correction], now: datetime) -> None:
         self.raw = raw
         self.rules = rules
         self.started = now
@@ -47,6 +53,8 @@ class Publication:
             {m.provider for m in self.catalog.models if m.access == "oauth_plan"}
         )
         self._lock = RLock()
+        self._export_lock = asyncio.Lock()
+        self._export: bytes | None = None
         self._views: dict[frozenset[str], BrowseIndex] = {}
         self._shards: dict[str, tuple[Entry, Document]] = {}
         self._manifests: dict[frozenset[str], Document] = {}
@@ -64,6 +72,32 @@ class Publication:
                 )
             return self._views[scope]
 
+    def compare(self, ids: list[str]) -> Catalog:
+        pairs = [key.partition("/") for key in ids]
+        view = self.view([provider for provider, _, _ in pairs])
+        return select(
+            view.catalog,
+            [view.exact(provider, key) for provider, _, key in pairs],
+        )
+
+    def selected(self, include: list[str] | None, types: list[str] | None) -> Catalog:
+        catalog = self.view(include).catalog
+        return visible(catalog, include, types) if types else catalog
+
+    async def export(self, include: list[str] | None, types: list[str] | None) -> bytes:
+        # Keep at most one full payload per revision. A user-selected scope or
+        # combination of types must never replace the default public snapshot.
+        if types or self.scope(include):
+            return await asyncio.to_thread(
+                CATALOG.dump_json, self.selected(include, types)
+            )
+        async with self._export_lock:
+            if self._export is None:
+                self._export = await asyncio.to_thread(
+                    CATALOG.dump_json, self.view().catalog
+                )
+            return self._export
+
     def shard(self, provider: str) -> tuple[Entry, Document]:
         with self._lock:
             if provider not in self._shards:
@@ -71,7 +105,9 @@ class Publication:
                 if not rows:
                     raise KeyError(provider)
                 info = self.catalog.provider_info.get(provider) or ProviderInfo(
-                    id=provider, name=rows[0].provider_name
+                    id=provider,
+                    name=rows[0].provider_name,
+                    icon_key=rows[0].provider_icon_key,
                 )
                 # Source check times belong to the manifest. Polling alone must not
                 # invalidate the content hash of unchanged offerings.

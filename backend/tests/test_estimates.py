@@ -9,7 +9,7 @@ from httpx2 import Response
 from catalog.api import application as api
 from catalog.schemas.catalog import Catalog, Offering, Source
 from catalog.schemas.estimates import Estimate
-from catalog.schemas.pricing import Multiplier
+from catalog.schemas.pricing import Correction, Multiplier
 from catalog.sources import openrouter
 from catalog.sources.models_dev.parser import block
 from catalog.sources.models_dev.pricing import RichCost
@@ -268,7 +268,7 @@ def test_published_rates_roll_over_without_repricing_custom_workloads() -> None:
     )
     alternative = example().model_copy(update={"upstream_id": "another"})
     data = Catalog(models=[alternative, item], sources=[])
-    today = Publication(data, b"[]", datetime.fromisoformat(TIME))
+    today = Publication(data, [], datetime.fromisoformat(TIME))
     current = today.catalog.models[1]
     assert current.prices is not None
     assert current.tariff is not None
@@ -285,14 +285,13 @@ def test_published_rates_roll_over_without_repricing_custom_workloads() -> None:
     assert quote(
         current, input_tokens=1000, at="2027-02-01T00:00:00Z"
     ).total == Decimal("0.0015")
-    tomorrow = Publication(data, b"[]", datetime.fromisoformat("2027-02-01T00:00:00Z"))
+    tomorrow = Publication(data, [], datetime.fromisoformat("2027-02-01T00:00:00Z"))
     assert tomorrow.catalog.models[1].prices is not None
     assert tomorrow.catalog.models[1].prices.input == Decimal("1.50")
     assert today.shard("alpha")[0].sha256 != tomorrow.shard("alpha")[0].sha256
 
 
 def test_correction_replaces_entire_tariff_and_expires() -> None:
-    import json
     from datetime import date
 
     from catalog.schemas.pricing import Rates
@@ -338,7 +337,7 @@ def test_correction_replaces_entire_tariff_and_expires() -> None:
             "multipliers": [{"when": {"batch": {"equals": True}}, "factor": "0.25"}],
         },
     }
-    blob = json.dumps([rule]).encode()
+    blob = [Correction.model_validate(rule)]
     new = corrected([old], blob, date(2027, 1, 28))[0]
     assert quote(new, batch=True, input_tokens=1000).total == Decimal("0.00025")
     assert corrected([old], blob, date(2027, 2, 1)) == [old]
@@ -349,7 +348,7 @@ def test_correction_replaces_entire_tariff_and_expires() -> None:
     assert old.comparisons[0].differences
     rates[0]["source"] = "http://unreviewed.example"
     with pytest.raises(ValueError):
-        corrected([old], json.dumps([rule]).encode(), date(2027, 1, 28))
+        Correction.model_validate(rule)
 
 
 def test_standard_price_uses_non_batch_calendar_and_inclusive_tiers() -> None:

@@ -1,6 +1,6 @@
 """Stateless public catalog tools. No provider credentials or live inference."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from mcp.server.mcpserver import MCPServer
@@ -21,8 +21,6 @@ from ..schemas.discovery import (
 )
 from ..schemas.estimates import Estimate, Workload
 from ..services.discovery import (
-    compare,
-    exact,
     replacements,
     search,
     select,
@@ -39,7 +37,8 @@ READ_ONLY = ToolAnnotations(
 
 
 def agent_app(
-    read: Callable[[], Publication], history: Callable[[ChangeQuery], ChangePage]
+    read: Callable[[], Awaitable[Publication]],
+    history: Callable[[ChangeQuery], Awaitable[ChangePage]],
 ) -> Starlette:
     server: MCPServer[None] = MCPServer(
         "io.github.abhi1693/ai-model-catalog",
@@ -49,7 +48,7 @@ def agent_app(
     )
 
     @server.tool(annotations=READ_ONLY)
-    def search_models(
+    async def search_models(
         query: str = "",
         provider: str | None = None,
         capability: list[str] | None = None,
@@ -92,35 +91,37 @@ def agent_app(
             sort=sort,
             descending=descending,
         )
-        return search(read().view(include), filters)
+        return search((await read()).view(include), filters)
 
     @server.tool(annotations=READ_ONLY)
-    def get_model(provider: str, upstream_id: str) -> Catalog:
+    async def get_model(provider: str, upstream_id: str) -> Catalog:
         """Inspect one exact provider offering with supported inputs, parameters, lifecycle, all recorded rates and source timestamps."""
-        catalog = read().view([provider]).catalog
-        return select(catalog, [exact(catalog, provider, upstream_id)])
+        view = (await read()).view([provider])
+        return select(view.catalog, [view.exact(provider, upstream_id)])
 
     @server.tool(annotations=READ_ONLY)
-    def find_replacements(provider: str, upstream_id: str) -> ReplacementInfo:
+    async def find_replacements(provider: str, upstream_id: str) -> ReplacementInfo:
         """Check the shutdown date and replacements for an exact ID, including removed listings. Empty replacements mean no verified recommendation."""
-        return replacements(read().view([provider]).catalog, provider, upstream_id)
+        return replacements((await read()).view([provider]), provider, upstream_id)
 
     @server.tool(annotations=READ_ONLY)
-    def compare_models(
+    async def compare_models(
         ids: Annotated[list[str], Field(min_length=2, max_length=5)],
     ) -> Catalog:
         """Compare two to five provider/upstream_id strings, including multi-part IDs, with full token tiers, limits and source evidence."""
-        return compare(read().catalog, ids)
+        return (await read()).compare(ids)
 
     @server.tool(annotations=READ_ONLY)
-    def estimate_cost(provider: str, upstream_id: str, workload: Workload) -> Estimate:
+    async def estimate_cost(
+        provider: str, upstream_id: str, workload: Workload
+    ) -> Estimate:
         """Estimate USD for disjoint usage quantities. A null total means missing evidence or inputs. No inference is performed."""
-        catalog = read().view([provider]).catalog
-        item = exact(catalog, provider, upstream_id)
-        return estimate(item, workload, select(catalog, [item]).sources)
+        view = (await read()).view([provider])
+        item = view.exact(provider, upstream_id)
+        return estimate(item, workload, select(view.catalog, [item]).sources)
 
     @server.tool(annotations=READ_ONLY)
-    def list_changes(
+    async def list_changes(
         q: str | None = None,
         compact: bool = False,
         provider: str | None = None,
@@ -132,7 +133,7 @@ def agent_app(
         limit: PageSize = 20,
     ) -> ChangePage:
         """Inspect verified local observations by exact ID, change kind or UTC instant. Poll using after, or page back with before."""
-        return history(
+        return await history(
             ChangeQuery(
                 q=q,
                 compact=compact,
@@ -147,12 +148,16 @@ def agent_app(
         )
 
     @server.resource("catalog://providers", mime_type="application/json")
-    def provider_index() -> str:
+    async def provider_index() -> str:
         """Provider IDs and listing counts."""
-        return TypeAdapter(list[Provider]).dump_json(read().view().providers).decode()
+        return (
+            TypeAdapter(list[Provider])
+            .dump_json((await read()).view().providers)
+            .decode()
+        )
 
     @server.prompt()
-    def evaluate_model(provider: str, upstream_id: str) -> str:
+    async def evaluate_model(provider: str, upstream_id: str) -> str:
         """Review price tiers, suitability and announced retirements."""
         return f"Use get_model for {provider}/{upstream_id}. Report limits, tier boundaries, supported capabilities, missing facts, replacement IDs and source dates. Cite the evidence."
 

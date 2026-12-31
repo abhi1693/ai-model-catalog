@@ -5,7 +5,6 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from pathlib import Path
 from typing import TypedDict
 
 import httpx
@@ -23,9 +22,7 @@ from ..schemas.snapshots import (
 from .cache import REVISION, download
 from .lifecycle import NOTICE_REVISION, retain_notices
 
-type DirectoryLoader = Callable[
-    [httpx.AsyncClient, Path, frozenset[str]], Awaitable[Catalog]
-]
+type DirectoryLoader = Callable[[httpx.AsyncClient, frozenset[str]], Awaitable[Catalog]]
 type ModelParser = Callable[[bytes], list[Offering]]
 
 
@@ -58,9 +55,7 @@ class ProviderFeed:
         None
     )
 
-    async def fetch(
-        self, client: httpx.AsyncClient, path: Path
-    ) -> tuple[Source, Snapshot | None]:
+    async def fetch(self, client: httpx.AsyncClient) -> tuple[Source, Snapshot | None]:
         def parse(body: bytes) -> Snapshot:
             return Snapshot(
                 checked_at=datetime.now(UTC),
@@ -68,12 +63,11 @@ class ProviderFeed:
                 price_keys=self.price_keys(body) if self.price_keys else {},
             )
 
-        def reconcile(
+        async def reconcile(
             current: Snapshot, previous: Snapshot | None, body: bytes
         ) -> None:
             assert self.notices is not None
-            current.notices = retain_notices(
-                path,
+            current.notices = await retain_notices(
                 self.provider,
                 self.url,
                 previous,
@@ -94,7 +88,7 @@ class ProviderFeed:
 
         return await download(
             client,
-            path / "tariffs",
+            "tariffs",
             self.name,
             self.url,
             parse,
@@ -116,15 +110,13 @@ class RateFeed:
     url: str
     parse: Callable[[bytes], dict[str, Tariff]]
 
-    async def fetch(
-        self, client: httpx.AsyncClient, path: Path
-    ) -> tuple[Source, RateSheet | None]:
+    async def fetch(self, client: httpx.AsyncClient) -> tuple[Source, RateSheet | None]:
         def parse(body: bytes) -> RateSheet:
             return RateSheet(checked_at=datetime.now(UTC), tariffs=self.parse(body))
 
         return await download(
             client,
-            path / "sheets",
+            "sheets",
             self.name,
             self.url,
             parse,
@@ -140,7 +132,7 @@ class ComparisonFeed:
     published_on: Callable[[bytes], date] | None = None
 
     async def fetch(
-        self, client: httpx.AsyncClient, path: Path
+        self, client: httpx.AsyncClient
     ) -> tuple[Source, ReferenceBook | None]:
         def parse(body: bytes) -> ReferenceBook:
             return ReferenceBook(
@@ -149,7 +141,7 @@ class ComparisonFeed:
                 published_on=self.published_on(body) if self.published_on else None,
             )
 
-        def reconcile(
+        async def reconcile(
             data: ReferenceBook, prior: ReferenceBook | None, _body: bytes
         ) -> None:
             published = data.published_on
@@ -161,7 +153,7 @@ class ComparisonFeed:
 
         source, book = await download(
             client,
-            path / "references",
+            "references",
             self.name,
             self.url,
             parse,
@@ -182,13 +174,13 @@ class NoticeFeed:
     document_url: str | None = None
 
     async def fetch(
-        self, client: httpx.AsyncClient, path: Path
+        self, client: httpx.AsyncClient
     ) -> tuple[Source, Announcements | None]:
-        def reconcile(
+        async def reconcile(
             current: Announcements, previous: Announcements | None, _body: bytes
         ) -> None:
-            current.notices = retain_notices(
-                path, self.provider, self.url, previous, current.notices
+            current.notices = await retain_notices(
+                self.provider, self.url, previous, current.notices
             )
 
         def parse(body: bytes) -> Announcements:
@@ -198,7 +190,7 @@ class NoticeFeed:
 
         return await download(
             client,
-            path,
+            "notices",
             self.name,
             self.url,
             parse,

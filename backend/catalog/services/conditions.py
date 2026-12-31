@@ -86,7 +86,7 @@ def _compare(key: str, test: object, attrs: dict[str, object]) -> bool | None:
     if op == "in":
         return val in operand if isinstance(operand, list) else None
     if isinstance(val, (float, int)) and not isinstance(val, bool):
-        # Decimal values nested in upstream JSON serialize to strings on disk.
+        # Decimal values nested in upstream JSON serialize to strings in snapshots.
         try:
             val, operand = Decimal(str(val)), Decimal(str(operand))
         except ArithmeticError:

@@ -2,16 +2,15 @@
 
 from datetime import date
 
-from pydantic import TypeAdapter
-
 from ..schemas.catalog import Offering
 from ..schemas.pricing import Correction, PriceReview
 from .evidence import compare
 from .tariffs import token_prices
 
 
-def corrected(models: list[Offering], rules_json: bytes, today: date) -> list[Offering]:
-    rules = TypeAdapter(list[Correction]).validate_json(rules_json)
+def corrected(
+    models: list[Offering], rules: list[Correction], today: date
+) -> list[Offering]:
     if not rules:
         return models
     active: dict[tuple[str, str], Correction] = {}

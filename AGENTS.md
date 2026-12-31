@@ -68,8 +68,8 @@ requires explicit approval.
 - `backend/catalog/sources/` owns upstream adapters and validated snapshot storage.
   Register new feeds in `sources/registry.py`. Keep provider-specific parsing and pricing
   policy in the source module. Keep the refresh service independent of provider names.
-- `backend/overrides/` contains reviewed corrections. Keep downloaded data, snapshots, credentials,
-  local environment files and diagnostics out of Git.
+- PostgreSQL stores source snapshots, the published catalog, history and [reviewed corrections](docs/content/documentation/corrections.mdx).
+  Keep downloaded data, database backups, credentials, local environment files and diagnostics out of Git.
 - `frontend/src/app/` contains Next.js App Router pages. Keep catalog interactions in
   `frontend/src/catalog/` by feature. Build reusable controls in [the atomic UI](docs/content/documentation/interface.mdx).
   Keep atoms, molecules, organisms and templates independent of the catalog and its API.

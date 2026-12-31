@@ -8,6 +8,8 @@ const config: NextConfig = {
   output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
   productionBrowserSourceMaps: process.env.BROWSER_COVERAGE === "1",
   devIndicators: false,
+  // Use the transport's redacted events in development instead of raw URL logs.
+  logging: { incomingRequests: false, browserToTerminal: true },
   allowedDevOrigins: Object.values(networkInterfaces()).flatMap(
     (addresses) =>
       addresses

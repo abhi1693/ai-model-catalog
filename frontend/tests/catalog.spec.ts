@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import {
+  browseCatalog,
   type BrowsePage,
   type Error as CatalogError,
   getBrowseCatalogUrl,
@@ -530,11 +531,13 @@ for (const width of [320, 390, 740, 768, 841, 1001, 1161, 1440]) {
 test("the footer tooltip opens above the ID without adding scroll", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
   await page.getByRole("searchbox").fill("gpt-daybreak-red-latest");
   await page.getByRole("button", { name: "Daybreak Red", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const id = dialog.getByRole("button", { name: "Copy canonical ID" });
+  await expect(id).toBeInViewport({ ratio: 1 });
   await id.hover();
   const tip = dialog.getByRole("tooltip");
   await expect(tip).toBeVisible();
@@ -544,6 +547,14 @@ test("the footer tooltip opens above the ID without adding scroll", async ({
   expect(await dialog.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(
     0,
   );
+
+  await page.mouse.move(0, 0);
+  await page.setViewportSize({ width: 320, height: 480 });
+  await id.scrollIntoViewIfNeeded();
+  const height = await dialog.evaluate((el) => el.scrollHeight);
+  await id.hover();
+  await expect(tip).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((el) => el.scrollHeight)).toBe(height);
 });
 
 test("custom provider picker is keyboard accessible and stays within the screen", async ({
@@ -583,16 +594,24 @@ test("capability icons keep labels and selection distinct on narrow screens", as
   await picker.press("Enter");
   const vision = page.getByRole("option", { name: "Vision", exact: true });
   const tools = page.getByRole("option", { name: "Tools", exact: true });
-  const citations = page.getByRole("option", { name: "Citations" });
+  const { capabilities } = await browseCatalog();
+  const menu = page.getByRole("listbox");
   const icons = 'svg[aria-hidden="true"]';
+  const options = menu.getByRole("option");
+  await expect(options).toHaveCount(capabilities.length);
+  await expect(
+    options.filter({ has: page.locator(icons + ":visible") }),
+  ).toHaveCount(capabilities.length);
+  // The fixture includes Citations. Live providers may not advertise it.
+  await expect(
+    menu.getByRole("option", { name: "Citations", exact: true }),
+  ).toHaveCount(capabilities.includes("citations") ? 1 : 0);
   await expect(vision.locator(icons)).toBeVisible();
   await expect(tools.locator(icons)).toBeVisible();
-  await expect(citations.locator(icons)).toBeVisible();
   expect(await vision.locator(icons).innerHTML()).not.toBe(
     await tools.locator(icons).innerHTML(),
   );
   const structured = page.getByRole("option", { name: "Structured outputs" });
-  const menu = page.getByRole("listbox");
   const width = await menu.evaluate((node) => node.clientWidth);
   await structured.click();
   await expect(structured).toHaveAttribute("aria-selected", "true");
@@ -716,4 +735,41 @@ test("the table loads only the requested page with filtering and sorting on the 
     page.getByRole("button", { name: /^(Previous|Next) page$/ }),
   ).toHaveCount(0);
   expect(urls).not.toContain(getGetCatalogUrl());
+});
+
+test("a browser search logs the API request ID without the search term", async ({
+  page,
+}) => {
+  const term = "test-query-console-redaction";
+  const messages: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("api.request")) messages.push(message.text());
+  });
+  await page.goto("/");
+  const browse = getBrowseCatalogUrl();
+  const pending = page.waitForResponse((candidate) => {
+    const request = new URL(candidate.url());
+    return (
+      request.pathname === browse && request.searchParams.get("q") === term
+    );
+  });
+  await page.getByRole("searchbox").fill(term);
+  const response = await pending;
+  expect(response.status()).toBe(200);
+  const id = response.headers()["x-request-id"];
+  expect(id).toMatch(/^[0-9a-f]{32}$/);
+  await expect(page.getByText("No matching models")).toBeVisible();
+  const level = await page.locator("html").getAttribute("data-log-level");
+  if (level === "INFO" || level === "DEBUG") {
+    await expect
+      .poll(() =>
+        messages.some(
+          (message) => message.includes(id) && message.includes("browser"),
+        ),
+      )
+      .toBe(true);
+  } else {
+    expect(messages.join(" ")).not.toContain(id);
+  }
+  expect(messages.join(" ")).not.toContain(term);
 });

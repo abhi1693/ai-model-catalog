@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from hashlib import sha256
 from itertools import batched
+from time import monotonic
 from uuid import uuid4
 
 from pydantic import TypeAdapter
@@ -15,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from ..console import elapsed_ms, log
 from ..database import EVENT_LABEL, Baseline, Event, HistoryRevision, database
 from ..schemas.catalog import Catalog, Offering, modalities
 from ..schemas.changes import Change, ChangePage, ChangeQuery, ChangeState, Kind
@@ -228,14 +230,17 @@ class History:
                     )
                 }
         except (SQLAlchemyError, ValueError) as exc:
-            logging.getLogger(__name__).warning(
-                "Retirement history unavailable for %s (%s)",
-                provider,
-                type(exc).__name__,
+            log(
+                "history.failed",
+                level=logging.WARNING,
+                action="retirements",
+                error=type(exc).__name__,
             )
             return {}
 
     async def record(self, catalog: Catalog, instant: datetime) -> None:
+        started = monotonic()
+        event_count = 0
         observed = instant.astimezone(UTC)
         async with AsyncSession(await database()) as db, db.begin():
             # Compare against the last committed refresh, even with multiple workers.
@@ -279,6 +284,7 @@ class History:
                 elif initialized:
                     kinds.append("listed")
                 if kinds:
+                    event_count += 1
                     db.add(
                         Event(
                             observed=observed,
@@ -327,6 +333,13 @@ class History:
                     },
                 )
             )
+
+        log(
+            "history.recorded",
+            updates=len(updates),
+            events=event_count,
+            duration_ms=elapsed_ms(started),
+        )
 
     async def read(self, query: ChangeQuery) -> ChangePage:
         if cached := await cached_history(query):

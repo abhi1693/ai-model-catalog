@@ -9,6 +9,7 @@ import type {
   Offering,
   Tariff,
 } from "../../src/api/catalog";
+import { CapabilityIcon } from "../../src/catalog/browse/capability-icon";
 import { ProviderIcon } from "../../src/catalog/providers/provider-icon";
 import { Activity, timestamp } from "../../src/catalog/changes/activity";
 import { Changes } from "../../src/catalog/changes/changes";
@@ -659,4 +660,11 @@ void test("provider artwork accepts only a local key and falls back to its own I
   assert.doesNotMatch(invalid, /other.example/);
   assert.match(invalid, /src="\/logos\/custom.svg"/);
   assert.doesNotMatch(render(<ProviderIcon id="../unknown" />), /<img/);
+});
+
+void test("capabilities without dedicated artwork keep a decorative icon", () => {
+  const markup = render(<CapabilityIcon name="citations" />);
+  assert.match(markup, /lucide-puzzle/);
+  assert.match(markup, /aria-hidden="true"/);
+  assert.notEqual(markup, render(<CapabilityIcon name="vision" />));
 });

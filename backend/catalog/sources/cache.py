@@ -15,7 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from ..database import StoredSnapshot, database
 from ..schemas.catalog import Source
 from ..schemas.snapshots import Checked, Downloaded, Receipt
-from .diagnostics import get, sync_failed
+from .diagnostics import get, sync_checked, sync_failed, sync_started
 
 # Bump when a collector changes how an unchanged document is interpreted.
 REVISION = 1
@@ -147,6 +147,7 @@ async def download[T: Downloaded](
         )
         return data
 
+    started = sync_started(name)
     cached = await previous()
     headers = {}
     # A readable older snapshot is a fallback, never a reason to skip parsing.
@@ -163,9 +164,10 @@ async def download[T: Downloaded](
             result.raise_for_status()
             snapshot = await read(result)
             await save(category, name, snapshot)
+        sync_checked(name, result.status_code, started)
         stale = False
     except FETCH_ERRORS as error:
-        sync_failed(name, error, "cache" if cached is not None else "none")
+        sync_failed(name, error, "cache" if cached is not None else "none", started)
         if cached is None:
             return Source(name=name, url=url, checked_at=None, stale=True), None
         snapshot = cached

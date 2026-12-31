@@ -1,4 +1,5 @@
 import localFont from "next/font/local";
+import { consoleSettings } from "../api/console";
 import { publicApiOrigin } from "../api/endpoints";
 import { docsUrl, origin } from "../catalog/site";
 import { Queries } from "./queries";
@@ -18,9 +19,16 @@ export const metadata = {
 export default async function Layout({ children }: { children: ReactNode }) {
   const site = await origin();
   const api = publicApiOrigin(site);
+  const { logLevel, logFormat } = consoleSettings();
   const container = process.env.CATALOG_GTM_ID;
   return (
-    <html lang="en" className={inter.variable} data-api-origin={api}>
+    <html
+      lang="en"
+      className={inter.variable}
+      data-api-origin={api}
+      data-log-level={logLevel}
+      data-log-format={logFormat}
+    >
       <head>
         {container && /^GTM-[A-Z0-9]+$/.test(container) && (
           <>

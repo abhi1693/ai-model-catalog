@@ -16,9 +16,14 @@ from tests.test_changes import START, book, sample
 async def test_valkey_pages_follow_postgres_and_survive_cache_loss(
     monkeypatch: pytest.MonkeyPatch,
     sentinel: bool,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level("DEBUG", logger="catalog")
     cache: dict[bytes, bytes] = {}
     hits: list[bytes] = []
+    unavailable = False
+    clock = 100.0
+    monkeypatch.setattr(change_cache, "monotonic", lambda: clock)
 
     async def respond(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -49,7 +54,9 @@ async def test_valkey_pages_follow_postgres_and_survive_cache_loss(
                 )
             if command.upper() == b"GET":
                 reply = b"$-1\r\n"
-                if key in cache:
+                if unavailable:
+                    reply = b"-ERR private-upstream-error\r\n"
+                elif key in cache:
                     hits.append(key)
                     data = cache[key]
                     reply = f"${len(data)}\r\n".encode() + data + b"\r\n"
@@ -81,10 +88,21 @@ async def test_valkey_pages_follow_postgres_and_survive_cache_loss(
         assert (await history.read(query)).latest_id == 1
         assert not (await history.read(ChangeQuery(kind="listed"))).items
         assert len(cache) == 3
+        unavailable = True
+        assert (await history.read(query)).latest_id == 1
+        unavailable = False
+        clock += 10
+        assert (await history.read(query)).latest_id == 1
+        assert "cache.recovered" in caplog.messages
 
         await change_cache.close_cache()
     assert (await history.read(query)).latest_id == 1
     await change_cache.close_cache()
+    for name in ("hit", "miss", "stored", "invalid", "unavailable"):
+        assert f"cache.{name}" in caplog.messages
+    assert "private-upstream-error" not in caplog.text
+    assert "catalog:changes" not in caplog.text
+    assert "127.0.0.1" not in caplog.text
 
 
 @pytest.mark.anyio

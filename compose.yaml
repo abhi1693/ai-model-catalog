@@ -1,10 +1,16 @@
+x-console: &console
+  CATALOG_LOG_LEVEL: ${CATALOG_LOG_LEVEL:-INFO}
+  CATALOG_LOG_FORMAT: ${CATALOG_LOG_FORMAT:-plain}
+
 x-database: &database
+  <<: *console
   DATABASE_URL: ${DATABASE_URL:-postgresql://catalog@postgres:5432/catalog}
   PGPASSWORD: ${POSTGRES_PASSWORD:-catalog}
 
 services:
   postgres:
     image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    command: ["postgres", "-c", "log_line_prefix=%m [%p] %qdb=%d user=%u "]
     environment:
       POSTGRES_DB: catalog
       POSTGRES_USER: catalog
@@ -44,6 +50,8 @@ services:
           path: ./backend/alembic.ini
         - action: rebuild
           path: ./backend/catalog/database.py
+        - action: rebuild
+          path: ./backend/catalog/console.py
         - action: rebuild
           path: ./backend/pyproject.toml
         - action: rebuild
@@ -94,6 +102,7 @@ services:
       target: development
     init: true
     environment:
+      <<: *console
       CATALOG_API: ${CATALOG_API:-}
       CATALOG_INTERNAL_API: http://backend:8100
       CATALOG_SITE_URL: ${CATALOG_SITE_URL:-}

@@ -1,6 +1,7 @@
 """Observe the real ASGI app through its private telemetry ports."""
 
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -258,7 +259,10 @@ def test_otlp_sends_only_sanitized_metrics_and_traces(
 
 
 def test_untrusted_methods_and_unhandled_exceptions_are_bounded(
-    remote: Remote, scrape: str, monkeypatch: pytest.MonkeyPatch
+    remote: Remote,
+    scrape: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     def broken() -> None:
         raise RuntimeError("private-error")
@@ -266,11 +270,22 @@ def test_untrusted_methods_and_unhandled_exceptions_are_bounded(
     with TestClient(api.app, raise_server_exceptions=False) as client:
         assert client.request("PRIVATE-METHOD", "/private-path").status_code == 404
         monkeypatch.setattr(api, "current_publication", broken)
-        assert client.get("/v1/browse").status_code == 500
+        response = client.get("/v1/browse")
+        assert response.status_code == 500
         report = metrics(scrape)
         assert 'http_request_method="_OTHER"' in report
         assert 'error_type="RuntimeError"' in report
         assert "private-" not in report.lower()
+    output = capsys.readouterr()
+    assert "private-" not in (output.out + output.err).lower()
+    row = next(
+        entry
+        for entry in map(json.loads, output.out.splitlines())
+        if entry["event"] == "http.request" and entry["route"] == "/v1/browse"
+    )
+    assert row["error"] == "RuntimeError" and row["level"] == "ERROR"
+    assert row["status"] == 500 and row["bytes"] == len(response.content)
+    assert row["request_id"] == response.headers["x-request-id"]
 
 
 def test_upstream_timeout_is_observable_without_recording_the_url(
@@ -296,7 +311,7 @@ def test_source_diagnostics_clear_on_success_without_exposing_content(
     remote: Remote,
     scrape: str,
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
     failure: int | None,
     reason: str,
 ) -> None:
@@ -315,8 +330,6 @@ def test_source_diagnostics_clear_on_success_without_exposing_content(
             client.portal.call(api.collect, api.app)
         report = metrics(scrape)
         assert f'error_type="{reason}",fallback="cache",source="Cerebras"' in report
-        assert f"Cerebras sync failed ({reason}, fallback=cache)" in caplog.text
-        assert "private-" not in caplog.text + report
         assert client.portal
         client.portal.call(api.collect, api.app)
         # OTLP receivers keep the last sample for several minutes. Publish an explicit recovery.
@@ -327,6 +340,15 @@ def test_source_diagnostics_clear_on_success_without_exposing_content(
         assert client.portal
         client.portal.call(api.collect, api.app)
         assert "ai_model_catalog_source_sync_failure{" not in metrics(scrape)
+    output = capsys.readouterr()
+    assert "private-" not in output.out + output.err + report
+    assert any(
+        row["event"] == "source.failed"
+        and row["source"] == "Cerebras"
+        and row["reason"] == reason
+        and row["fallback"] == "cache"
+        for row in map(json.loads, output.out.splitlines())
+    )
 
 
 @pytest.mark.parametrize("reason", ["database", "RuntimeError"])

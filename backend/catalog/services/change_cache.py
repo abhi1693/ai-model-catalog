@@ -10,6 +10,7 @@ from uuid import UUID
 
 from valkey.asyncio import Sentinel, Valkey, ValkeyError
 
+from ..console import log
 from ..schemas.changes import ChangePage, ChangeQuery
 
 _client: Valkey | None = None
@@ -57,6 +58,8 @@ def client() -> Valkey | None:
         _client = Valkey.from_url(
             url, socket_timeout=_TIMEOUT, socket_connect_timeout=_TIMEOUT
         )
+    if _client is not None:
+        log("cache.configured", mode="sentinel" if nodes else "standalone")
     return _client
 
 
@@ -66,6 +69,7 @@ async def close_cache() -> None:
     if _client:
         await _client.aclose()
         _client = None
+        log("cache.closed")
     if _sentinel:
         for node in _sentinel.sentinels:
             await node.aclose()
@@ -86,8 +90,14 @@ def available() -> bool:
 def back_off(action: str, error: Exception) -> None:
     global _retry_at
     if monotonic() >= _retry_at:
-        logging.getLogger(__name__).warning(
-            "Change cache %s failed (%s)", action, type(error).__name__
+        log(
+            "cache.unavailable",
+            level=logging.WARNING,
+            mode="sentinel" if os.getenv("VALKEY_SENTINELS") else "standalone",
+            action=action,
+            error=type(error).__name__,
+            fallback="postgresql",
+            retry_seconds=_BACKOFF,
         )
         _retry_at = monotonic() + _BACKOFF
 
@@ -111,13 +121,18 @@ async def cached_page(key: str) -> ChangePage | None:
         return None
     if probe:
         _retry_at = 0.0
-    if body:
-        try:
-            return ChangePage.model_validate_json(body)
-        except ValueError:
-            # Repair an invalid entry on the next write without disabling Valkey.
-            logging.getLogger(__name__).warning("Invalid change cache entry")
-    return None
+        log("cache.recovered")
+    if not body:
+        log("cache.miss", level=logging.DEBUG)
+        return None
+    try:
+        page = ChangePage.model_validate_json(body)
+    except ValueError:
+        # Repair an invalid entry on the next write without disabling Valkey.
+        log("cache.invalid", level=logging.WARNING, fallback="postgresql")
+        return None
+    log("cache.hit", level=logging.DEBUG)
+    return page
 
 
 async def cache_page(key: str, page: ChangePage) -> None:
@@ -128,3 +143,5 @@ async def cache_page(key: str, page: ChangePage) -> None:
             await _client.set(key, page.model_dump_json(), ex=300)
     except (ValkeyError, OSError) as error:
         back_off("write", error)
+    else:
+        log("cache.stored", level=logging.DEBUG)

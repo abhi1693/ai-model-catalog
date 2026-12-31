@@ -116,7 +116,29 @@ Configure the GA4 destination and consent settings in your own container. The si
 
 ## Monitor the API
 
-The backend exports no telemetry by default. Set the options on the **backend process** and restart it. The Compose preview leaves them unset. A failed source check still writes the source, cause and fallback to the backend log.
+### Follow console logs
+
+```bash
+docker compose logs --follow migrate backend frontend
+```
+
+Compose prints plain text at `INFO` by default. To collect structured events, set these options in `.env` and restart Compose Watch.
+
+```text
+CATALOG_LOG_FORMAT=json
+CATALOG_LOG_LEVEL=INFO
+```
+
+Choose `plain` for readable lines or `json` for one JSON object per catalog event. Outside Compose the default is `json`. The settings apply to the migration, API and web services. Reload any open browser tabs after restarting. Framework messages and Compose prefixes have their own formatting.
+
+- **Trace a request.** Find `api.request` in the browser console or web server logs. Match its `request_id` to the API’s `http.request` or the `X-Request-ID` response header. Compare the route, status and `duration_ms`. Catalog events omit query strings, provider path values, credentials and request and response bodies.
+- **Check a refresh.** Follow one `refresh_id` from `refresh.started` through the source checks, `catalog.published` and `history.recorded`. A `source.failed` warning includes the cause and the fallback. Check `stale_sources` in `refresh.finished` to see how many sources need attention.
+- **Investigate slow reads.** Set `CATALOG_LOG_LEVEL=DEBUG` to see Valkey hits and misses, full or incremental PostgreSQL reads and reuse of a serialized catalog. A `cache.unavailable` warning means the API is reading history from PostgreSQL. Look for `cache.recovered` after the next successful probe.
+- **Identify the database.** Run `docker compose logs postgres` and check the `db=` field on each error. The default catalog uses `db=catalog`. Tests that share this server use disposable databases named `catalog_test_…` and deliberately exercise failures such as missing tables.
+
+Use `WARNING` to keep warnings and errors or `ERROR` for errors alone. If console output cannot keep up, the API continues serving requests and reports the number of discarded events in `dropped` on the next line it can queue.
+
+Metrics and traces are optional. To enable them, set the exporter options below on the **backend process** and restart it. The Compose preview leaves exporters unset.
 
 ### Scrape with Prometheus
 
@@ -176,12 +198,12 @@ Mount the contents of `docs/build/` at the configured path. Serve `index.html` f
 
 ## Troubleshooting
 
-| Symptom                                             | What to check                                                                                                                                                        |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A lookup returns 404                                | Confirm the exact provider and upstream ID with [Search models](/api-reference/models/search-models/). Keep namespaces and encode query values.                      |
-| A query returns 422                                 | Inspect `detail` and check the required fields, accepted values and limits in the [API Reference](../api-reference/index.mdx).                                       |
-| Changes or RSS returns 503 while model lookups work | Check the backend logs for `Change history unavailable` and verify the data volume is writable and has free space. Preserve the database before attempting recovery. |
-| Reads return 503                                    | Check `docker compose logs backend` for upstream failures. For `Price corrections require review`, validate the [corrections file](./corrections.mdx).               |
-| The UI reports cached data                          | Inspect `sources` and [check freshness](./freshness.mdx). A successful upstream check clears that source’s warning.                                                  |
-| The API works in a terminal but the browser fails   | Compare the page origin with the site and docs settings. Check the public API host, scheme, port and network access from the browser.                                |
-| The docs home page opens but links fail             | Check the trailing slash, deployment prefix and static host’s directory index handling. Rebuild after changing public URLs.                                          |
+| Symptom                                             | What to check                                                                                                                                                                    |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A lookup returns 404                                | Confirm the exact provider and upstream ID with [Search models](/api-reference/models/search-models/). Keep namespaces and encode query values.                                  |
+| A query returns 422                                 | Inspect `detail` and check the required fields, accepted values and limits in the [API Reference](../api-reference/index.mdx).                                                   |
+| Changes or RSS returns 503 while model lookups work | Look for `history.failed` in the backend logs. Verify PostgreSQL connectivity, write access and free space. Back up the database before attempting recovery.                     |
+| Reads return 503                                    | Check `catalog.unavailable` and `refresh.failed` in the backend logs. For `Price corrections require review`, validate the [price corrections](./corrections.mdx) in PostgreSQL. |
+| The UI reports cached data                          | Inspect `sources` and [check freshness](./freshness.mdx). A successful upstream check clears that source’s warning.                                                              |
+| The API works in a terminal but the browser fails   | Compare the page origin with the site and docs settings. Check the public API host, scheme, port and network access from the browser.                                            |
+| The docs home page opens but links fail             | Check the trailing slash, deployment prefix and static host’s directory index handling. Rebuild after changing public URLs.                                                      |

@@ -4,6 +4,7 @@ import os
 from asyncio import Lock
 from datetime import date, datetime
 from decimal import Decimal
+from time import monotonic
 from typing import ClassVar
 from uuid import UUID
 
@@ -25,6 +26,8 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSON, JSONB
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlmodel import Field, SQLModel
+
+from .console import elapsed_ms, log
 
 
 class StoredSnapshot(SQLModel, table=True):
@@ -348,6 +351,7 @@ async def database() -> AsyncEngine:
     global _engine
     async with _lock:
         if _engine is None:
+            started = monotonic()
             engine = create_async_engine(
                 database_url(),
                 pool_pre_ping=True,
@@ -363,6 +367,7 @@ async def database() -> AsyncEngine:
                 await engine.dispose()
                 raise
             _engine = engine
+            log("database.ready", duration_ms=elapsed_ms(started))
         return _engine
 
 
@@ -372,3 +377,4 @@ async def close_database() -> None:
         if _engine is not None:
             await _engine.dispose()
             _engine = None
+            log("database.closed")

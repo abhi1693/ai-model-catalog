@@ -44,8 +44,21 @@ test("scan each model once per refresh, search, and inspect price history on mob
   await expect(search).toHaveValue("OSS");
   await listing.click();
   await page.getByRole("button", { name: "Price history" }).click();
-  await expect(page.getByText(/Last price change observed/)).toBeVisible();
-  await expect(page.getByRole("main")).toContainText("Input $0.50 → $0.35");
+  const history = page.getByRole("region", { name: "Price history" });
+  await expect(history.getByText("Latest", { exact: true })).toBeVisible();
+  const rates = history.getByRole("table", { name: /USD per 1M tokens/ });
+  await expect(rates.getByRole("columnheader")).toHaveText([
+    "USD per 1M tokens",
+    "Previous",
+    "New",
+    "Change",
+  ]);
+  await expect(
+    rates.getByRole("row", { name: /Input/ }).getByRole("cell"),
+  ).toHaveText(["$0.50", "$0.35", "−30%"]);
+  expect(await history.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+    0,
+  );
 });
 
 test("copy a filtered RSS subscription and retry unavailable results", async ({
@@ -196,6 +209,27 @@ test("model price history pages forward and back through verified rates", async 
   await expect(history).toContainText("Unpriced");
   await history.getByRole("button", { name: "Older changes" }).click();
   await expect(history).not.toContainText("Unpriced");
+  await expect(history).toBeFocused();
+  await expect(history.getByText("Latest", { exact: true })).toHaveCount(0);
+  await expect(history.getByText(/Latest change/)).toBeVisible();
   await history.getByRole("button", { name: "Newer changes" }).click();
   await expect(history).toContainText("Unpriced");
+});
+
+test("a route update shows the actual price change without repeating unchanged charges", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/models/huggingface/sample/rapid");
+  await page.getByRole("button", { name: "Price history" }).press("Enter");
+  const history = page.getByRole("region", { name: "Price history" });
+  await expect(history.getByText("cloud route")).toBeVisible();
+  const rates = history.getByRole("table", {
+    name: /cloud route.*USD per 1M tokens/,
+  });
+  await expect(rates.getByRole("rowheader")).toHaveText(["Input"]);
+  await expect(rates.getByRole("cell")).toHaveText(["$2.00", "$1.00", "−50%"]);
+  expect(await history.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+    0,
+  );
 });

@@ -191,7 +191,12 @@ test("the model page keeps source comparisons and history out of the way until o
     evidence.getByRole("table", { name: "Price comparison" }),
   ).toBeVisible();
   await evidence.getByRole("button", { name: "Price history" }).click();
-  await expect(evidence.getByRole("table")).toBeHidden();
+  await expect(
+    evidence.getByRole("table", { name: "Price comparison" }),
+  ).toBeHidden();
+  await expect(
+    evidence.getByRole("table", { name: /Price changes/ }),
+  ).toBeVisible();
   await expect(
     evidence.getByRole("region", { name: "Price history" }),
   ).toBeVisible();

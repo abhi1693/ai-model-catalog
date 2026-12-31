@@ -1,0 +1,226 @@
+.price-history,
+.history-links {
+  --inset: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.history-heading,
+.history-links,
+.history-pages,
+.history-summary,
+.history-date,
+.route-title,
+.route-values {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.history-heading,
+.history-links,
+.history-pages {
+  justify-content: space-between;
+  padding: 8px var(--inset);
+}
+.history-heading a,
+.price-history button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+}
+.history-heading a {
+  color: #a53f06;
+}
+.history-heading,
+.history-pages,
+.history-update button,
+.route-values {
+  font-size: 12px;
+}
+.history-summary time {
+  display: inline-block;
+}
+.history-entry,
+.history-empty,
+.history-pages,
+.history-update tbody tr + tr,
+.route-update + .route-update,
+.history-details > div + div {
+  border-top: 1px solid var(--line);
+}
+.history-empty,
+.history-date {
+  padding: 11px var(--inset);
+}
+.history-date {
+  color: var(--ink);
+  font-weight: 580;
+}
+.history-date time span {
+  color: var(--muted);
+  font-weight: 490;
+  font-size: 12px;
+}
+.history-date > span,
+.route-title span,
+.rate-drop,
+.rate-rise {
+  font-weight: 550;
+  border-radius: 5px;
+  padding: 1px 6px;
+}
+.history-date > span {
+  color: var(--accent);
+  background: #f1eeff;
+  font-size: 11px;
+}
+.history-update {
+  min-width: 0;
+}
+.history-update :is(th, td) {
+  text-align: right;
+  padding: 7px var(--inset);
+  width: 21%;
+}
+.history-update th:first-child {
+  text-align: left;
+  width: 37%;
+}
+.history-update th {
+  font-weight: 490;
+}
+.history-update thead {
+  font-size: 12px;
+  background: var(--soft);
+}
+.history-update tbody :is(th, td:nth-child(3)),
+.history-update strong {
+  font-weight: 560;
+  color: var(--ink);
+}
+.history-update td:last-child {
+  font-size: 12px;
+  font-weight: 530;
+}
+.route-title [data-action="Added"],
+.rate-drop {
+  color: #066749;
+  background: #e6f7ef;
+}
+.route-title [data-action="Removed"],
+.rate-rise {
+  color: #a02a25;
+  background: #fdefed;
+}
+.history-update button {
+  margin: 3px var(--inset) 6px;
+}
+.history-update button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.price-history dl.history-details {
+  display: block;
+  padding: 0;
+  background: none;
+}
+.history-details > div {
+  display: grid;
+  grid-template-columns: minmax(94px, 34%) minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px var(--inset);
+}
+.history-details dd {
+  margin: 0;
+  font-weight: 420;
+}
+.route-title {
+  padding: 10px var(--inset);
+}
+.route-title span {
+  font-size: 11px;
+  background: var(--soft);
+}
+.route-values {
+  padding: 0 var(--inset) 10px;
+  column-gap: 15px;
+}
+.route-values strong {
+  margin-left: 3px;
+}
+.history-pages button:has(svg:last-child) {
+  margin-left: auto;
+}
+
+@container (min-width:600px) {
+  .history-entry {
+    display: grid;
+    grid-template-columns: 130px minmax(0, 1fr);
+  }
+  .history-date {
+    flex-direction: column;
+    align-items: flex-start;
+    border-right: 1px solid var(--line);
+    gap: 6px;
+  }
+  .history-date time span {
+    display: block;
+  }
+}
+@container (max-width:599px) {
+  .history-date time span::before {
+    content: "· ";
+  }
+  .history-update > .route-update:first-child .route-title {
+    padding-top: 0;
+  }
+}
+@container (max-width: 480px) {
+  .price-history {
+    --inset: 10px;
+    font-size: 12px;
+  }
+  .history-summary {
+    flex: 1;
+  }
+  .history-heading a span {
+    display: none;
+  }
+  .history-update table {
+    font-size: 12px;
+  }
+  .history-update :is(th, td) {
+    padding-inline: 4px;
+    width: auto;
+    overflow-wrap: normal;
+  }
+  .history-update th:first-child {
+    width: auto;
+    padding-left: var(--inset);
+    overflow-wrap: anywhere;
+  }
+  .history-update :is(th, td):last-child {
+    padding-right: var(--inset);
+  }
+  .history-update thead,
+  .history-update td:last-child {
+    font-size: 11px;
+  }
+  .rate-drop,
+  .rate-rise {
+    padding-inline: 3px;
+  }
+  .route-values span:first-child {
+    flex-basis: 100%;
+  }
+}
+@container (max-width: 320px) {
+  .price-history {
+    --inset: 7px;
+  }
+  .history-update :is(th, td) {
+    padding-inline: 3px;
+    font-size: 11px;
+  }
+}

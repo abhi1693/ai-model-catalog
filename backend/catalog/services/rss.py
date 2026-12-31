@@ -7,7 +7,7 @@ from html import escape
 from urllib.parse import quote, urlencode
 from xml.etree import ElementTree as xml
 
-from ..schemas.changes import ChangeDetail, ChangeFilters, ChangePage, Kind
+from ..schemas.changes import ChangeFilters, ChangePage, ChangeValue, Kind
 from .publication import Document
 
 TITLES: dict[Kind, str] = {
@@ -26,7 +26,7 @@ def add(parent: xml.Element, name: str, value: str, **attrs: str) -> None:
     xml.SubElement(parent, name, attrs).text = ILLEGAL.sub("", value)
 
 
-def description(row: ChangeDetail) -> str:
+def description(row: ChangeValue) -> str:
     body = row.after or ("Unpriced" if row.unit else "Removed")
     if row.before:
         body = (
@@ -94,7 +94,10 @@ def feed(
         add(item, "pubDate", format_datetime(event.observed_at, usegmt=True))
         for kind in event.kinds:
             add(item, "category", TITLES[kind])
-        parts = [escape(identity), *(description(d) for d in event.details)]
+        parts = [escape(identity)]
+        for detail in event.details:
+            parts.append(description(detail))
+            parts.extend(description(value) for value in detail.route_changes)
         add(item, "description", "<br>".join(parts))
     body = xml.tostring(root, encoding="utf-8", xml_declaration=True)
     return Document(body, sha256(body).hexdigest())

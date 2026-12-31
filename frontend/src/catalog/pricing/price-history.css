@@ -224,3 +224,49 @@
     font-size: 11px;
   }
 }
+
+/* Give high-precision prices their own line so all digits stay together. */
+.history-update .precise-rates :is(th, td) {
+  width: auto;
+}
+.history-update .precise-rates td {
+  overflow-wrap: normal;
+}
+@container (max-width: 720px) {
+  .precise-rates,
+  .precise-rates thead,
+  .precise-rates tbody {
+    display: block;
+  }
+  .precise-rates tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 5px var(--inset);
+  }
+  .history-update .precise-rates tr :is(th, td) {
+    padding: 2px 0;
+  }
+  .precise-rates thead th:first-child {
+    grid-column: 1 / -1;
+  }
+  .precise-rates thead th:not(:first-child) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .precise-rates td:last-child {
+    grid-area: 1 / 2;
+  }
+  .history-update .precise-rates td[data-label] {
+    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
+  }
+  .precise-rates td[data-label]::before {
+    content: attr(data-label) / "";
+    float: left;
+    color: var(--muted);
+    font-weight: 450;
+  }
+}

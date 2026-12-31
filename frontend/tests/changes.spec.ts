@@ -229,6 +229,19 @@ test("a route update shows the actual price change without repeating unchanged c
   });
   await expect(rates.getByRole("rowheader")).toHaveText(["Input"]);
   await expect(rates.getByRole("cell")).toHaveText(["$2.00", "$1.00", "−50%"]);
+  const precise = history.getByRole("group", { name: "nano route" });
+  for (const amount of ["$0.000000000123456", "$0.000000000246912", "+100%"]) {
+    const value = precise.getByText(amount, { exact: true });
+    await expect(value).toBeVisible();
+    expect(
+      await value.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set(Array.from(range.getClientRects(), (rect) => rect.top))
+          .size;
+      }),
+    ).toBe(1);
+  }
   expect(await history.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
     0,
   );

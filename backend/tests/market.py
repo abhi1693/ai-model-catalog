@@ -156,7 +156,17 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
                             "provider": "cloud",
                             "status": "live",
                             "pricing": {"input": 2 if previous else 1, "output": 4},
-                        }
+                        },
+                        {
+                            "provider": "nano",
+                            "status": "live",
+                            "pricing": {
+                                "input": (
+                                    0.000000000123456 if previous else 0.000000000246912
+                                ),
+                                "output": 4,
+                            },
+                        },
                     ],
                 }
             ]

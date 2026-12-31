@@ -65,9 +65,12 @@ function Rates({
       </div>
     );
   }
-  const name = route ? route.label : "Price changes";
+  const name = (route ? route.label : "Price changes") + " in USD " + unit;
+  const precise = rows.some(
+    (row) => (row.before ?? "").length > 9 || (row.after ?? "").length > 9,
+  );
   return (
-    <table aria-label={name + " in USD " + unit}>
+    <table aria-label={name} className={precise ? "precise-rates" : undefined}>
       <thead>
         <tr>
           <th scope="col">USD {unit}</th>
@@ -80,8 +83,8 @@ function Rates({
         {rows.map((row) => (
           <tr key={row.label}>
             <th scope="row">{row.label}</th>
-            <td>{row.before ?? "Unpriced"}</td>
-            <td>{row.after ?? "Unpriced"}</td>
+            <td data-label="Previous">{row.before ?? "Unpriced"}</td>
+            <td data-label="New">{row.after ?? "Unpriced"}</td>
             <td>
               <Difference {...row} />
             </td>

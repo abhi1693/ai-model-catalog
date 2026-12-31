@@ -43,7 +43,7 @@ export function CopyField({
   return (
     <Button
       className="copy-field"
-      aria-label={"Copy " + subject}
+      aria-label={"Copy " + subject + " " + value}
       aria-describedby={hint}
       onClick={copy}
     >

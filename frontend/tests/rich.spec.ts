@@ -325,9 +325,9 @@ test("the model page uses desktop space, puts developer links first and keeps it
   await expect(
     page.getByRole("link", { name: "JSON", exact: true }),
   ).toBeInViewport();
-  await expect(page.getByRole("button", { name: "Copy model ID" })).toHaveText(
-    /gpt-oss-120b/,
-  );
+  const copyId = page.getByRole("button", { name: "Copy model ID" });
+  await expect(copyId).toHaveText(/gpt-oss-120b/);
+  await expect(copyId).toHaveAccessibleName("Copy model ID gpt-oss-120b");
   await expect(
     page.getByRole("button", { name: "Copy canonical ID" }),
   ).toContainText("openai/gpt-oss-120b");

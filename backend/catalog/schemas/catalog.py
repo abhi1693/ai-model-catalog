@@ -107,7 +107,15 @@ class ModelMetadata(Record):
     temperature: bool | None = None
 
 
+IconKey = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")]
+
+
 class ProviderInfo(Record):
+    icon_key: IconKey | None = Field(
+        default=None,
+        exclude_if=lambda key: key is None,
+        description="Optional local artwork key. Defaults to the provider ID.",
+    )
     id: str
     name: str
     doc: str | None = None
@@ -157,6 +165,9 @@ class Offering(NoticeEvidence, PricingInfo):
     )
     provider: str
     provider_name: str
+    provider_icon_key: IconKey | None = Field(
+        default=None, exclude_if=lambda key: key is None
+    )
     upstream_id: str
     model_type: str | None = None
     access: Access = "api"

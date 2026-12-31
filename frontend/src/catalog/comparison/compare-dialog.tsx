@@ -87,7 +87,10 @@ export function CompareDialog({
               {models.map((m) => (
                 <th scope="col" key={key(m)}>
                   <div>
-                    <ProviderIcon id={m.provider} />
+                    <ProviderIcon
+                      id={m.provider}
+                      iconKey={m.provider_icon_key}
+                    />
                     {m.provider_name}
                   </div>
                   <a href={modelPath(m)}>{m.name}</a>

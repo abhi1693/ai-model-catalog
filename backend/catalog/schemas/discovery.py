@@ -7,6 +7,7 @@ from .base import Record, bounds
 from .catalog import (
     Access,
     Catalog,
+    IconKey,
     Offering,
     ProviderInfo,
     Source,
@@ -51,6 +52,7 @@ class Page(Record):
 
 
 class Provider(Record):
+    icon_key: IconKey | None = Field(default=None, exclude_if=lambda key: key is None)
     source_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     id: str
     name: str

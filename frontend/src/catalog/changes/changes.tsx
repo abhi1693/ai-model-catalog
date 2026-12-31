@@ -50,6 +50,7 @@ export function Changes({
       },
     },
   );
+  const icons = (data ?? initial)?.provider_icons;
   const providers = [
     ...new Set([
       ...(data?.providers ?? initial?.providers ?? []),
@@ -117,7 +118,9 @@ export function Changes({
               ["", "All providers"],
               ...providers.map((id): [string, string] => [id, id]),
             ]}
-            renderIcon={(id) => (id ? <ProviderIcon id={id} /> : null)}
+            renderIcon={(id) =>
+              id ? <ProviderIcon id={id} iconKey={icons?.[id]} /> : null
+            }
             search={{ label: "Search providers", empty: "No providers found" }}
           />
           <Picker
@@ -182,7 +185,7 @@ export function Changes({
         </div>
       ) : (
         <div aria-busy={isFetching}>
-          <Activity items={data.items} kind={filters.kind} />
+          <Activity items={data.items} kind={filters.kind} icons={icons} />
         </div>
       )}
       {(!!pages.length || data?.has_more) && (

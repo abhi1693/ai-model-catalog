@@ -79,7 +79,7 @@ class SourceRegistry:
                 not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._ -]*", feed.name)
                 or feed.name.casefold() in names
             ):
-                raise ValueError("Source names must be distinct safe filenames")
+                raise ValueError("Source names must be distinct and valid")
             names.add(feed.name.casefold())
             urls = [feed.url]
             if isinstance(feed, NoticeFeed) and feed.document_url:

@@ -1,7 +1,6 @@
 """Retain authoritative notices separately from the current list of offerings."""
 
 from collections.abc import Mapping
-from pathlib import Path
 
 from ..schemas.snapshots import Announcements, Notice, Snapshot
 from ..services.history import History
@@ -9,8 +8,7 @@ from ..services.history import History
 NOTICE_REVISION = 2
 
 
-def retain_notices(
-    path: Path,
+async def retain_notices(
     provider: str,
     url: str,
     previous: Snapshot | Announcements | None,
@@ -23,7 +21,7 @@ def retain_notices(
         or not previous.receipt
         or previous.receipt.revision < NOTICE_REVISION
     ):
-        known.update(History(path).retirements(provider, url))
+        known.update(await History().retirements(provider, url))
         if isinstance(previous, Snapshot):
             for model in previous.models:
                 if model.notice_source == url and model.retirement:

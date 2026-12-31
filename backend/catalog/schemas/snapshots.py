@@ -1,4 +1,4 @@
-"""Validated source data kept on disk between successful refreshes."""
+"""Validated source data kept in PostgreSQL between successful refreshes."""
 
 from datetime import date, datetime
 from typing import Literal, Self

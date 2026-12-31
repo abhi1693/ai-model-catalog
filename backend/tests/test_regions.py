@@ -1,6 +1,5 @@
 import asyncio
 from decimal import Decimal
-from pathlib import Path
 
 import httpx
 
@@ -12,16 +11,12 @@ from tests.bedrock import pricelist
 from tests.test_estimates import quote
 
 
-def test_bedrock_routes_keep_sku_effective_terms_and_channels_separate(
-    tmp_path: Path,
-) -> None:
+def test_bedrock_routes_keep_sku_effective_terms_and_channels_separate() -> None:
     assert DEFAULT_SOURCES.regions
     east = next(feed for feed in DEFAULT_SOURCES.regions if "/us-east-1/" in feed.url)
     key = "openai.gpt-oss-120b"
 
-    async def directory(
-        _client: httpx.AsyncClient, _path: Path, _direct: frozenset[str]
-    ) -> Catalog:
+    async def directory(_client: httpx.AsyncClient, _direct: frozenset[str]) -> Catalog:
         rows = [
             listing(
                 "amazon-bedrock",
@@ -39,7 +34,6 @@ def test_bedrock_routes_keep_sku_effective_terms_and_channels_separate(
     def read(data: object) -> Catalog:
         return asyncio.run(
             refresh(
-                tmp_path,
                 httpx.MockTransport(lambda r: httpx.Response(200, json=data)),
                 sources=sources,
             )

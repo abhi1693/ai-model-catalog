@@ -32,10 +32,14 @@ class ProviderIndex(BaseModel):
     providers: dict[str, ProviderIndexEntry] = Field(min_length=1)
 
 
-class Directory(Checked):
+class DirectoryContents(Record):
     etag: str | None
     hashes: dict[str, str]
     blocks: dict[str, ProviderBlock] = Field(min_length=1)
+
+
+class Directory(Checked, DirectoryContents):
+    """A validated provider directory and its independent verification time."""
 
 
 class Labs(Downloaded):

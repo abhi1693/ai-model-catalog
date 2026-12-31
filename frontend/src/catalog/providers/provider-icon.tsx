@@ -130,7 +130,9 @@ const palette = [115, 143, 163, 181, 196, 222, 255, 303, 337, 355];
 function tint(id: string) {
   let sum = 0;
   for (const ch of id) sum = (sum * 31 + ch.charCodeAt(0)) >>> 0;
-  const degrees = tones[id] ?? palette[sum % palette.length];
+  const degrees = Object.hasOwn(tones, id)
+    ? tones[id]
+    : palette[sum % palette.length];
   return (
     "brightness(0) saturate(100%) invert(40%) sepia(84%) saturate(1875%) hue-rotate(" +
     degrees +
@@ -138,23 +140,34 @@ function tint(id: string) {
   );
 }
 
-export function ProviderIcon({ id }: { id: Provider["id"] }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <Building2 aria-hidden className="logo" />;
-  const brand = colored[id];
-  const src = brand?.src ?? "/logos/" + encodeURIComponent(id) + ".svg";
+const localKey = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+export function ProviderIcon({
+  id,
+  iconKey,
+}: {
+  id: Provider["id"];
+  iconKey?: Provider["icon_key"];
+}) {
+  const [failed, setFailed] = useState<string>();
+  const key =
+    typeof iconKey === "string" && localKey.test(iconKey) ? iconKey : id;
+  if (!localKey.test(key) || failed === key)
+    return <Building2 aria-hidden className="logo" />;
+  const brand = Object.hasOwn(colored, key) ? colored[key] : undefined;
+  const src = brand?.src ?? "/logos/" + encodeURIComponent(key) + ".svg";
   return (
     <Image
       unoptimized
       className="logo"
       src={src}
-      style={brand ? undefined : { filter: tint(id) }}
+      style={brand ? undefined : { filter: tint(key) }}
       width={20}
       height={20}
       loading="lazy"
       decoding="async"
       alt=""
-      onError={() => setFailed(true)}
+      onError={() => setFailed(key)}
     />
   );
 }

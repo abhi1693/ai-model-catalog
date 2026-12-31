@@ -31,7 +31,7 @@ def test_per_model_price_expiry_follows_the_clock_and_propagates() -> None:
     static = offering()
     static.upstream_id = "org/constant"
     raw = Catalog(models=[flash, other, static], sources=[])
-    initial = Publication(raw, b"[]", AT)
+    initial = Publication(raw, [], AT)
     peak = datetime(2027, 1, 4, 1, tzinfo=UTC)
     assert initial.until == peak
     first, second, third = initial.catalog.models
@@ -45,7 +45,7 @@ def test_per_model_price_expiry_follows_the_clock_and_propagates() -> None:
     shard = Shard.model_validate_json(initial.shard("deepseek")[1].body)
     assert shard.models[0].valid_until == peak
     assert quote(first, at=AT, input_tokens=1).valid_until == peak
-    new = Publication(raw, b"[]", peak)
+    new = Publication(raw, [], peak)
     after = new.catalog.models[0]
     assert after.prices and after.prices.input == Decimal(1)
     assert after.valid_until == peak.replace(hour=4)
@@ -118,7 +118,7 @@ def test_partial_primary_pricing_is_visible_in_every_public_projection() -> None
             ),
         ],
     )
-    publication = Publication(Catalog(models=[item], sources=[]), b"[]", AT)
+    publication = Publication(Catalog(models=[item], sources=[]), [], AT)
     (entry,) = publication.catalog.models
     (summary,) = search(publication.view(), SearchFilters(priced=True)).results
     for m in (entry, summary, preview(entry)):
@@ -188,7 +188,7 @@ def test_aliases_converge_in_listings_metadata_and_filters() -> None:
             modalities={"output": [kind + "s", kind]},
         )
         assert metadata.type == kind and metadata.modalities == {"output": [kind]}
-        index = Publication(Catalog(models=[entry], sources=[]), b"[]", AT).view()
+        index = Publication(Catalog(models=[entry], sources=[]), [], AT).view()
         assert search(index, SearchFilters(type=[kind], output=[kind])).total == 1
 
 
@@ -304,7 +304,7 @@ def test_text_placeholder_does_not_override_embedding_output_in_search_or_shards
             outputs=["text"],
         )
     )
-    read = Publication(Catalog(models=models, sources=[]), b"[]", AT)
+    read = Publication(Catalog(models=models, sources=[]), [], AT)
     assert {
         m.upstream_id
         for m in search(read.view(), SearchFilters(output=["embedding"])).results
@@ -322,7 +322,7 @@ def test_search_returns_the_retirement_date_on_both_sides_of_shutdown() -> None:
     row.retirement = AT.date()
     row.status = "deprecated"
     for instant, status in ((AT.replace(day=3), "deprecated"), (AT, "retired")):
-        current = Publication(Catalog(models=[row], sources=[]), b"[]", instant)
+        current = Publication(Catalog(models=[row], sources=[]), [], instant)
         (summary,) = search(current.view(), SearchFilters()).results
         assert summary.status == status
         assert summary.model_dump(mode="json")["retirement"] == "2027-01-04"

@@ -1,6 +1,7 @@
 """Shared, read-only queries for HTTP, web agents and MCP."""
 
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from decimal import Decimal
 from functools import cached_property
 from typing import Literal
@@ -39,7 +40,7 @@ def overview(catalog: Catalog, provider: str, rows: list[Offering]) -> Overview 
     if not rows:
         return None
     info = catalog.provider_info.get(provider) or ProviderInfo(
-        id=provider, name=rows[0].provider_name
+        id=provider, name=rows[0].provider_name, icon_key=rows[0].provider_icon_key
     )
     return Overview(
         **info.model_dump(),
@@ -59,6 +60,7 @@ def providers(catalog: Catalog) -> list[Provider]:
             groups[m.provider] = Provider(
                 id=m.provider,
                 name=m.provider_name,
+                icon_key=m.provider_icon_key,
                 count=0,
                 source_id=(
                     info.source_id if info and info.source_id != m.provider else None
@@ -145,19 +147,13 @@ def visible(
     )
 
 
-def exact(catalog: Catalog, provider: str, upstream_id: str) -> Offering:
-    for m in catalog.models:
-        if m.provider == provider and m.upstream_id == upstream_id:
-            return m
-    raise ValueError(
-        "Unknown provider or upstream_id. Use search_models for exact IDs."
-    )
-
-
-def replacements(catalog: Catalog, provider: str, upstream_id: str) -> ReplacementInfo:
+def replacements(
+    index: "BrowseIndex", provider: str, upstream_id: str
+) -> ReplacementInfo:
+    catalog = index.catalog
     if notice := catalog.removed_notices.get((provider, upstream_id)):
         return notice
-    m = exact(catalog, provider, upstream_id)
+    m = index.exact(provider, upstream_id)
     return ReplacementInfo(
         provider=m.provider,
         upstream_id=m.upstream_id,
@@ -169,14 +165,6 @@ def replacements(catalog: Catalog, provider: str, upstream_id: str) -> Replaceme
         notice_last_seen=m.notice_last_seen,
         sources=select(catalog, [m]).sources,
     )
-
-
-def compare(catalog: Catalog, ids: list[str]) -> Catalog:
-    selected = []
-    for key in ids:
-        provider, _, model = key.partition("/")
-        selected.append(exact(catalog, provider, model))
-    return select(catalog, selected)
 
 
 def searchable(m: Offering) -> str:
@@ -262,14 +250,61 @@ class BrowseIndex:
         self.plans = plans
         self.providers = providers(catalog)
         self.groups: dict[str, list[Offering]] = defaultdict(list)
-        self.by_id = {}
-        for m in catalog.models:
+        self.by_id: dict[tuple[str, str], Offering] = {}
+        self._orders: dict[tuple[SortColumn, bool], list[int]] = {}
+        self.positions: dict[str, list[int]] = defaultdict(list)
+        for pos, m in enumerate(catalog.models):
+            self.positions[m.provider].append(pos)
             self.groups[m.provider].append(m)
             self.by_id[m.provider, m.upstream_id] = m
 
+    def exact(self, provider: str, upstream_id: str) -> Offering:
+        try:
+            return self.by_id[provider, upstream_id]
+        except KeyError:
+            raise ValueError(
+                "Unknown provider or upstream_id. Use search_models for exact IDs."
+            ) from None
+
     @cached_property
-    def terms(self) -> dict[tuple[str, str], str]:
-        return {key: searchable(m) for key, m in self.by_id.items()}
+    def terms(self) -> list[str]:
+        return [searchable(m) for m in self.catalog.models]
+
+    @cached_property
+    def contexts(self) -> list[int]:
+        return [m.context or 0 for m in self.catalog.models]
+
+    @cached_property
+    def categories(self) -> dict[tuple[str, str], set[int]]:
+        """Index only values present in this view, never user-supplied filters."""
+        groups: dict[tuple[str, str], set[int]] = defaultdict(set)
+        for pos, m in enumerate(self.catalog.models):
+            if m.model_type:
+                groups["type", m.model_type].add(pos)
+            for value in m.inputs:
+                groups["input", value].add(pos)
+            for value in m.outputs:
+                groups["output", value].add(pos)
+            for name, enabled in m.capabilities.items():
+                if enabled:
+                    groups["capability", name].add(pos)
+            for name, enabled in m.parameters.items():
+                if enabled:
+                    groups["parameter", name].add(pos)
+            if m.details:
+                for name in m.details.protocols:
+                    groups["protocol", name].add(pos)
+        return groups
+
+    def ordered(self, column: SortColumn, descending: bool) -> list[int]:
+        # Only the six public sort columns and two directions become keys.
+        # Search terms, selected providers and pagination never grow this cache.
+        key = column, descending
+        if key not in self._orders:
+            self._orders[key] = ordered(
+                self.catalog.models, range(len(self.catalog.models)), column, descending
+            )
+        return self._orders[key]
 
     @cached_property
     def deprecated(self) -> list[Offering]:
@@ -316,72 +351,92 @@ class BrowseIndex:
         )
 
 
-def filtered(index: BrowseIndex, f: BrowseFilters) -> list[Offering]:
-    catalog = index.catalog
-    scoped = index.groups.get(f.provider, []) if f.provider else catalog.models
-    if f.deprecated:
-        models = (
-            [m for m in index.deprecated if m.provider == f.provider]
-            if f.provider
-            else index.deprecated
-        )
-    else:
-        models = scoped
-    sort, descending = f.sort, f.descending
+def ordered(
+    models: list[Offering],
+    positions: Sequence[int],
+    column: SortColumn,
+    descending: bool,
+) -> list[int]:
+    # A stable sort preserves upstream order on ties, with unknown values last.
+    known = []
+    missing = []
+    for pos in positions:
+        value = sort_value(models[pos], column)
+        if value is None:
+            missing.append(pos)
+        else:
+            known.append((value, pos))
+    known.sort(key=lambda pair: pair[0], reverse=descending)
+    return [pos for _, pos in known] + missing
+
+
+def category_matches(index: BrowseIndex, f: BrowseFilters) -> set[int] | None:
+    criteria = {
+        "input": values(f.input),
+        "output": values(f.output),
+        "capability": set(f.capability),
+        "parameter": set(f.parameter),
+    }
+    if f.protocol:
+        criteria["protocol"] = {f.protocol}
+    groups = [
+        index.categories.get((key, value), set())
+        for key, choices in criteria.items()
+        for value in choices
+    ]
+    # Model types are alternatives. Every other requested feature is required.
     types = values(f.type)
-    inputs = values(f.input)
-    outputs = values(f.output)
-    term = f.q.casefold()
-    if (
-        term
-        or f.status
-        or f.capability
-        or types
-        or inputs
-        or outputs
-        or f.parameter
-        or f.protocol
-        or f.min_context
-        or f.open_weights is not None
-        or f.priced is not None
-        or f.canonical_id
-    ):
-        matches = [
-            m
-            for m in models
-            if (not term or term in index.terms[m.provider, m.upstream_id])
-            and (not f.status or m.status == f.status)
-            and (not f.capability or all(m.capabilities.get(c) for c in f.capability))
-            and (not types or "all" in types or m.model_type in types)
-            and (not inputs or inputs.issubset(m.inputs))
-            and (not outputs or outputs.issubset(m.outputs))
-            and (not f.parameter or all(m.parameters.get(k) for k in f.parameter))
-            and (not f.protocol or (m.details and f.protocol in m.details.protocols))
-            and (not f.min_context or (m.context or 0) >= f.min_context)
-            and (f.open_weights is None or m.open_weights == f.open_weights)
-            and (f.priced is None or (m.has_rates or m.prices is not None) == f.priced)
-            and (not f.canonical_id or m.canonical_id == f.canonical_id)
+    if types and "all" not in types:
+        groups.append(
+            set[int]().union(*(index.categories.get(("type", t), set()) for t in types))
+        )
+    if not groups:
+        return None
+    groups.sort(key=len)
+    return groups[0] if len(groups) == 1 else groups[0].intersection(*groups[1:])
+
+
+def page_rows(index: BrowseIndex, f: BrowseFilters) -> tuple[list[Offering], int]:
+    models = index.catalog.models
+    positions: Sequence[int] = (
+        index.positions.get(f.provider, []) if f.provider else range(len(models))
+    )
+    sort = f.sort
+    if sort and not (f.provider or f.q or f.deprecated):
+        positions = index.ordered(sort, f.descending)
+        sort = None
+    if f.deprecated:
+        positions = [
+            i for i in positions if models[i].status in {"deprecated", "retired"}
         ]
-    else:
-        matches = models
+    if term := f.q.casefold():
+        terms = index.terms
+        positions = [i for i in positions if term in terms[i]]
+    if (allowed := category_matches(index, f)) is not None:
+        positions = [i for i in positions if i in allowed]
+    if minimum := f.min_context:
+        contexts = index.contexts
+        positions = [i for i in positions if contexts[i] >= minimum]
+    if canonical := f.canonical_id:
+        positions = [i for i in positions if models[i].canonical_id == canonical]
+    if status := f.status:
+        positions = [i for i in positions if models[i].status == status]
+    if (weights := f.open_weights) is not None:
+        positions = [i for i in positions if models[i].open_weights == weights]
+    if (priced := f.priced) is not None:
+        positions = [
+            i
+            for i in positions
+            if (models[i].has_rates or models[i].prices is not None) == priced
+        ]
     if sort:
-        # Unknown rates and limits belong at the end in either direction.
-        known = []
-        missing = []
-        for m in matches:
-            value = sort_value(m, sort)
-            if value is None:
-                missing.append(m)
-            else:
-                known.append((value, m))
-        known.sort(key=lambda pair: pair[0], reverse=descending)
-        matches = [m for _, m in known] + missing
-    return matches
+        positions = ordered(models, positions, sort, f.descending)
+    page = positions[f.offset : f.offset + f.limit]
+    return [models[i] for i in page], len(positions)
 
 
 def browse(index: BrowseIndex, f: BrowseFilters) -> BrowsePage:
-    matches = filtered(index, f)
-    rows = matches[f.offset : f.offset + f.limit]
+    rows, total = page_rows(index, f)
     targets = dict.fromkeys((m.provider, key) for m in rows for key in m.replacements)
     related = (
         [index.by_id[key] for key in targets if key in index.by_id] if targets else []
@@ -396,17 +451,16 @@ def browse(index: BrowseIndex, f: BrowseFilters) -> BrowsePage:
                 if f.provider
                 else None
             ),
-            "total": len(matches),
+            "total": total,
         }
     )
 
 
 def search(index: BrowseIndex, filters: SearchFilters) -> Page:
-    matches = filtered(index, filters)
-    end = filters.offset + filters.limit
+    rows, total = page_rows(index, filters)
     return Page(
-        total=len(matches),
-        has_more=end < len(matches),
+        total=total,
+        has_more=filters.offset + filters.limit < total,
         sources=index.catalog.sources,
         results=[
             Summary(
@@ -428,6 +482,6 @@ def search(index: BrowseIndex, filters: SearchFilters) -> Page:
                 output_usd_per_million=str(m.prices.output) if m.prices else None,
                 source=m.price_source or m.source,
             )
-            for m in matches[filters.offset : end]
+            for m in rows
         ],
     )

@@ -1,6 +1,5 @@
 import json
 from decimal import Decimal
-from pathlib import Path
 
 import httpx
 import pytest
@@ -447,18 +446,14 @@ def test_deepinfra_uses_billed_video_direction_and_checks_resolutions() -> None:
     ).total == Decimal("1.20")
 
 
-def test_deepinfra_notices_mark_exact_directory_id_from_the_same_snapshot(
-    tmp_path: Path,
-) -> None:
+def test_deepinfra_notices_mark_exact_directory_id_from_the_same_snapshot() -> None:
     import asyncio
 
     from catalog.services.refresh import refresh
     from catalog.sources.deepinfra import feed
     from catalog.sources.listings import listing
 
-    async def directory(
-        _client: httpx.AsyncClient, _path: Path, _direct: frozenset[str]
-    ) -> Catalog:
+    async def directory(_client: httpx.AsyncClient, _direct: frozenset[str]) -> Catalog:
         return Catalog(
             models=[
                 listing("deepinfra", "DeepInfra", "https://example.com", "old", [])
@@ -487,7 +482,6 @@ def test_deepinfra_notices_mark_exact_directory_id_from_the_same_snapshot(
     for i in range(2):
         catalog = asyncio.run(
             refresh(
-                tmp_path,
                 httpx.MockTransport(fetch),
                 sources=SourceRegistry(providers=(feed,), directories=(directory,)),
             )

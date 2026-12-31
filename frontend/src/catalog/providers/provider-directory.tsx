@@ -48,13 +48,13 @@ export function ProviderDirectory({
               <Skeleton />
             </div>
           ))}
-        {rows.map(({ id, name, count }) => (
+        {rows.map(({ id, name, count, icon_key }) => (
           <Link
             key={id}
             prefetch={false}
             href={"/providers/" + encodeURIComponent(id)}
           >
-            <ProviderIcon id={id} />
+            <ProviderIcon id={id} iconKey={icon_key} />
             <strong>{name}</strong>
             <span>
               {count} {count === 1 ? "model" : "models"}

@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 from decimal import Decimal
-from pathlib import Path
 
 import httpx
 import pytest
@@ -190,15 +189,13 @@ def test_unverified_lyria_row_does_not_affect_the_other_model(
     assert quote(pro, requests=2).total == Decimal("0.19")
 
 
-def test_gemini_reparses_the_shared_table_before_reusing_its_etag(
-    tmp_path: Path,
-) -> None:
+def test_gemini_reparses_the_shared_table_before_reusing_its_etag() -> None:
     old = SourceRegistry(providers=(replace(gemini.feed, revision=2),))
     current = SourceRegistry(providers=(gemini.feed,))
     headers = {"etag": '"pricing"'}
-    read(tmp_path, old, {gemini.URL: httpx.Response(200, text=LYRIA, headers=headers)})
+    read(old, {gemini.URL: httpx.Response(200, text=LYRIA, headers=headers)})
     updated = httpx.Response(200, text=LYRIA + LYRIA_SHARED, headers=headers)
-    catalog = read(tmp_path, current, {gemini.URL: updated})
+    catalog = read(current, {gemini.URL: updated})
     assert "If-None-Match" not in updated.request.headers
     assert {m.upstream_id for m in catalog.models} == {
         "lyria-4",
@@ -206,10 +203,10 @@ def test_gemini_reparses_the_shared_table_before_reusing_its_etag(
         "lyria-3-pro-preview",
     }
     same = httpx.Response(304)
-    cached = read(tmp_path, current, {gemini.URL: same})
+    cached = read(current, {gemini.URL: same})
     assert same.request.headers["If-None-Match"] == '"pricing"'
     assert cached.models == catalog.models
-    failed = read(tmp_path, current, {gemini.URL: httpx.Response(503)})
+    failed = read(current, {gemini.URL: httpx.Response(503)})
     assert failed.models == catalog.models and failed.sources[0].stale
     assert failed.sources[0].checked_at == cached.sources[0].checked_at
 

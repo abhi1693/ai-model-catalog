@@ -44,7 +44,7 @@ export function ModelRow({
           )
         ) : (
           <div className="line">
-            <ProviderIcon id={m.provider} />
+            <ProviderIcon id={m.provider} iconKey={m.provider_icon_key} />
             <span title={m.provider_name}>{m.provider_name}</span>
           </div>
         )}

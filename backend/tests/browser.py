@@ -4,18 +4,20 @@ import asyncio
 import hashlib
 import json
 import os
+import signal
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Unpack
 
 import httpx
 import uvicorn
 
 from catalog.api import application
+from catalog.database import close_database
 from catalog.schemas.catalog import Catalog
+from catalog.services.catalog_store import publish
 from catalog.services.history import History
+from catalog.services.refresh import refresh
 from catalog.sources import cerebras, openrouter
 from catalog.sources.models_dev import endpoints
 from catalog.sources.models_dev.parser import (
@@ -28,6 +30,7 @@ from catalog.sources.models_dev.parser import (
 from catalog.sources.notices import anthropic, gemini, openai
 from tests.market import market
 from tests.notice_fixtures import CLAUDE, GOOGLE
+from tests.postgres import migrate, postgres
 
 CHAT = "chat-completions"
 GPT_OSS = "openai/gpt-oss-120b"
@@ -369,9 +372,9 @@ def upstreams(*, previous: bool = False) -> httpx.MockTransport:
     return httpx.MockTransport(respond)
 
 
-def price_history(snapshot_dir: Path) -> None:
+async def price_history() -> None:
     """Exercise both cursor sizes using verified, multi-field OpenRouter changes."""
-    history = History(snapshot_dir)
+    history = History()
     for step in range(1, 23):
         record = {
             "id": "test/model-0",
@@ -384,16 +387,32 @@ def price_history(snapshot_dir: Path) -> None:
             },
         }
         models = openrouter.feed.parse(json.dumps({"data": [record]}).encode())
-        history.record(Catalog(models=models, sources=[]), datetime.now(UTC))
+        await history.record(Catalog(models=models, sources=[]), datetime.now(UTC))
 
 
 if __name__ == "__main__":
-    with TemporaryDirectory() as snapshots:
-        application.DATA = Path(snapshots)
+    with postgres() as url:
+        os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)
+
+        for name in tuple(os.environ):
+            if name.startswith("VALKEY_"):
+                del os.environ[name]
         application.transport = upstreams(previous=True)
-        asyncio.run(application.collect(application.app))
-        price_history(application.DATA)
+
+        async def seed() -> None:
+            initial = await refresh(application.transport)
+            await publish(initial)
+            await History().record(initial, datetime.now(UTC))
+            await price_history()
+            await close_database()
+
+        migrate()
+        asyncio.run(seed())
+
         application.transport = upstreams()
+        # Uvicorn replays SIGTERM after its graceful shutdown. Let the temporary
+        # PostgreSQL context stop the child process before this interpreter exits.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         uvicorn.run(
             application.app,
             host="127.0.0.1",

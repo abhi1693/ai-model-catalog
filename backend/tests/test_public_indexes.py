@@ -1,7 +1,6 @@
 """Provider indexes and shutdown notices use API IDs, including aliases."""
 
 from datetime import UTC, date, datetime
-from pathlib import Path
 
 import httpx
 import pytest
@@ -14,9 +13,7 @@ from tests.notice_fixtures import GROQ, MISTRAL, TOGETHER
 from tests.test_sources import read
 
 
-async def directory(
-    _client: httpx.AsyncClient, _path: Path, direct: frozenset[str]
-) -> Catalog:
+async def directory(_client: httpx.AsyncClient, direct: frozenset[str]) -> Catalog:
     assert "mistral" not in direct
     return Catalog(
         sources=[],
@@ -34,15 +31,13 @@ async def directory(
     )
 
 
-def test_mistral_index_supplements_the_directory_without_inventing_rates(
-    tmp_path: Path,
-) -> None:
+def test_mistral_index_supplements_the_directory_without_inventing_rates() -> None:
     feeds = tuple(f for f in DEFAULT_SOURCES.providers if f.provider == "mistral")
     assert len(feeds) == 1
     registry = SourceRegistry(providers=feeds, directories=(directory,))
 
     def collect(text: str) -> Catalog:
-        return read(tmp_path, registry, {feeds[0].url: httpx.Response(200, text=text)})
+        return read(registry, {feeds[0].url: httpx.Response(200, text=text)})
 
     data = collect(MISTRAL)
     assert not data.sources[0].stale

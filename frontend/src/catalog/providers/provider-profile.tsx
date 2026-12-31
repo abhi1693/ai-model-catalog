@@ -23,7 +23,7 @@ export function ProviderProfile({
   return (
     <section className="provider-intro" aria-labelledby="provider-heading">
       <div className="provider-name">
-        <ProviderIcon id={info.id} />
+        <ProviderIcon id={info.id} iconKey={info.icon_key} />
         <div>
           <h1 id="provider-heading">{info.name}</h1>
           <code>{info.id}</code>

@@ -44,7 +44,7 @@ export function ModelArticle({
   return (
     <article>
       <div className="detail-head" role="group" aria-label="Model identity">
-        <ProviderIcon id={m.provider} />
+        <ProviderIcon id={m.provider} iconKey={m.provider_icon_key} />
         <div className="identity">
           <Heading id="model-title" tabIndex={close ? -1 : undefined}>
             {m.name}

@@ -45,12 +45,12 @@ To check just one price, use [Get model](/api-reference/models/get-model/) and m
 
 ## What happens on a failure?
 
-The collector writes validated source data to a temporary file and replaces the previous file in one operation. On a network, parsing or validation failure it tries to load the previous valid snapshot. Reuse after failure preserves the original check time. A successful conditional HTTP check can advance it without downloading the same document again.
+The collector validates a source snapshot before replacing the previous copy in a PostgreSQL transaction. On a network, parsing or validation failure it tries to load the last valid snapshot. Reuse after failure preserves the original check time. A successful conditional HTTP check can advance it without downloading the same document again.
 
 - One stale source can coexist with fresh listings from another source. Check each source relevant to your decision.
 - An unavailable feed with no valid copy contributes no records. The [change index](/api-reference/downloads/get-change-index/) shows all source checks, including those outside a single model response.
 - If there are no usable listings, catalog reads return HTTP `503`. Invalid price corrections can also cause a `503`.
-- The next successful check clears that source’s stale flag. In Docker Compose the `snapshots` volume keeps prior copies across container restarts.
+- The next successful check clears that source’s stale flag. In Docker Compose PostgreSQL keeps prior copies in the `postgres_data` volume across container restarts.
 
 ## Decide whether to accept an update
 

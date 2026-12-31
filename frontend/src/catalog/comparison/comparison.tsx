@@ -28,7 +28,7 @@ export function Comparison({ selection, setSelection }: SelectionProps) {
                 setSelection(selection.filter((other) => key(other) !== key(m)))
               }
             >
-              <ProviderIcon id={m.provider} />
+              <ProviderIcon id={m.provider} iconKey={m.provider_icon_key} />
               <span>{m.name}</span>
               <X size={12} />
             </Button>

@@ -5,16 +5,22 @@ import hashlib
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
-from pathlib import Path
+from functools import lru_cache
 
 import httpx
 
 from ...schemas.catalog import Source
-from ..cache import FETCH_ERRORS, save
+from ..cache import FETCH_ERRORS, recheck, save, stored_payload
 from ..diagnostics import get, sync_failed
 from .endpoints import BASE, CATALOG, INCLUDE, INDEX
 from .parser import ProviderData, block, provider_id
-from .schemas import Directory, ProviderBlock, ProviderIndex, ProviderIndexEntry
+from .schemas import (
+    Directory,
+    DirectoryContents,
+    ProviderBlock,
+    ProviderIndex,
+    ProviderIndexEntry,
+)
 
 
 def checked_block(
@@ -39,26 +45,46 @@ def bulk(
     return {key: checked_block(key, data[key], entry) for key, entry in entries.items()}
 
 
-def load_cached(file: Path) -> Directory | None:
+@lru_cache(maxsize=1)
+def directory_contents(body: bytes) -> DirectoryContents:
+    # A 304 advances the check time alone. Only identical PostgreSQL content can
+    # reuse the large parsed directory, even if a receipt is missing or reused.
+    snapshot = DirectoryContents.model_validate_json(body)
+    if snapshot.blocks.keys() != snapshot.hashes.keys():
+        raise ValueError("Directory provider set mismatch")
+    return snapshot
+
+
+async def load_cached() -> Directory | None:
     try:
-        snapshot = Directory.model_validate_json(file.read_bytes())
-        if snapshot.blocks.keys() != snapshot.hashes.keys():
+        stored = await stored_payload("directory", "index")
+        if stored is None:
             return None
-        return snapshot
-    except (OSError, ValueError):
+        checked_at, body = stored
+
+        def decode() -> Directory:
+            data = directory_contents(body.encode())
+            return Directory(
+                checked_at=checked_at,
+                etag=data.etag,
+                hashes=data.hashes,
+                blocks=data.blocks,
+            )
+
+        return await asyncio.to_thread(decode)
+    except FETCH_ERRORS:
         return None
 
 
 async def refresh_directory(
-    client: httpx.AsyncClient, path: Path
+    client: httpx.AsyncClient,
 ) -> tuple[Source, Directory] | None:
-    file = path / "models-tariffs.json"
-    cached = await asyncio.to_thread(load_cached, file)
+    cached = await load_cached()
     try:
         headers = {"If-None-Match": cached.etag} if cached and cached.etag else {}
         response = await get(client, INDEX + INCLUDE, headers=headers)
         if response.status_code == 304 and cached:
-            snapshot = cached.model_copy(update={"checked_at": datetime.now(UTC)})
+            snapshot = await recheck("directory", "index", cached)
         else:
             response.raise_for_status()
             entries = ProviderIndex.model_validate_json(response.content).providers
@@ -101,7 +127,7 @@ async def refresh_directory(
                 hashes=hashes,
                 blocks=blocks,
             )
-        await asyncio.to_thread(save, file, snapshot)
+            await save("directory", "index", snapshot)
         stale = False
     except FETCH_ERRORS as error:
         sync_failed(

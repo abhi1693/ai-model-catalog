@@ -19,11 +19,13 @@ jobs:
     with:
       enable-cache: true
       working-directory: backend
+      postgres-image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+      database-env-name: CATALOG_TEST_DATABASE_URL
       python-version: '3.13'
       uv-version: '0.14.0'
       sync-command: uv sync --locked --no-build
       lint-command: |
-        files=(catalog tests export_openapi.py ../scripts/sync-provider-icons.py)
+        files=(catalog tests migrations export_openapi.py ../scripts/sync-provider-icons.py)
         uv run --locked isort --check-only --diff "${files[@]}"
         uv run --locked black --check "${files[@]}"
         uv run --locked flake8 "${files[@]}"
@@ -44,6 +46,8 @@ jobs:
     with:
       enable-cache: true
       working-directory: frontend
+      postgres-image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+      database-env-name: CATALOG_TEST_DATABASE_URL
       ignore-scripts: true
       node-version: '24.21.0'
       cache-dependency-path: frontend/package-lock.json
@@ -67,6 +71,8 @@ jobs:
     with:
       enable-cache: true
       working-directory: docs
+      postgres-image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+      database-env-name: CATALOG_TEST_DATABASE_URL
       ignore-scripts: true
       node-version: '24.21.0'
       cache-dependency-path: docs/package-lock.json

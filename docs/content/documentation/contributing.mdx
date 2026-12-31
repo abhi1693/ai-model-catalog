@@ -10,7 +10,12 @@ sidebar_label: Contributing
 
 ## Development
 
-Use Python 3.12 or 3.13, uv, Node.js 24 and npm. Install dependencies and Chromium from the repository root.
+Use Python 3.12 or 3.13, uv, Node.js 24 and npm. The Python and browser fixtures ignore the application’s `DATABASE_URL` and Valkey settings. Choose a PostgreSQL server with the `pg_trgm` extension available for the tests.
+
+- To reuse a development server, set `CATALOG_TEST_DATABASE_URL` to a reachable PostgreSQL URL. From the Compose network, use `postgresql://catalog@postgres:5432/catalog` with `PGPASSWORD` set to the Compose database password. Each test run creates and drops its own database on that server. The role needs permission to create databases.
+- With that variable unset, install the PostgreSQL server tools and run tests as a non-root user. The fixtures use `pg_config --bindir` to find `initdb` and `pg_ctl` and start a temporary cluster on a private Unix socket.
+
+Install dependencies and Chromium from the repository root.
 
 ```bash
 (cd backend && uv sync --locked --no-build)
@@ -21,6 +26,17 @@ npm --prefix docs ci --ignore-scripts
 ```
 
 [Source adapters](https://github.com/abhi1693/ai-model-catalog/tree/master/backend/catalog/sources) collect data. [Schemas](https://github.com/abhi1693/ai-model-catalog/tree/master/backend/catalog/schemas) define the records. [Services](https://github.com/abhi1693/ai-model-catalog/tree/master/backend/catalog/services) merge and publish snapshots. The [API](https://github.com/abhi1693/ai-model-catalog/tree/master/backend/catalog/api) serves them to browsers and agents.
+
+## Change the database schema
+
+Edit the SQLModel tables in `backend/catalog/database.py`. Point `DATABASE_URL` at a disposable PostgreSQL database and run these commands from `backend/`.
+
+```bash
+uv run --locked alembic upgrade head
+uv run --locked alembic revision --autogenerate -m "Describe the change"
+```
+
+Review both directions of the new revision under `backend/migrations/versions/`. Check constraints and data changes explicitly. Run `uv run --locked alembic upgrade head` again, followed by `uv run --locked alembic check`. Commit the reviewed revision with its model changes. Compose Watch runs new revisions as soon as they appear, so pause Watch while drafting one. Editing a revision already applied to the database does not replay it.
 
 ## Add a source
 
@@ -63,7 +79,7 @@ For Python, run isort before Black. From `backend/`, use `uv run --locked isort 
 docker compose config -q
 (
   cd backend
-  files=(catalog tests export_openapi.py ../scripts/sync-provider-icons.py)
+  files=(catalog tests migrations export_openapi.py ../scripts/sync-provider-icons.py)
   uv run --locked isort --check-only --diff "${files[@]}"
   uv run --locked black --check "${files[@]}"
   uv run --locked flake8 "${files[@]}"

@@ -139,6 +139,8 @@ export interface ProviderInfo {
   doc?: string | null;
   /** @items.minLength 1 */
   env?: string[];
+  /** Optional local artwork key. Defaults to the provider ID. */
+  icon_key?: string | null;
   /** @minLength 1 */
   id: string;
   /** @minLength 1 */
@@ -489,6 +491,7 @@ export interface Offering {
   pricing_status?: OfferingPricingStatus;
   /** @minLength 1 */
   provider: string;
+  provider_icon_key?: string | null;
   /** @minLength 1 */
   provider_name: string;
   /** @items.minLength 1 */
@@ -516,6 +519,8 @@ export interface Overview {
   doc?: string | null;
   /** @items.minLength 1 */
   env?: string[];
+  /** Optional local artwork key. Defaults to the provider ID. */
+  icon_key?: string | null;
   /** @minLength 1 */
   id: string;
   /** @minLength 1 */
@@ -529,6 +534,7 @@ export interface Overview {
 
 export interface Provider {
   count: number;
+  icon_key?: string | null;
   /** @minLength 1 */
   id: string;
   /** @minLength 1 */
@@ -713,12 +719,15 @@ export interface Change {
   upstream_id: string;
 }
 
+export type ChangePageProviderIcons = { [key: string]: string };
+
 export interface ChangePage {
   first_observed_at: string | null;
   has_more: boolean;
   items: Change[];
   last_price_change: string | null;
   latest_id: number;
+  provider_icons?: ChangePageProviderIcons;
   /** @items.minLength 1 */
   providers: string[];
 }
@@ -741,6 +750,8 @@ export interface Entry {
   doc?: string | null;
   /** @items.minLength 1 */
   env?: string[];
+  /** Optional local artwork key. Defaults to the provider ID. */
+  icon_key?: string | null;
   /** @minLength 1 */
   id: string;
   model_count: number;

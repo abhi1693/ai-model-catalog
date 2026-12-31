@@ -3,17 +3,18 @@
 import asyncio
 from dataclasses import replace
 from decimal import Decimal
-from pathlib import Path
 
 import httpx
 import pytest
 
 from catalog.schemas.catalog import Catalog, Offering, Source
 from catalog.schemas.pricing import Prices
-from catalog.schemas.snapshots import Notice
+from catalog.schemas.snapshots import Notice, Snapshot
 from catalog.services.refresh import refresh
+from catalog.sources.cache import load
 from catalog.sources.feeds import NoticeFeed, ProviderFeed
 from catalog.sources.registry import SourceRegistry
+from tests.postgres import execute
 
 URL = "https://provider.example/models"
 NOTICE = "https://provider.example/retirements"
@@ -47,9 +48,7 @@ NOTICES = NoticeFeed(
 )
 
 
-async def directory(
-    _client: httpx.AsyncClient, _path: Path, _direct: frozenset[str]
-) -> Catalog:
+async def directory(_client: httpx.AsyncClient, _direct: frozenset[str]) -> Catalog:
     url = "https://directory.example/list"
     return Catalog(
         sources=[Source(name="Directory", url=url, checked_at=None, stale=False)],
@@ -57,23 +56,19 @@ async def directory(
     )
 
 
-def read(
-    path: Path, sources: SourceRegistry, responses: dict[str, httpx.Response]
-) -> Catalog:
+def read(sources: SourceRegistry, responses: dict[str, httpx.Response]) -> Catalog:
     seen = []
 
     def request(req: httpx.Request) -> httpx.Response:
         seen.append(str(req.url))
         return responses[str(req.url)]
 
-    catalog = asyncio.run(refresh(path, httpx.MockTransport(request), sources=sources))
+    catalog = asyncio.run(refresh(httpx.MockTransport(request), sources=sources))
     assert sorted(seen) == sorted(responses)
     return catalog
 
 
-def test_a_registered_provider_and_notice_are_isolated_by_exact_identity(
-    tmp_path: Path,
-) -> None:
+def test_a_registered_provider_and_notice_are_isolated_by_exact_identity() -> None:
     registry = SourceRegistry(
         providers=(PROVIDER,), directories=(directory,), notices=(NOTICES,)
     )
@@ -81,7 +76,7 @@ def test_a_registered_provider_and_notice_are_isolated_by_exact_identity(
         URL: httpx.Response(200, text="new,0"),
         NOTICE: httpx.Response(200, text="org/new"),
     }
-    catalog = read(tmp_path, registry, responses)
+    catalog = read(registry, responses)
     assert len(catalog.models) == 2
     new, other = catalog.models
     assert new.prices is not None
@@ -107,7 +102,6 @@ def test_a_registered_provider_and_notice_are_isolated_by_exact_identity(
         httpx.Response(200, text="new,-2"),
     ]:
         catalog = read(
-            tmp_path,
             registry,
             {URL: invalid, NOTICE: httpx.Response(200, text="org/updated")},
         )
@@ -117,7 +111,6 @@ def test_a_registered_provider_and_notice_are_isolated_by_exact_identity(
         assert catalog.models[0].replacements == ["org/updated"]
         assert not catalog.sources[-1].stale
     recovered = read(
-        tmp_path,
         registry,
         {URL: httpx.Response(200, text="new,1.25"), NOTICE: httpx.Response(502)},
     )
@@ -129,20 +122,17 @@ def test_a_registered_provider_and_notice_are_isolated_by_exact_identity(
     ]
 
 
-def test_only_registered_feeds_run_and_invalid_results_are_not_published(
-    tmp_path: Path,
-) -> None:
+def test_only_registered_feeds_run_and_invalid_results_are_not_published() -> None:
     failed = read(
-        tmp_path,
         SourceRegistry(providers=(PROVIDER,)),
         {URL: httpx.Response(200, text="wrong,1")},
     )
     assert not failed.models and failed.sources[0].stale
     assert failed.sources[0].checked_at is None
-    assert not list(tmp_path.iterdir())
+    assert asyncio.run(load("tariffs", "New", Snapshot)) is None
     missing = replace(PROVIDER, parse=lambda _: [])
     assert not read(
-        tmp_path, SourceRegistry(providers=(missing,)), {URL: httpx.Response(200)}
+        SourceRegistry(providers=(missing,)), {URL: httpx.Response(200)}
     ).models
 
 
@@ -162,9 +152,7 @@ def test_registry_rejects_ambiguous_ownership_and_cache_paths() -> None:
         )
 
 
-def test_text_classification_survives_reading_last_good_direct_snapshot(
-    tmp_path: Path,
-) -> None:
+def test_text_classification_survives_reading_last_good_direct_snapshot() -> None:
     from catalog.sources.openrouter import feed
 
     body = {
@@ -182,42 +170,32 @@ def test_text_classification_survives_reading_last_good_direct_snapshot(
         ]
     }
     registry = SourceRegistry(providers=(feed,))
-    fresh = read(tmp_path, registry, {feed.url: httpx.Response(200, json=body)})
+    fresh = read(registry, {feed.url: httpx.Response(200, json=body)})
     assert [m.model_type for m in fresh.models] == ["chat", None]
     # The last good snapshot is allowed to contain just the raw provider fields.
-    import json
 
-    path = next(tmp_path.rglob("*.json"))
-    previous = json.loads(path.read_bytes())
-    for item in previous["models"]:
-        item.pop("model_type", None)
-    path.write_text(json.dumps(previous))
-    fallback = read(tmp_path, registry, {feed.url: httpx.Response(503)})
+    execute(
+        """UPDATE snapshots SET payload=payload::jsonb #- '{models,0,model_type}'"""
+    )
+    fallback = read(registry, {feed.url: httpx.Response(503)})
     assert fallback.sources[0].stale
     assert fallback.models == fresh.models
 
 
-def test_a_reassigned_feed_name_cannot_relabel_a_cached_providers_prices(
-    tmp_path: Path,
-) -> None:
+def test_a_reassigned_feed_name_cannot_relabel_a_cached_providers_prices() -> None:
     read(
-        tmp_path,
         SourceRegistry(providers=(PROVIDER,)),
         {URL: httpx.Response(200, text="new,0")},
     )
     other = replace(
         PROVIDER, provider="different", url="https://different.example/models"
     )
-    catalog = read(
-        tmp_path, SourceRegistry(providers=(other,)), {other.url: httpx.Response(503)}
-    )
+    catalog = read(SourceRegistry(providers=(other,)), {other.url: httpx.Response(503)})
     assert not catalog.models
     assert catalog.sources[0].checked_at is None and catalog.sources[0].stale
 
 
-def test_conditional_refresh_rechecks_validated_snapshot_without_reparsing(
-    tmp_path: Path,
-) -> None:
+def test_conditional_refresh_rechecks_validated_snapshot_without_reparsing() -> None:
     calls = []
 
     def server(request: httpx.Request) -> httpx.Response:
@@ -236,7 +214,6 @@ def test_conditional_refresh_rechecks_validated_snapshot_without_reparsing(
     def collect(feed: ProviderFeed) -> Catalog:
         return asyncio.run(
             refresh(
-                tmp_path,
                 httpx.MockTransport(server),
                 sources=SourceRegistry(providers=(feed,)),
             )
@@ -260,7 +237,7 @@ def test_conditional_refresh_rechecks_validated_snapshot_without_reparsing(
     assert "If-None-Match" not in calls[-1].headers and not changed.models
 
 
-def test_invalid_snapshot_cannot_be_revalidated_by_a_304(tmp_path: Path) -> None:
+def test_invalid_snapshot_cannot_be_revalidated_by_a_304() -> None:
     seen = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -274,23 +251,21 @@ def test_invalid_snapshot_cannot_be_revalidated_by_a_304(tmp_path: Path) -> None
     def collect() -> Catalog:
         return asyncio.run(
             refresh(
-                tmp_path,
                 httpx.MockTransport(handler),
                 sources=SourceRegistry(providers=(PROVIDER,)),
             )
         )
 
     assert collect().models
-    file = next(tmp_path.rglob("*.json"))
-    file.write_text(file.read_text().replace('"provider":"new"', '"provider":"wrong"'))
+    execute(
+        """UPDATE snapshots SET payload=jsonb_set(payload::jsonb, '{models,0,provider}', '"wrong"')"""
+    )
     bad = collect()
     assert not bad.models and bad.sources[0].checked_at is None
     assert "If-None-Match" not in seen[-1]
 
 
-def test_conditional_notice_is_bound_to_document_as_well_as_public_url(
-    tmp_path: Path,
-) -> None:
+def test_conditional_notice_is_bound_to_document_as_well_as_public_url() -> None:
     seen = []
 
     def run(document_url: str) -> Source:
@@ -303,7 +278,6 @@ def test_conditional_notice_is_bound_to_document_as_well_as_public_url(
         notices = replace(NOTICES, document_url=document_url)
         response = asyncio.run(
             refresh(
-                tmp_path,
                 httpx.MockTransport(server),
                 sources=SourceRegistry(notices=(notices,)),
             )
@@ -314,3 +288,42 @@ def test_conditional_notice_is_bound_to_document_as_well_as_public_url(
     changed = run(NOTICE + ".txt")
     assert changed.stale and not changed.checked_at
     assert "if-none-match" not in seen[-1].headers
+
+
+def test_conditional_check_does_not_rewrite_snapshot_body() -> None:
+    registry = SourceRegistry(providers=(PROVIDER,))
+    first = read(
+        registry, {URL: httpx.Response(200, text="new,1", headers={"etag": '"v1"'})}
+    )
+    execute(
+        """CREATE FUNCTION prevent_body_update() RETURNS trigger LANGUAGE plpgsql AS $$
+               BEGIN RAISE EXCEPTION 'unexpected rewrite'; END; $$;
+               CREATE TRIGGER immutable_body BEFORE UPDATE OF payload ON snapshots
+               FOR EACH ROW EXECUTE FUNCTION prevent_body_update()"""
+    )
+    second = read(registry, {URL: httpx.Response(304)})
+    assert not second.sources[0].stale
+    assert second.sources[0].checked_at != first.sources[0].checked_at
+    failed = read(registry, {URL: httpx.Response(200, text="new,2")})
+    assert failed.sources[0].stale
+    assert failed.sources[0].checked_at == second.sources[0].checked_at
+    assert failed.models == first.models
+
+
+@pytest.mark.anyio
+async def test_slow_writer_cannot_replace_a_newer_snapshot() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from catalog.sources.cache import recheck, save
+
+    now = datetime.now(UTC)
+    old = Snapshot(checked_at=now, models=[model("new", "1", URL)])
+    new = Snapshot(
+        checked_at=now + timedelta(minutes=1), models=[model("new", "2", URL)]
+    )
+    await save("tariffs", "New", new)
+    with pytest.raises(ValueError):
+        await save("tariffs", "New", old)
+    with pytest.raises(ValueError):
+        await recheck("tariffs", "New", old)
+    assert await load("tariffs", "New", Snapshot) == new

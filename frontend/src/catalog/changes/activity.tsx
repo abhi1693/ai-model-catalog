@@ -15,6 +15,7 @@ import type {
   Change,
   ChangeDetail,
   ChangeKindsItem,
+  ChangePage,
   ListChangesKind,
 } from "../../api/catalog";
 import { Button } from "../../ui/atoms/button";
@@ -129,7 +130,15 @@ function Type({ kind }: { kind?: ChangeKindsItem }) {
   );
 }
 
-function Update({ item, kind }: { item: Change; kind?: ListChangesKind }) {
+function Update({
+  item,
+  kind,
+  iconKey,
+}: {
+  item: Change;
+  kind?: ListChangesKind;
+  iconKey?: string;
+}) {
   const identity = item.provider + "/" + item.upstream_id;
   const primary = kind ?? item.kinds[0] ?? item.details[0]?.kind;
   return (
@@ -139,7 +148,7 @@ function Update({ item, kind }: { item: Change; kind?: ListChangesKind }) {
         aria-label={identity}
         className="activity-model"
       >
-        <ProviderIcon id={item.provider} />
+        <ProviderIcon id={item.provider} iconKey={iconKey} />
         <span>
           <strong>{item.name}</strong>
           <code>
@@ -164,7 +173,9 @@ function Update({ item, kind }: { item: Change; kind?: ListChangesKind }) {
 export function Activity({
   items,
   kind,
+  icons,
 }: {
+  icons?: ChangePage["provider_icons"];
   items: Change[];
   kind?: ListChangesKind;
 }) {
@@ -184,7 +195,12 @@ export function Activity({
           </h2>
           <ol>
             {rows.map((item) => (
-              <Update key={item.id} item={item} kind={kind} />
+              <Update
+                key={item.id}
+                item={item}
+                kind={kind}
+                iconKey={icons?.[item.provider]}
+              />
             ))}
           </ol>
         </section>

@@ -1,41 +1,48 @@
 """One transaction per verified refresh. Keep the baseline across process restarts."""
 
+import asyncio
 import logging
-import sqlite3
 from collections.abc import Mapping
-from contextlib import closing
 from datetime import UTC, datetime
-from pathlib import Path
-from typing import NamedTuple
+from hashlib import sha256
+from itertools import batched
+from uuid import uuid4
 
 from pydantic import TypeAdapter
+from sqlalchemy import func, text, tuple_
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
+from sqlmodel import col, select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
+from ..database import EVENT_LABEL, Baseline, Event, HistoryRevision, database
 from ..schemas.catalog import Catalog, Offering, modalities
 from ..schemas.changes import Change, ChangePage, ChangeQuery, ChangeState, Kind
 from ..schemas.snapshots import Notice
+from . import change_cache
 from .change_details import comparison_changes, describe
 
-
-class StoredEvent(NamedTuple):
-    id: int
-    kind: Kind
-
-
-EVENT_KINDS = TypeAdapter(list[StoredEvent])
+EVENT_KINDS = TypeAdapter(list[Kind])
 PRICE_KINDS: frozenset[Kind] = frozenset({"price", "schedule"})
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS baseline (
-    provider TEXT NOT NULL, model TEXT NOT NULL, first_seen TEXT NOT NULL,
-    last_price TEXT, state TEXT NOT NULL, PRIMARY KEY(provider, model)
-) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS events (
-    id INTEGER PRIMARY KEY, observed TEXT NOT NULL, provider TEXT NOT NULL,
-    model TEXT NOT NULL, kind TEXT NOT NULL, previous TEXT, current TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS by_model ON events(provider, model, id);
-CREATE INDEX IF NOT EXISTS by_refresh ON events(observed, provider, model);
-"""
+# Seek to the next provider using events_provider_cursor. DISTINCT would scan
+# all historical events for every uncached page, even when the page is empty.
+FEED_METADATA = text("""
+    WITH RECURSIVE hosts(provider) AS (
+        (SELECT provider FROM events ORDER BY provider LIMIT 1)
+        UNION ALL
+        SELECT next_provider.provider
+        FROM hosts p
+        CROSS JOIN LATERAL (
+            SELECT provider FROM events
+            WHERE provider > p.provider ORDER BY provider LIMIT 1
+        ) next_provider
+    )
+    SELECT COALESCE((SELECT max(id) FROM events), 0),
+           ARRAY(SELECT provider FROM hosts ORDER BY provider),
+           (SELECT json_object_agg(id, icon_key) FROM providers
+            WHERE icon_key IS NOT NULL AND id IN (SELECT provider FROM hosts))
+    """)
 
 
 def price_change(old: ChangeState, new: ChangeState) -> Kind | None:
@@ -50,19 +57,24 @@ def price_change(old: ChangeState, new: ChangeState) -> Kind | None:
     return None
 
 
-def last_price_change(db: sqlite3.Connection, query: ChangeQuery) -> datetime | None:
-    # Older baselines can point at a refresh where the stored tariffs were identical.
-    for observed, previous, current in db.execute(
-        """SELECT observed,previous,current FROM events
-           WHERE provider=? AND model=? AND kind IN ('price','schedule')
-           ORDER BY id DESC""",
-        (query.provider, query.upstream_id),
-    ):
+async def last_price_change(db: AsyncSession, query: ChangeQuery) -> datetime | None:
+    rows = (
+        select(Event)
+        .where(
+            Event.provider == query.provider,
+            Event.model == query.upstream_id,
+            col(Event.kinds).bool_op("&&")(list(PRICE_KINDS)),
+        )
+        .order_by(col(Event.id).desc())
+        .execution_options(yield_per=20)
+    )
+    async for event in await db.stream_scalars(rows):
+        assert isinstance(event, Event)
         if price_change(
-            ChangeState.model_validate_json(previous),
-            ChangeState.model_validate_json(current),
+            ChangeState.model_validate(event.previous),
+            ChangeState.model_validate(event.current),
         ):
-            return datetime.fromisoformat(observed)
+            return event.observed.astimezone(UTC)
     return None
 
 
@@ -102,42 +114,31 @@ def state(row: Offering) -> ChangeState:
     return ChangeState.model_validate(row, from_attributes=True)
 
 
-def timestamp(instant: datetime) -> str:
-    return instant.astimezone(UTC).isoformat(timespec="microseconds")
-
-
 def recorded_change(
-    db: sqlite3.Connection,
-    event_id: int,
-    recorded: str,
+    event: Event,
     query: ChangeQuery,
     sources: Mapping[str, str],
 ) -> Change | None:
-    observed, provider, model, previous, current = db.execute(
-        "SELECT observed,provider,model,previous,current FROM events WHERE id=?",
-        (event_id,),
-    ).fetchone()
-    old = ChangeState.model_validate_json(previous) if previous else None
-    new = ChangeState.model_validate_json(current)
-    # Respect the recorded classification and insertion order even when a later
-    # spelling change makes the two stored states equivalent.
+    old = ChangeState.model_validate(event.previous) if event.previous else None
+    new = ChangeState.model_validate(event.current)
     kinds: list[Kind] = []
-    for event in sorted(EVENT_KINDS.validate_json(recorded)):
-        if event.kind in PRICE_KINDS and old and not price_change(old, new):
+    for kind in EVENT_KINDS.validate_python(event.kinds):
+        if kind in PRICE_KINDS and old and not price_change(old, new):
             continue
-        if event.kind not in kinds:
-            kinds.append(event.kind)
+        if kind not in kinds:
+            kinds.append(kind)
     details = describe(kinds, old, new, sources)
     if "evidence" in kinds and not any(d.kind == "evidence" for d in details):
         # Old confirmations share a cursor with real changes from the same refresh.
         kinds.remove("evidence")
     if not kinds or (query.kind is not None and query.kind not in kinds):
         return None
+    assert event.id is not None
     return Change(
-        id=event_id,
-        observed_at=datetime.fromisoformat(observed),
-        provider=provider,
-        upstream_id=model,
+        id=event.id,
+        observed_at=event.observed.astimezone(UTC),
+        provider=event.provider,
+        upstream_id=event.model,
         name=new.name,
         kinds=kinds,
         details=details,
@@ -146,43 +147,87 @@ def recorded_change(
     )
 
 
-class History:
-    def __init__(self, directory: Path) -> None:
-        self.file = directory / "history.sqlite3"
-        self._sources: dict[str, str] = {}
+type Key = tuple[str, str]
+type Update = tuple[bytes, dict[str, object]]
 
-    def retirements(self, provider: str, url: str) -> dict[str, Notice]:
-        """Seed a new notice snapshot from verified history of this exact authority."""
-        if not self.file.is_file():
-            return {}
-        # Only the most recent lifecycle change can represent a displaced notice.
-        # An explicit re-listing by the authority must never resurrect an older date.
-        query = """
-            SELECT model, previous FROM events
-            WHERE id IN (
-                SELECT MAX(id) FROM events
-                WHERE provider=? AND kind='lifecycle' GROUP BY model
-            ) AND json_extract(previous, '$.notice_source')=?
-              AND json_extract(previous, '$.retirement') IS NOT NULL
-              AND json_extract(current, '$.notice_source') IS NULL
-              AND json_extract(current, '$.source')!=?
-            UNION ALL
-            SELECT model, state FROM baseline WHERE provider=?
-              AND json_extract(state, '$.notice_source')=?
-              AND json_extract(state, '$.retirement') IS NOT NULL
-        """
+
+def changed_states(
+    catalog: Catalog, fingerprints: dict[Key, bytes]
+) -> dict[Key, Update]:
+    stale = {s.url for s in catalog.sources if s.stale}
+    updates: dict[Key, Update] = {}
+    for model in catalog.models:
+        if model.access != "api" or model.status == "missing":
+            continue
+        evidence = {
+            model.source,
+            model.metadata_source,
+            model.price_source,
+            model.notice_source,
+            *(r.source for r in model.routes),
+            *(
+                r.source
+                for r in (model.tariff.rates if model.tariff else [])
+                if r.source
+            ),
+        }
+        if stale.intersection(evidence):
+            continue
+        key = model.provider, model.upstream_id
+        current = state(model)
+        digest = sha256(
+            current.model_dump_json(exclude_defaults=True).encode()
+        ).digest()
+        if digest != fingerprints.get(key):
+            updates[key] = (
+                digest,
+                current.model_dump(mode="json", exclude_defaults=True),
+            )
+    return updates
+
+
+async def cached_history(query: ChangeQuery) -> ChangePage | None:
+    if not change_cache.available():
+        return None
+    # Never occupy a PostgreSQL pool slot while waiting for Valkey or Sentinel.
+    async with AsyncSession(await database()) as db:
+        revision = (await db.exec(select(HistoryRevision.revision))).one_or_none()
+    if revision is None:
+        raise ValueError("Uninitialized history")
+    return await change_cache.cached_page(change_cache.page_key(revision, query))
+
+
+class History:
+    async def retirements(self, provider: str, url: str) -> dict[str, Notice]:
+        """Only the last lifecycle change can represent a displaced notice."""
+        latest = (
+            select(func.max(Event.id))
+            .where(Event.provider == provider, col(Event.kinds).contains(["lifecycle"]))
+            .group_by(Event.model)
+        )
+        displaced = select(Event.model, Event.previous).where(
+            col(Event.id).in_(latest),
+            col(Event.previous)["notice_source"].as_string() == url,
+            col(Event.previous)["retirement"].as_string().is_not(None),
+            col(Event.current)["notice_source"].as_string().is_(None),
+            col(Event.current)["source"].as_string() != url,
+        )
+        active = select(Baseline.model, Baseline.state).where(
+            Baseline.provider == provider,
+            col(Baseline.state)["notice_source"].as_string() == url,
+            col(Baseline.state)["retirement"].as_string().is_not(None),
+        )
         try:
-            with closing(
-                sqlite3.connect(f"{self.file.resolve().as_uri()}?mode=ro", uri=True)
-            ) as db:
-                rows = db.execute(query, (provider, url, url, provider, url))
+            async with AsyncSession(await database()) as db:
                 return {
-                    key: Notice.model_validate_json(blob, extra="ignore").model_copy(
+                    key: Notice.model_validate(blob, extra="ignore").model_copy(
                         update={"retained": True}
                     )
-                    for key, blob in rows
+                    for key, blob in await (await db.connection()).execute(
+                        displaced.union_all(active)
+                    )
                 }
-        except (sqlite3.Error, ValueError) as exc:
+        except (SQLAlchemyError, ValueError) as exc:
             logging.getLogger(__name__).warning(
                 "Retirement history unavailable for %s (%s)",
                 provider,
@@ -190,138 +235,164 @@ class History:
             )
             return {}
 
-    def record(self, catalog: Catalog, instant: datetime) -> None:
-        observed = timestamp(instant)
-        self._sources = {s.url: s.name for s in catalog.sources}
-        stale = {s.url for s in catalog.sources if s.stale}
-        with closing(sqlite3.connect(self.file)) as db, db:
-            db.executescript(SCHEMA)
-            db.execute("BEGIN IMMEDIATE")
-            initialized = bool(db.execute("SELECT 1 FROM baseline LIMIT 1").fetchone())
-            for model in catalog.models:
-                if model.access != "api" or model.status == "missing":
-                    continue
-                evidence = {
-                    model.source,
-                    model.metadata_source,
-                    model.price_source,
-                    model.notice_source,
-                    *(r.source for r in model.routes),
-                    *(
-                        r.source
-                        for r in (model.tariff.rates if model.tariff else [])
-                        if r.source
-                    ),
-                }
-                if stale.intersection(evidence):
-                    continue
-                current = state(model)
-                blob = current.model_dump_json(exclude_defaults=True)
-                key = model.provider, model.upstream_id
-                before = db.execute(
-                    "SELECT state FROM baseline WHERE provider=? AND model=?", key
-                ).fetchone()
-                previous: str | None = before[0] if before else None
-                if previous == blob:
-                    continue
-                kinds: list[Kind]
+    async def record(self, catalog: Catalog, instant: datetime) -> None:
+        observed = instant.astimezone(UTC)
+        async with AsyncSession(await database()) as db, db.begin():
+            # Compare against the last committed refresh, even with multiple workers.
+            await (await db.connection()).execute(
+                text("SELECT pg_advisory_xact_lock(8130002)")
+            )
+            fingerprints = {
+                (provider, model): digest
+                for provider, model, digest in await db.exec(
+                    select(Baseline.provider, Baseline.model, Baseline.digest)
+                )
+            }
+            initialized = bool(fingerprints)
+            updates = await asyncio.to_thread(changed_states, catalog, fingerprints)
+            keys = [key for key in updates if key in fingerprints]
+            previous_states: dict[Key, dict[str, object]] = {}
+            for batch in batched(keys, 2000):
+                previous_states.update(
+                    {
+                        (provider, model): dict(blob)
+                        for provider, model, blob in await db.exec(
+                            select(
+                                Baseline.provider, Baseline.model, Baseline.state
+                            ).where(
+                                tuple_(col(Baseline.provider), col(Baseline.model)).in_(
+                                    batch
+                                )
+                            )
+                        )
+                    }
+                )
+            rows = []
+            for key, (digest, blob) in updates.items():
+                previous = previous_states.get(key)
+                kinds: list[Kind] = []
                 if previous is not None:
-                    prior = ChangeState.model_validate_json(previous)
-                    # Nested decimal factors serialize as strings. Compare the
-                    # same representation so metadata updates cannot reprice a tariff.
-                    kinds = changes(prior, ChangeState.model_validate_json(blob))
-                else:
-                    kinds = []
-                    if initialized:
-                        kinds.append("listed")
-                for kind in kinds:
-                    db.execute(
-                        "INSERT INTO events(observed,provider,model,kind,previous,current) VALUES (?,?,?,?,?,?)",
-                        (observed, *key, kind, previous, blob),
+                    kinds = changes(
+                        ChangeState.model_validate(previous),
+                        ChangeState.model_validate(blob),
+                    )
+                elif initialized:
+                    kinds.append("listed")
+                if kinds:
+                    db.add(
+                        Event(
+                            observed=observed,
+                            provider=key[0],
+                            model=key[1],
+                            kinds=list(kinds),
+                            previous=previous,
+                            current=blob,
+                        )
                     )
                 changed = observed if PRICE_KINDS.intersection(kinds) else None
-                db.execute(
-                    """INSERT INTO baseline(provider,model,first_seen,last_price,state) VALUES (?,?,?,?,?)
-                            ON CONFLICT(provider,model) DO UPDATE SET
-                            state=excluded.state,last_price=COALESCE(excluded.last_price,baseline.last_price)""",
-                    (*key, observed, changed, blob),
+                rows.append(
+                    Baseline(
+                        digest=digest,
+                        provider=key[0],
+                        model=key[1],
+                        first_seen=observed,
+                        last_price=changed,
+                        state=blob,
+                    ).model_dump()
                 )
-
-    def read(self, query: ChangeQuery) -> ChangePage:
-        clauses = []
-        args: list[object] = []
-        for predicate, value in (
-            ("provider=?", query.provider),
-            ("model=?", query.upstream_id),
-            ("observed>=?", timestamp(query.since) if query.since else None),
-            (
-                "instr(lower(provider || '/' || model || ' ' || json_extract(current, '$.name')), lower(?))>0",
-                query.q,
-            ),
-        ):
-            if value is not None:
-                clauses.append(predicate)
-                args.append(value)
-        where = " WHERE " + " AND ".join(clauses) if clauses else ""
-        # Apply filters and cursors to complete model updates. Even a one-row
-        # page includes every related event for that model in the refresh.
-        groups = []
-        for predicate, cursor in (
-            ("MAX(kind=?)", query.kind),
-            ("MAX(id)<?", query.before),
-            ("MAX(id)>?", query.after),
-        ):
-            if cursor is not None:
-                groups.append(predicate)
-                args.append(cursor)
-        having = " HAVING " + " AND ".join(groups) if groups else ""
-        order = (
-            " ORDER BY MAX(id) ASC"
-            if query.after is not None
-            else " ORDER BY MAX(id) DESC"
-        )
-        with closing(
-            sqlite3.connect(f"{self.file.resolve().as_uri()}?mode=ro", uri=True)
-        ) as db:
-            db.execute("BEGIN")
-            latest = db.execute("SELECT COALESCE(MAX(id),0) FROM events").fetchone()[0]
-            observation = db.execute(
-                "SELECT first_seen,last_price FROM baseline WHERE provider=? AND model=?",
-                (query.provider, query.upstream_id),
-            ).fetchone()
-            last_change = (
-                last_price_change(db, query) if observation and observation[1] else None
+            if updates:
+                statement = insert(Baseline)
+                await (await db.connection()).execute(
+                    statement.on_conflict_do_update(
+                        index_elements=["provider", "model"],
+                        set_={
+                            "digest": statement.excluded.digest,
+                            "state": statement.excluded.state,
+                            "last_price": func.coalesce(
+                                statement.excluded.last_price, Baseline.last_price
+                            ),
+                        },
+                    ),
+                    rows,
+                )
+            revision = insert(HistoryRevision).values(
+                id=1, revision=uuid4(), sources={s.url: s.name for s in catalog.sources}
             )
-            providers = [
-                r[0]
-                for r in db.execute(
-                    "SELECT DISTINCT provider FROM events ORDER BY provider"
+            await db.exec(
+                revision.on_conflict_do_update(
+                    index_elements=["id"],
+                    set_={
+                        "revision": revision.excluded.revision,
+                        "sources": revision.excluded.sources,
+                    },
                 )
-            ]
-            # Sort lightweight group IDs, then load only the visible page and
-            # one more item. Confirmation-only updates must not consume a slot.
-            groups_by_time = db.execute(
-                "SELECT MAX(id),json_group_array(json_array(id,kind)) FROM events"
-                + where
-                + " GROUP BY observed,provider,model"
-                + having
-                + order,
-                args,
+            )
+
+    async def read(self, query: ChangeQuery) -> ChangePage:
+        if cached := await cached_history(query):
+            return cached
+        events = select(Event)
+        if query.provider is not None:
+            events = events.where(Event.provider == query.provider)
+        if query.upstream_id is not None:
+            events = events.where(Event.model == query.upstream_id)
+        if query.since is not None:
+            events = events.where(Event.observed >= query.since)
+        if query.q is not None:
+            # The user supplied literal text, including any LIKE metacharacters.
+            term = query.q.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+            events = events.where(EVENT_LABEL.like(func.lower(f"%{term}%"), escape="!"))
+        if query.kind is not None:
+            events = events.where(col(Event.kinds).contains([query.kind]))
+        if query.before is not None:
+            events = events.where(col(Event.id) < query.before)
+        if query.after is not None:
+            events = events.where(col(Event.id) > query.after)
+        events = events.order_by(
+            col(Event.id).asc() if query.after is not None else col(Event.id).desc()
+        ).execution_options(yield_per=query.limit + 1)
+        async with AsyncSession(await database()) as db:
+            await (await db.connection()).execute(
+                text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            )
+            revision = await db.get(HistoryRevision, 1)
+            if revision is None:
+                raise ValueError("Uninitialized history")
+            # A refresh may have committed during the cache lookup. Store only
+            # under the revision read from the same transaction as the events.
+            key = change_cache.page_key(revision.revision, query)
+            connection = await db.connection()
+            latest, providers, icons = (await connection.execute(FEED_METADATA)).one()
+            observation = None
+            if query.provider is not None and query.upstream_id is not None:
+                observation = (
+                    await db.exec(
+                        select(Baseline.first_seen, Baseline.last_price).where(
+                            Baseline.provider == query.provider,
+                            Baseline.model == query.upstream_id,
+                        )
+                    )
+                ).first()
+            last_change = (
+                await last_price_change(db, query)
+                if observation and observation[1]
+                else None
             )
             items: list[Change] = []
-            for event_id, recorded in groups_by_time:
-                change = recorded_change(db, event_id, recorded, query, self._sources)
+            async for event in await db.stream_scalars(events):
+                change = recorded_change(event, query, revision.sources)
                 if change is not None:
                     items.append(change)
                     if len(items) > query.limit:
                         break
-        return ChangePage(
+        page = ChangePage(
             items=items[: query.limit],
             providers=providers,
+            provider_icons=icons or {},
             has_more=len(items) > query.limit,
             latest_id=latest,
-            first_observed_at=(
-                datetime.fromisoformat(observation[0]) if observation else None
-            ),
+            first_observed_at=observation[0].astimezone(UTC) if observation else None,
             last_price_change=last_change,
         )
+        await change_cache.cache_page(key, page)
+        return page

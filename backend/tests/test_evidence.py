@@ -1,6 +1,5 @@
 import asyncio
 from decimal import Decimal
-from pathlib import Path
 
 import httpx
 
@@ -15,15 +14,13 @@ from catalog.sources.registry import DEFAULT_SOURCES, SourceRegistry
 from tests.test_estimates import quote
 
 
-def test_reference_map_preserves_id_case_and_never_creates_or_prices_a_listing(
-    tmp_path: Path,
-) -> None:
+def test_reference_map_preserves_id_case_and_never_creates_or_prices_a_listing() -> (
+    None
+):
     feed = litellm.feed
     assert feed in DEFAULT_SOURCES.comparisons
 
-    async def source(
-        _client: httpx.AsyncClient, _path: Path, _direct: frozenset[str]
-    ) -> Catalog:
+    async def source(_client: httpx.AsyncClient, _direct: frozenset[str]) -> Catalog:
         url = "https://example.org/v1"
         rows = [
             listing("groq", "Groq", url, "lab/Test", tokens(Decimal(1), Decimal(5))),
@@ -45,7 +42,6 @@ def test_reference_map_preserves_id_case_and_never_creates_or_prices_a_listing(
     def fetch(data: object) -> Catalog:
         return asyncio.run(
             refresh(
-                tmp_path,
                 httpx.MockTransport(lambda r: httpx.Response(200, json=data)),
                 sources=SourceRegistry(directories=(source,), comparisons=(feed,)),
             )

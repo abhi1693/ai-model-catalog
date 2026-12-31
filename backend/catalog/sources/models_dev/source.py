@@ -2,7 +2,6 @@
 
 from datetime import UTC, datetime
 from functools import partial
-from pathlib import Path
 
 import httpx
 from pydantic import TypeAdapter
@@ -26,10 +25,8 @@ def parse_labs(body: bytes) -> Labs:
     return Labs(checked_at=datetime.now(UTC), models=data)
 
 
-async def fetch(
-    client: httpx.AsyncClient, path: Path, direct: frozenset[str]
-) -> Catalog:
-    result = await refresh_directory(client, path)
+async def fetch(client: httpx.AsyncClient, direct: frozenset[str]) -> Catalog:
+    result = await refresh_directory(client)
     if result is None:
 
         def parse(body: bytes) -> Snapshot:
@@ -37,13 +34,13 @@ async def fetch(
             return Snapshot(checked_at=datetime.now(UTC), models=parser(body))
 
         source, snapshot = await download(
-            client, path, "Models.dev", STABLE, parse, Snapshot
+            client, "directory", "Models.dev", STABLE, parse, Snapshot
         )
         return Catalog(sources=[source], models=snapshot.models if snapshot else [])
 
     source, directory = result
     lab_source, labs = await download(
-        client, path, "Model metadata", LABS, parse_labs, Labs
+        client, "directory", "Model metadata", LABS, parse_labs, Labs
     )
     metadata = labs.models if labs else {}
     for model in metadata.values():
@@ -51,7 +48,9 @@ async def fetch(
     groups = directory.blocks.values()
     return Catalog(
         sources=[source, lab_source],
-        models=[m for group in groups for m in group.models],
+        # Merging may assign supplemental rates and lifecycle fields. Preserve
+        # the validated provider records for a later conditional refresh.
+        models=[m.model_copy() for group in groups for m in group.models],
         provider_info={group.info.id: group.info for group in groups},
         metadata=metadata,
     )

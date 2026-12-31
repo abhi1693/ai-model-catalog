@@ -13,7 +13,7 @@ from .catalog import (
     Source,
     Status,
 )
-from .pricing import BaseRate
+from .pricing import BaseRate, PricingInfo
 
 PageSize = Annotated[int, bounds(1, 50)]
 Offset = NonNegativeInt
@@ -22,7 +22,7 @@ Offset = NonNegativeInt
 SortColumn = Literal["Model", "Provider", "Input", "Output", "Context", "Status"]
 
 
-class Summary(Record):
+class Summary(PricingInfo):
     provider: str
     upstream_id: str
     name: str

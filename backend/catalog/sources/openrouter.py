@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal, NotRequired, TypedDict
 
-from ..schemas.catalog import Offering
+from ..schemas.catalog import Offering, modalities
 from ..schemas.pricing import CacheCost, Rate, RateOverride, Tariff
 from ..schemas.snapshots import Notice
 from ..services.tariffs import token_prices
@@ -14,8 +14,8 @@ from .feeds import ModelList, ProviderFeed, json_models
 URL = "https://openrouter.ai/api/v1/models?output_modalities=all"
 TYPES = {
     "text": "chat",
-    "embeddings": "embedding",
-    "decisions": "decision",
+    "embedding": "embedding",
+    "decision": "decision",
     "rerank": "reranking",
     "transcription": "transcription",
     "image": "image",
@@ -136,8 +136,8 @@ def router_tariff(price: Pricing, outputs: list[str]) -> Tariff | None:
             }
         ):
             return None
-    completion = bool({"text", "decision", "decisions"}.intersection(outputs))
-    if completion or outputs in (["embeddings"], ["embedding"]):
+    completion = bool({"text", "decision"}.intersection(outputs))
+    if completion or outputs == ["embedding"]:
         rates.append(
             Rate(
                 modality="text",
@@ -258,7 +258,7 @@ def parse(data: ModelList[Model]) -> list[Offering]:
     for row in data["data"]:
         arch = row.get("architecture") or {}
         inputs = arch.get("input_modalities", [])
-        outputs = arch.get("output_modalities", [])
+        outputs = modalities(arch.get("output_modalities", []))
         params = {k: True for k in row.get("supported_parameters") or []}
         caps: dict[str, bool] = {
             k: True

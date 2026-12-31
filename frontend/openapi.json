@@ -1306,6 +1306,19 @@
             "title": "Upstream Id",
             "type": "string"
           },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner.",
+            "title": "Valid Until"
+          },
           "warnings": {
             "items": {
               "minLength": 1,
@@ -1795,6 +1808,15 @@
             ],
             "title": "Metadata Source"
           },
+          "missing_components": {
+            "description": "Core charges without a known applicable rate.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Missing Components",
+            "type": "array"
+          },
           "model_type": {
             "anyOf": [
               {
@@ -1906,6 +1928,15 @@
             ],
             "title": "Price Source"
           },
+          "priced_components": {
+            "description": "Base charges on this offering, excluding alternative routes and comparison sources.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Priced Components",
+            "type": "array"
+          },
           "prices": {
             "anyOf": [
               {
@@ -1915,6 +1946,17 @@
                 "type": "null"
               }
             ]
+          },
+          "pricing_status": {
+            "default": "unknown",
+            "description": "Coverage of the operation's core charges at standard rates. Use an estimate for specific usage.",
+            "enum": [
+              "complete",
+              "partial",
+              "unknown"
+            ],
+            "title": "Pricing Status",
+            "type": "string"
           },
           "provider": {
             "minLength": 1,
@@ -2003,6 +2045,19 @@
             "minLength": 1,
             "title": "Upstream Id",
             "type": "string"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner.",
+            "title": "Valid Until"
           }
         },
         "required": [
@@ -3050,6 +3105,15 @@
             ],
             "title": "Input Usd Per Million"
           },
+          "missing_components": {
+            "description": "Core charges without a known applicable rate.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Missing Components",
+            "type": "array"
+          },
           "model_type": {
             "anyOf": [
               {
@@ -3079,6 +3143,26 @@
             ],
             "title": "Output Usd Per Million"
           },
+          "priced_components": {
+            "description": "Base charges on this offering, excluding alternative routes and comparison sources.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Priced Components",
+            "type": "array"
+          },
+          "pricing_status": {
+            "default": "unknown",
+            "description": "Coverage of the operation's core charges at standard rates. Use an estimate for specific usage.",
+            "enum": [
+              "complete",
+              "partial",
+              "unknown"
+            ],
+            "title": "Pricing Status",
+            "type": "string"
+          },
           "provider": {
             "minLength": 1,
             "title": "Provider",
@@ -3104,6 +3188,19 @@
             "minLength": 1,
             "title": "Upstream Id",
             "type": "string"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner.",
+            "title": "Valid Until"
           }
         },
         "required": [

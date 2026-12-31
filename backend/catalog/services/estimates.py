@@ -8,6 +8,7 @@ from ..schemas.catalog import Offering, Source
 from ..schemas.estimates import Charge, Estimate, Workload
 from ..schemas.pricing import Condition, Direction, Modality, Rate, Unit
 from .conditions import attributes, dimensions, matched_dimensions
+from .schedule import price_window
 from .tariffs import resolve
 
 
@@ -376,5 +377,6 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
         lines=lines,
         subtotal=subtotal,
         total=None if warnings else subtotal,
+        valid_until=None if warnings else price_window(model, instant)[1],
         warnings=warnings,
     )

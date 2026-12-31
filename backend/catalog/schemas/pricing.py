@@ -1,5 +1,5 @@
 import re
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal, Self
 
@@ -15,6 +15,29 @@ from pydantic import (
 from .base import Record, bounds
 
 Amount = Annotated[Decimal, bounds(0), Field(allow_inf_nan=False)]
+
+
+class PriceValidity(Record):
+    valid_until: datetime | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner.",
+    )
+
+
+class PricingInfo(PriceValidity):
+    pricing_status: Literal["complete", "partial", "unknown"] = Field(
+        default="unknown",
+        description="Coverage of the operation's core charges at standard rates. Use an estimate for specific usage.",
+    )
+    priced_components: list[str] = Field(
+        default_factory=list,
+        description="Base charges on this offering, excluding alternative routes and comparison sources.",
+    )
+    missing_components: list[str] = Field(
+        default_factory=list,
+        description="Core charges without a known applicable rate.",
+    )
 
 
 class Rates(Record):

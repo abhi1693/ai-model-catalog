@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import Field, PositiveInt, PrivateAttr
+from pydantic import AfterValidator, Field, PositiveInt, PrivateAttr
 
 from .base import Record, bounds
 from .pricing import (
@@ -11,6 +11,7 @@ from .pricing import (
     PriceEvidence,
     PriceReview,
     Prices,
+    PricingInfo,
     Rate,
     Rates,
     Tariff,
@@ -18,6 +19,18 @@ from .pricing import (
 
 Access = Literal["api", "oauth_plan"]
 Status = Literal["active", "preview", "deprecated", "retired", "missing"]
+
+
+def singular(value: str) -> str:
+    return {"embeddings": "embedding", "decisions": "decision"}.get(value, value)
+
+
+def modalities(values: list[str]) -> list[str]:
+    return list(dict.fromkeys(map(singular, values)))
+
+
+Modalities = Annotated[list[str], AfterValidator(modalities)]
+ModelType = Annotated[str, AfterValidator(singular)]
 
 
 class Protocol(Record):
@@ -77,7 +90,7 @@ class ModelMetadata(Record):
     name: str
     description: str | None = None
     family: str | None = None
-    type: str | None = None
+    type: ModelType | None = None
     knowledge: str | None = None
     release_date: str | None = None
     last_updated: str | None = None
@@ -86,7 +99,7 @@ class ModelMetadata(Record):
     weights: list[Reference] = Field(default_factory=list)
     links: list[Reference] = Field(default_factory=list)
     benchmarks: list[Benchmark] = Field(default_factory=list)
-    modalities: dict[str, list[str]] = Field(default_factory=dict)
+    modalities: dict[str, Modalities] = Field(default_factory=dict)
     limit: dict[str, int] = Field(default_factory=dict)
     attachment: bool | None = None
     reasoning: bool | None = None
@@ -125,7 +138,7 @@ class NoticeEvidence(Record):
     )
 
 
-class Offering(NoticeEvidence):
+class Offering(NoticeEvidence, PricingInfo):
     comparison_basis: Rates | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
@@ -160,8 +173,8 @@ class Offering(NoticeEvidence):
     canonical_id: str | None = None
     name: str
     status: Status
-    inputs: list[str] = Field(default_factory=list)
-    outputs: list[str] = Field(default_factory=list)
+    inputs: Modalities = Field(default_factory=list)
+    outputs: Modalities = Field(default_factory=list)
     capabilities: dict[str, bool] = Field(default_factory=dict)
     parameters: dict[str, bool] = Field(default_factory=dict)
     reasoning_efforts: list[str] = Field(default_factory=list)

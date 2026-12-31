@@ -7,7 +7,7 @@ from pydantic import AwareDatetime, Field
 
 from .base import Record, bounds
 from .catalog import Source
-from .pricing import Amount, Condition
+from .pricing import Amount, Condition, PriceValidity
 
 Count = Annotated[int, bounds(0, 1_000_000_000_000)]
 Measure = Annotated[float, bounds(0, 1_000_000_000), Field(allow_inf_nan=False)]
@@ -152,7 +152,7 @@ class Charge(Record):
     source: str
 
 
-class Estimate(Record):
+class Estimate(PriceValidity):
     provider: str
     upstream_id: str
     at: datetime

@@ -373,6 +373,18 @@ export interface Prices {
 }
 
 /**
+ * Coverage of the operation's core charges at standard rates. Use an estimate for specific usage.
+ */
+export type OfferingPricingStatus =
+  (typeof OfferingPricingStatus)[keyof typeof OfferingPricingStatus];
+
+export const OfferingPricingStatus = {
+  complete: "complete",
+  partial: "partial",
+  unknown: "unknown",
+} as const;
+
+/**
  * One provider's published charges before any workload-specific adjustments.
  */
 export interface Tariff {
@@ -438,6 +450,11 @@ export interface Offering {
   /** @items.minLength 1 */
   inputs?: string[];
   metadata_source?: string | null;
+  /**
+   * Core charges without a known applicable rate.
+   * @items.minLength 1
+   */
+  missing_components?: string[];
   model_type?: string | null;
   /** @minLength 1 */
   name: string;
@@ -453,7 +470,14 @@ export interface Offering {
   parameters?: OfferingParameters;
   price_review?: PriceReview | null;
   price_source?: string | null;
+  /**
+   * Base charges on this offering, excluding alternative routes and comparison sources.
+   * @items.minLength 1
+   */
+  priced_components?: string[];
   prices?: Prices | null;
+  /** Coverage of the operation's core charges at standard rates. Use an estimate for specific usage. */
+  pricing_status?: OfferingPricingStatus;
   /** @minLength 1 */
   provider: string;
   /** @minLength 1 */
@@ -471,6 +495,8 @@ export interface Offering {
   tariff?: Tariff | null;
   /** @minLength 1 */
   upstream_id: string;
+  /** Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner. */
+  valid_until?: string | null;
 }
 
 export type OverviewTypes = { [key: string]: number };
@@ -697,6 +723,8 @@ export interface Estimate {
   total: string | null;
   /** @minLength 1 */
   upstream_id: string;
+  /** Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner. */
+  valid_until?: string | null;
   /** @items.minLength 1 */
   warnings: string[];
 }
@@ -730,6 +758,18 @@ export const SummaryAccess = {
   oauth_plan: "oauth_plan",
 } as const;
 
+/**
+ * Coverage of the operation's core charges at standard rates. Use an estimate for specific usage.
+ */
+export type SummaryPricingStatus =
+  (typeof SummaryPricingStatus)[keyof typeof SummaryPricingStatus];
+
+export const SummaryPricingStatus = {
+  complete: "complete",
+  partial: "partial",
+  unknown: "unknown",
+} as const;
+
 export type SummaryStatus = (typeof SummaryStatus)[keyof typeof SummaryStatus];
 
 export const SummaryStatus = {
@@ -746,10 +786,22 @@ export interface Summary {
   context: number | null;
   has_rates: boolean;
   input_usd_per_million: string | null;
+  /**
+   * Core charges without a known applicable rate.
+   * @items.minLength 1
+   */
+  missing_components?: string[];
   model_type: string | null;
   /** @minLength 1 */
   name: string;
   output_usd_per_million: string | null;
+  /**
+   * Base charges on this offering, excluding alternative routes and comparison sources.
+   * @items.minLength 1
+   */
+  priced_components?: string[];
+  /** Coverage of the operation's core charges at standard rates. Use an estimate for specific usage. */
+  pricing_status?: SummaryPricingStatus;
   /** @minLength 1 */
   provider: string;
   /** @minLength 1 */
@@ -757,6 +809,8 @@ export interface Summary {
   status: SummaryStatus;
   /** @minLength 1 */
   upstream_id: string;
+  /** Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner. */
+  valid_until?: string | null;
 }
 
 export interface Page {

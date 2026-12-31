@@ -5,12 +5,12 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, Field
 
-from .base import Record
+from .base import Record, bounds
 from .catalog import Source
 from .pricing import Amount, Condition
 
-Count = Annotated[int, Field(ge=0, le=1_000_000_000_000)]
-Measure = Annotated[float, Field(ge=0, le=1_000_000_000, allow_inf_nan=False)]
+Count = Annotated[int, bounds(0, 1_000_000_000_000)]
+Measure = Annotated[float, bounds(0, 1_000_000_000), Field(allow_inf_nan=False)]
 Choice = Annotated[str, Field(max_length=96)]
 
 
@@ -86,10 +86,8 @@ class Workload(Record):
     )
     search_units: Count = 0
     tool_calls: Count = 0
-    requests: int = Field(
+    requests: Annotated[int, bounds(1, 1_000_000)] = Field(
         default=1,
-        ge=1,
-        le=1_000_000,
         description="Number of identical requests. All other quantities are per request.",
     )
     context_tokens: Count | None = Field(
@@ -115,6 +113,28 @@ class Workload(Record):
     domain: Choice | None = None
     search_context_size: Choice | None = None
     keyterms_prompt: Count | None = None
+
+    @property
+    def counted_tokens(self) -> int:
+        """Prompt tokens explicitly reported across modalities and caches."""
+        return (
+            self.input_tokens
+            + self.cache_read_tokens
+            + self.cache_write_tokens
+            + self.audio_input_tokens
+            + self.audio_cached_tokens
+            + self.video_input_tokens
+            + self.image_input_tokens
+            + self.image_cached_tokens
+        )
+
+    @property
+    def prompt_size(self) -> int:
+        return (
+            self.context_tokens
+            if self.context_tokens is not None
+            else self.counted_tokens
+        )
 
 
 class EstimateRequest(Workload):

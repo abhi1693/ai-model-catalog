@@ -81,13 +81,10 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     warnings: list[str] = []
     regional = [r for r in model.routes if r.region == work.region]
     if work.route or regional:
-        route = (
-            next((r for r in model.routes if r.id == work.route), None)
-            if work.route
-            else regional[0]
-            if len(regional) == 1
-            else None
-        )
+        if work.route:
+            route = next((r for r in model.routes if r.id == work.route), None)
+        else:
+            route = regional[0] if len(regional) == 1 else None
         if route:
             if route.region:
                 if work.region not in {"global", route.region}:
@@ -98,12 +95,16 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
                     "tariff": route.tariff,
                     "prices": None,
                     "price_source": route.source,
-                    "context": route.context or model.context
-                    if route.region
-                    else route.context,
-                    "output_limit": route.output_limit or model.output_limit
-                    if route.region
-                    else route.output_limit,
+                    "context": (
+                        route.context or model.context
+                        if route.region
+                        else route.context
+                    ),
+                    "output_limit": (
+                        route.output_limit or model.output_limit
+                        if route.region
+                        else route.output_limit
+                    ),
                 }
             )
             applied.append({"route": {"equals": route.id}})
@@ -135,7 +136,7 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
         < model.price_review.expires
     ):
         warnings.append("Price correction does not cover the requested time.")
-    if attrs["context"] < attrs["known_tokens"]:
+    if work.prompt_size < work.counted_tokens:
         warnings.append("Context cannot exclude submitted prompt tokens.")
     output = (
         work.output_tokens
@@ -145,8 +146,8 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
         + work.image_output_tokens
     )
     if (
-        (model.input_limit and attrs["context"] > model.input_limit)
-        or (model.context and attrs["context"] + output > model.context)
+        (model.input_limit and work.prompt_size > model.input_limit)
+        or (model.context and work.prompt_size + output > model.context)
         or (model.output_limit and output > model.output_limit)
     ):
         warnings.append("Workload exceeds the published token limits.")

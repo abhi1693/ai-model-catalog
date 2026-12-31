@@ -63,9 +63,11 @@ def parse(body: bytes) -> list[ReferencePrice]:
         rates = Rates(
             input=per_million(data["input_cost_per_token"]),
             output=per_million(data["output_cost_per_token"]),
-            cache_read=per_million(data["cache_read_input_token_cost"])
-            if data.get("cache_read_input_token_cost") is not None
-            else None,
+            cache_read=(
+                per_million(data["cache_read_input_token_cost"])
+                if data.get("cache_read_input_token_cost") is not None
+                else None
+            ),
         )
         identity = (PROVIDERS[namespace], model_id)
         if models.setdefault(identity, rates) != rates:

@@ -3,7 +3,7 @@
 import re
 
 from ...schemas.catalog import Offering
-from ...schemas.pricing import CacheCost, Condition
+from ...schemas.pricing import CacheCost, Condition, Rate
 from ..feeds import ProviderFeed
 from ..listings import listing
 from .tables import limit, pair, tables, usd, variant
@@ -13,7 +13,7 @@ URL = "https://api-docs.deepseek.com/quick_start/pricing.md"
 
 def peak_hours(text: str) -> Condition:
     match = re.search(
-        r"Peak hours are ((?:\d\d:\d\d - \d\d:\d\d)(?: and \d\d:\d\d - \d\d:\d\d)*) UTC, Monday through Friday, excluding Chinese public holidays\.",
+        r"Peak hours are (\d\d:\d\d - \d\d:\d\d(?: and \d\d:\d\d - \d\d:\d\d)*) UTC, Monday through Friday, excluding Chinese public holidays\.",
         text,
     )
     if not match:
@@ -48,7 +48,7 @@ def parse(body: bytes) -> list[Offering]:
             costs = {
                 (r[1], r[2]): usd(r[i]) for r in rows if r[0].startswith("PRICING")
             }
-            rates = []
+            rates: list[Rate] = []
             for period in ("OFF-PEAK", "PEAK"):
                 incoming = costs["1M INPUT TOKENS / (CACHE MISS)", period]
                 outgoing = costs["1M OUTPUT TOKENS", period]

@@ -5,7 +5,7 @@ from decimal import Decimal
 from functools import cached_property
 from typing import Literal
 
-from ..schemas.catalog import Catalog, Offering, ProviderInfo
+from ..schemas.catalog import Catalog, ModelMetadata, Offering, ProviderInfo, Status
 from ..schemas.discovery import (
     BrowseFilters,
     BrowsePage,
@@ -20,6 +20,15 @@ from ..schemas.discovery import (
 from ..schemas.pricing import BaseRate, Rate
 
 
+def protocols(models: list[Offering]) -> list[str]:
+    names: set[str] = set()
+    for model in models:
+        details = model.details
+        if details is not None:
+            names.update(details.protocols)
+    return sorted(names)
+
+
 def overview(catalog: Catalog, provider: str, rows: list[Offering]) -> Overview | None:
     if not rows:
         return None
@@ -32,9 +41,7 @@ def overview(catalog: Catalog, provider: str, rows: list[Offering]) -> Overview 
         priced=sum(m.has_rates or m.prices is not None for m in rows),
         deprecated=sum(m.status in {"deprecated", "retired"} for m in rows),
         types=dict(Counter(m.model_type for m in rows if m.model_type)),
-        protocols=sorted(
-            {protocol for m in rows if m.details for protocol in m.details.protocols}
-        ),
+        protocols=protocols(rows),
     )
 
 
@@ -47,12 +54,21 @@ def providers(catalog: Catalog) -> list[Provider]:
                 id=m.provider,
                 name=m.provider_name,
                 count=0,
-                source_id=info.source_id
-                if info and info.source_id != m.provider
-                else None,
+                source_id=(
+                    info.source_id if info and info.source_id != m.provider else None
+                ),
             )
         groups[m.provider].count += 1
     return sorted(groups.values(), key=lambda p: p.name.casefold())
+
+
+def model_types(models: list[Offering]) -> list[str]:
+    available: set[str] = set()
+    for model in models:
+        kind = model.model_type
+        if kind:
+            available.add(kind)
+    return sorted(available)
 
 
 def select(catalog: Catalog, models: list[Offering]) -> Catalog:
@@ -70,11 +86,11 @@ def select(catalog: Catalog, models: list[Offering]) -> Catalog:
         for rate in m.tariff.rates
         if rate.source
     )
-    metadata = {
-        m.canonical_id: catalog.metadata[m.canonical_id]
-        for m in models
-        if m.canonical_id and m.canonical_id in catalog.metadata
-    }
+    metadata: dict[str, ModelMetadata] = {}
+    for model in models:
+        key = model.canonical_id
+        if key is not None and key in catalog.metadata:
+            metadata[key] = catalog.metadata[key]
     urls.update(item._source_url for item in metadata.values() if item._source_url)
     info = {
         m.provider: catalog.provider_info[m.provider]
@@ -192,7 +208,7 @@ def display_rates(model: Offering) -> list[Rate]:
 
 
 def base_rates(model: Offering) -> list[BaseRate]:
-    return list(display_rates(model)) if not model.prices else []
+    return list[BaseRate](display_rates(model)) if not model.prices else []
 
 
 def preview(model: Offering) -> Offering:
@@ -259,25 +275,23 @@ class BrowseIndex:
 
     def facets(self, models: list[Offering]) -> BrowsePage:
         catalog = self.catalog
+        statuses: list[Status] = []
+        for model in models:
+            if model.status not in statuses:
+                statuses.append(model.status)
+        statuses.sort()
         return BrowsePage(
             models=[],
             related=[],
             total=0,
             available_plans=self.plans,
-            types=sorted({m.model_type for m in models if m.model_type}),
+            types=model_types(models),
             inputs=sorted({v for m in models for v in m.inputs}),
             outputs=sorted({v for m in models for v in m.outputs}),
             parameters=sorted(
                 {k for m in models for k, v in m.parameters.items() if v}
             ),
-            protocols=sorted(
-                {
-                    protocol
-                    for m in models
-                    if m.details
-                    for protocol in m.details.protocols
-                }
-            ),
+            protocols=protocols(models),
             sources=catalog.sources,
             providers=self.providers,
             capabilities=sorted(
@@ -288,7 +302,7 @@ class BrowseIndex:
                     if enabled
                 }
             ),
-            statuses=sorted({m.status for m in models}),
+            statuses=statuses,
         )
 
 
@@ -367,11 +381,11 @@ def browse(index: BrowseIndex, f: BrowseFilters) -> BrowsePage:
         update={
             "models": [preview(m) for m in rows],
             "related": [preview(m) for m in related],
-            "overview": overview(
-                index.catalog, f.provider, index.groups.get(f.provider, [])
-            )
-            if f.provider
-            else None,
+            "overview": (
+                overview(index.catalog, f.provider, index.groups.get(f.provider, []))
+                if f.provider
+                else None
+            ),
             "total": len(matches),
         }
     )

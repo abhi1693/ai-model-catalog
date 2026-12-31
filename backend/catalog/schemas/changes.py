@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, Field
 
-from .base import Record
+from .base import Record, bounds
 from .catalog import Route, Status
 from .discovery import PageSize
 from .pricing import PriceEvidence, Prices, Tariff
@@ -13,7 +13,7 @@ from .pricing import PriceEvidence, Prices, Tariff
 Kind = Literal[
     "listed", "price", "schedule", "limits", "lifecycle", "capabilities", "evidence"
 ]
-Cursor = Annotated[int, Field(ge=0, le=9223372036854775807)]
+Cursor = Annotated[int, bounds(0, 9223372036854775807)]
 
 
 class ChangeFilters(Record):
@@ -48,17 +48,17 @@ class ChangeState(Record):
     name: str
     status: Status
     retirement: date | None = None
-    replacements: list[str] = Field(default=[])
+    replacements: list[str] = Field(default_factory=list)
     context: int | None = None
     input_limit: int | None = None
     output_limit: int | None = None
-    capabilities: dict[str, bool] = Field(default={})
-    inputs: list[str] = Field(default=[])
-    outputs: list[str] = Field(default=[])
+    capabilities: dict[str, bool] = Field(default_factory=dict)
+    inputs: list[str] = Field(default_factory=list)
+    outputs: list[str] = Field(default_factory=list)
     prices: Prices | None = None
     tariff: Tariff | None = None
-    routes: list[Route] = Field(default=[])
-    comparisons: list[PriceEvidence] = Field(default=[])
+    routes: list[Route] = Field(default_factory=list)
+    comparisons: list[PriceEvidence] = Field(default_factory=list)
     source: str
     price_source: str | None = None
     notice_source: str | None = None

@@ -18,7 +18,7 @@ def parse(body: bytes) -> list[Offering]:
         if header[:3] != ["MODEL ID", "SPEED (T/SEC)", "PRICE PER 1M TOKENS"]:
             continue
         for row in rows:
-            ref = re.search(r"\]\(/docs/model/([\w./-]+)\)\1$", row[0])
+            ref = re.search(r"]\(/docs/model/([\w./-]+)\)\1$", row[0])
             if not ref:
                 continue
             cost = row[2]

@@ -453,3 +453,19 @@ def test_history_describes_routes_rule_updates_and_source_disagreements(tmp_path
     }
     row.tariff.notes.append("Additional limits apply.")
     assert refresh(4) == {"Pricing rules": "Updated"}
+
+
+def test_reasoning_amounts_distinguish_free_from_missing_or_included() -> None:
+    from catalog.services.change_details import amounts
+
+    tariff = sample().tariff
+    assert tariff is not None
+    output = tariff.rates[1]
+    key = ("Reasoning", "per 1M tokens")
+    assert key not in amounts(tariff)
+    output.reasoning = output.price
+    assert key not in amounts(tariff)
+    output.reasoning = Decimal(0)
+    assert amounts(tariff)[key] == "$0.00"
+    output.reasoning = Decimal("0.0125")
+    assert amounts(tariff)[key] == "$0.0125"

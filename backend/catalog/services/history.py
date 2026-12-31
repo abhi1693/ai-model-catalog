@@ -1,7 +1,6 @@
 """One transaction per verified refresh. Keep the baseline across process restarts."""
 
 import sqlite3
-from collections.abc import Iterator
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,40 +23,42 @@ CREATE INDEX IF NOT EXISTS by_refresh ON events(observed, provider, model);
 """
 
 
-def changes(old: ChangeState, new: ChangeState) -> Iterator[Kind]:
+def changes(old: ChangeState, new: ChangeState) -> list[Kind]:
+    kinds: list[Kind] = []
     if (
         old.tariff != new.tariff
         or old.routes != new.routes
         or (not new.tariff and old.prices != new.prices)
     ):
-        yield "price"
+        kinds.append("price")
     elif old.prices != new.prices:
-        yield "schedule"
+        kinds.append("schedule")
     if (old.context, old.input_limit, old.output_limit) != (
         new.context,
         new.input_limit,
         new.output_limit,
     ):
-        yield "limits"
+        kinds.append("limits")
     if (old.status, old.retirement, old.replacements) != (
         new.status,
         new.retirement,
         new.replacements,
     ):
-        yield "lifecycle"
+        kinds.append("lifecycle")
     if (old.inputs, old.outputs, old.capabilities) != (
         new.inputs,
         new.outputs,
         new.capabilities,
     ):
-        yield "capabilities"
+        kinds.append("capabilities")
     if (old.comparisons, old.source, old.price_source, old.notice_source) != (
         new.comparisons,
         new.source,
         new.price_source,
         new.notice_source,
     ):
-        yield "evidence"
+        kinds.append("evidence")
+    return kinds
 
 
 def state(row: Offering) -> ChangeState:
@@ -103,16 +104,17 @@ class History:
                 before = db.execute(
                     "SELECT state FROM baseline WHERE provider=? AND model=?", key
                 ).fetchone()
-                previous = before[0] if before else None
+                previous: str | None = before[0] if before else None
                 if previous == blob:
                     continue
                 kinds: list[Kind]
-                if previous:
-                    kinds = list(
-                        changes(ChangeState.model_validate_json(previous), current)
-                    )
+                if previous is not None:
+                    prior = ChangeState.model_validate_json(previous)
+                    kinds = changes(prior, current)
                 else:
-                    kinds = ["listed"] if initialized else []
+                    kinds = []
+                    if initialized:
+                        kinds.append("listed")
                 for kind in kinds:
                     db.execute(
                         "INSERT INTO events(observed,provider,model,kind,previous,current) VALUES (?,?,?,?,?,?)",
@@ -184,7 +186,9 @@ class History:
         for id_, observed, provider, model, previous, current in rows[: query.limit]:
             old = ChangeState.model_validate_json(previous) if previous else None
             new = ChangeState.model_validate_json(current)
-            kinds: list[Kind] = list(changes(old, new)) if old else ["listed"]
+            kinds: list[Kind] = ["listed"]
+            if old is not None:
+                kinds = changes(old, new)
             items.append(
                 Change(
                     id=id_,
@@ -203,10 +207,12 @@ class History:
             providers=providers,
             has_more=len(rows) > query.limit,
             latest_id=latest,
-            first_observed_at=datetime.fromisoformat(observation[0])
-            if observation
-            else None,
-            last_price_change=datetime.fromisoformat(observation[1])
-            if observation and observation[1]
-            else None,
+            first_observed_at=(
+                datetime.fromisoformat(observation[0]) if observation else None
+            ),
+            last_price_change=(
+                datetime.fromisoformat(observation[1])
+                if observation and observation[1]
+                else None
+            ),
         )

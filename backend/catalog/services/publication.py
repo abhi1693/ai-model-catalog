@@ -10,7 +10,7 @@ from ..schemas.base import Record
 from ..schemas.catalog import Catalog, ProviderInfo
 from ..schemas.publication import Entry, Manifest, Shard
 from .corrections import corrected
-from .discovery import BrowseIndex, values, visible
+from .discovery import BrowseIndex, model_types, values, visible
 from .schedule import schedule
 
 
@@ -72,7 +72,7 @@ class Publication:
                 entry = Entry(
                     **info.model_dump(),
                     model_count=len(rows),
-                    types=sorted({m.model_type for m in rows if m.model_type}),
+                    types=model_types(rows),
                     path="/v1/shards/" + quote(provider, safe="") + ".json",
                     bytes=len(payload.body),
                     sha256=payload.digest,

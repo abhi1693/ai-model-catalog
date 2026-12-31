@@ -358,3 +358,34 @@ def test_browser_cors_uses_the_requested_host_and_exposes_revalidation_headers(
     assert (
         "access-control-allow-origin" not in client.get(path, headers=headers).headers
     )
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "10.0.0.0",
+        "10.255.255.255",
+        "172.16.0.0",
+        "172.31.255.255",
+        "192.168.0.0",
+        "192.168.255.255",
+    ],
+)
+def test_allow_exact_lan_network_boundaries(host: str) -> None:
+    assert api.local_address(host + ":3000") == host
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "0.0.0.0",
+        "11.0.0.0",
+        "172.15.255.255",
+        "172.32.0.0",
+        "192.169.0.0",
+        "169.254.1.1",
+        "100.64.0.1",
+    ],
+)
+def test_reject_addresses_outside_the_lan_ranges(host: str) -> None:
+    assert api.local_address(host + ":3000") is None

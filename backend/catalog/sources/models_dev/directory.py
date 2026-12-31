@@ -7,21 +7,20 @@ import logging
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
 
 import httpx
 
 from ...schemas.catalog import Source
 from ..cache import FETCH_ERRORS, save
 from .endpoints import BASE, CATALOG, INCLUDE, INDEX
-from .parser import block, provider_id
+from .parser import ProviderData, block, provider_id
 from .schemas import Directory, ProviderBlock, ProviderIndexEntry
 
 log = logging.getLogger(__name__)
 
 
 def checked_block(
-    key: str, provider: dict[str, Any], entry: ProviderIndexEntry
+    key: str, provider: ProviderData, entry: ProviderIndexEntry
 ) -> ProviderBlock:
     result = block(key, provider)
     if (
@@ -36,7 +35,7 @@ def checked_block(
 def bulk(
     body: bytes, entries: dict[str, ProviderIndexEntry]
 ) -> dict[str, ProviderBlock]:
-    data = json.loads(body, parse_float=Decimal)
+    data: dict[str, ProviderData] = json.loads(body, parse_float=Decimal)
     if data.keys() != entries.keys():
         raise ValueError("Provider set mismatch")
     return {key: checked_block(key, data[key], entry) for key, entry in entries.items()}
@@ -119,6 +118,9 @@ async def refresh_directory(
             return None
         snapshot = cached
         stale = True
-    return Source(
-        name="Models.dev", url=CATALOG, checked_at=snapshot.checked_at, stale=stale
-    ), snapshot
+    return (
+        Source(
+            name="Models.dev", url=CATALOG, checked_at=snapshot.checked_at, stale=stale
+        ),
+        snapshot,
+    )

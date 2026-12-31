@@ -1,17 +1,28 @@
 """Cerebras public offerings and per-token prices."""
 
-from typing import Any
+from typing import NotRequired, TypedDict
 
 from ..schemas.catalog import Offering, Status
 from ..schemas.pricing import Prices, Tariff
 from .amounts import per_million
-from .feeds import ProviderFeed, json_models
+from .feeds import ModelList, ProviderFeed, json_models
 from .listings import tokens
 
 URL = "https://api.cerebras.ai/public/v1/models"
 
 
-def parse(data: dict[str, Any]) -> list[Offering]:
+class Model(TypedDict):
+    id: str
+    name: str
+    pricing: NotRequired[dict[str, str] | None]
+    limits: NotRequired[dict[str, int]]
+    capabilities: NotRequired[dict[str, bool]]
+    supported_parameters: NotRequired[dict[str, bool]]
+    deprecated: NotRequired[bool]
+    preview: NotRequired[bool]
+
+
+def parse(data: ModelList[Model]) -> list[Offering]:
     result = []
     for item in data["data"]:
         price = item.get("pricing") or {}
@@ -23,13 +34,9 @@ def parse(data: dict[str, Any]) -> list[Offering]:
             )
         limits = item.get("limits", {})
         caps = item.get("capabilities", {})
-        status: Status = (
-            "deprecated"
-            if item.get("deprecated")
-            else "preview"
-            if item.get("preview")
-            else "active"
-        )
+        status: Status = "preview" if item.get("preview") else "active"
+        if item.get("deprecated"):
+            status = "deprecated"
         result.append(
             Offering(
                 provider="cerebras",
@@ -44,9 +51,9 @@ def parse(data: dict[str, Any]) -> list[Offering]:
                 context=limits.get("max_context_length"),
                 output_limit=limits.get("max_completion_tokens"),
                 prices=rates,
-                tariff=Tariff(rates=tokens(rates.input, rates.output))
-                if rates
-                else None,
+                tariff=(
+                    Tariff(rates=tokens(rates.input, rates.output)) if rates else None
+                ),
                 has_rates=rates is not None,
                 source=URL,
                 price_source=URL if rates else None,

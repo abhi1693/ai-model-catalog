@@ -1,16 +1,31 @@
 """Prices belong to a particular live route on the Hugging Face router."""
 
-from typing import Any
+from decimal import Decimal
+from typing import NotRequired, TypedDict
 
 from ..schemas.catalog import Offering, Route
 from ..schemas.pricing import CacheCost, Tariff
-from .feeds import ProviderFeed, json_models
+from .feeds import ModelList, ProviderFeed, json_models
 from .listings import decimal, listing, tokens
 
 URL = "https://router.huggingface.co/v1/models"
 
 
-def parse(data: dict[str, Any]) -> list[Offering]:
+class InferenceProvider(TypedDict):
+    status: str
+    provider: str
+    pricing: NotRequired[dict[str, Decimal] | None]
+    context_length: NotRequired[int | None]
+    max_completion_tokens: NotRequired[int | None]
+
+
+class Model(TypedDict):
+    id: str
+    providers: list[InferenceProvider]
+    architecture: dict[str, list[str]]
+
+
+def parse(data: ModelList[Model]) -> list[Offering]:
     result = []
     for item in data["data"]:
         routes = []

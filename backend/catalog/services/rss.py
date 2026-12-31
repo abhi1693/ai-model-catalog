@@ -49,16 +49,12 @@ def feed(
         "rss", version="2.0", attrib={"xmlns:atom": "http://www.w3.org/2005/Atom"}
     )
     channel = xml.SubElement(root, "channel")
-    scope = [
-        v
-        for v in (
-            filters.provider,
-            filters.upstream_id,
-            filters.q,
-            TITLES[filters.kind] if filters.kind else None,
-        )
-        if v
-    ]
+    scope: list[str] = []
+    for value in (filters.provider, filters.upstream_id, filters.q):
+        if value:
+            scope.append(value)
+    if filters.kind:
+        scope.append(TITLES[filters.kind])
     add(
         channel,
         "title",

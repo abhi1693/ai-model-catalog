@@ -1,7 +1,6 @@
 """Materialize current standard prices without changing the published rule evidence."""
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from ..schemas.catalog import Offering
 from ..schemas.estimates import Workload
@@ -35,7 +34,7 @@ def boundaries(when: Condition, now: datetime) -> list[datetime]:
 def current_rate(
     rate: Rate,
     model: Offering,
-    attrs: dict[str, Any],
+    attrs: dict[str, object],
     applied: list[Condition],
     missing: set[str],
 ) -> Rate:
@@ -54,10 +53,10 @@ def current_rate(
     base = rate.model_copy(update={"overrides": timed})
     current = resolve(base, rules, attrs, applied, missing)
     for change in timed:
-        if set(change.when) == {"context"} and isinstance(change.when["context"], dict):
-            bound = change.when["context"]
+        bound = change.when.get("context")
+        if len(change.when) == 1 and isinstance(bound, dict):
             threshold = bound.get("gt", bound.get("gte", 0) - 1)
-            if threshold > 0:
+            if isinstance(threshold, int) and threshold > 0:
                 tier = resolve(
                     base, rules, {**attrs, "context": threshold + 1}, [], missing
                 )
@@ -111,9 +110,11 @@ def schedule(models: list[Offering], now: datetime) -> tuple[list[Offering], dat
             until = min([until, *boundaries(when, now)])
         applied: list[Condition] = []
         missing: set[str] = set()
-        rates = [current_rate(r, item, attrs, applied, missing) for r in tariff.rates]
+        rates: list[Rate] = [
+            current_rate(r, item, attrs, applied, missing) for r in tariff.rates
+        ]
         if missing:
-            rates = []
+            rates.clear()
         result.append(
             item.model_copy(
                 update={

@@ -1,10 +1,10 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, PositiveInt, PrivateAttr
 
-from .base import Record
+from .base import Record, bounds
 from .pricing import (
     BaseRate,
     Condition,
@@ -24,8 +24,8 @@ class Protocol(Record):
     base_url: str
     path: str | None = None
     sdk: dict[str, str]
-    capabilities: dict[str, object] = Field(default={})
-    compatibility: dict[str, object] = Field(default={})
+    capabilities: dict[str, object] = Field(default_factory=dict)
+    compatibility: dict[str, object] = Field(default_factory=dict)
 
 
 class Details(Record):
@@ -37,13 +37,13 @@ class Details(Record):
     input_formats: list[str]
     output_formats: list[str]
     request_bytes: PositiveInt | None = None
-    file_limits: dict[str, dict[str, int]] = Field(default={})
-    reasoning: dict[str, object] = Field(default={})
+    file_limits: dict[str, dict[str, int]] = Field(default_factory=dict)
+    reasoning: dict[str, object] = Field(default_factory=dict)
     cache: bool | dict[str, object] | None = None
-    service_tiers: list[str] = Field(default=[])
+    service_tiers: list[str] = Field(default_factory=list)
     recommended_api: str
     protocols: dict[str, Protocol]
-    modes: dict[str, dict[str, object]] = Field(default={})
+    modes: dict[str, dict[str, object]] = Field(default_factory=dict)
 
 
 class Reference(Record):
@@ -83,11 +83,11 @@ class ModelMetadata(Record):
     last_updated: str | None = None
     open_weights: bool | None = None
     license: str | None = None
-    weights: list[Reference] = Field(default=[])
-    links: list[Reference] = Field(default=[])
-    benchmarks: list[Benchmark] = Field(default=[])
-    modalities: dict[str, list[str]] = Field(default={})
-    limit: dict[str, int] = Field(default={})
+    weights: list[Reference] = Field(default_factory=list)
+    links: list[Reference] = Field(default_factory=list)
+    benchmarks: list[Benchmark] = Field(default_factory=list)
+    modalities: dict[str, list[str]] = Field(default_factory=dict)
+    limit: dict[str, int] = Field(default_factory=dict)
     attachment: bool | None = None
     reasoning: bool | None = None
     tool_call: bool | None = None
@@ -98,13 +98,13 @@ class ProviderInfo(Record):
     id: str
     name: str
     doc: str | None = None
-    env: list[str] = Field(default=[])
+    env: list[str] = Field(default_factory=list)
     source_id: str | None = None
 
 
 class Route(Record):
     region: str | None = Field(default=None, exclude_if=lambda x: x is None)
-    skus: dict[str, str] = Field(default={}, exclude_if=lambda x: not x)
+    skus: dict[str, str] = Field(default_factory=dict, exclude_if=lambda x: not x)
     id: str
     source: str
     context: PositiveInt | None = None
@@ -119,12 +119,12 @@ class Offering(Record):
         description="Standard text rates used for source comparisons when live prices follow a schedule.",
     )
     comparisons: list[PriceEvidence] = Field(
-        default=[], exclude_if=lambda rows: not rows
+        default_factory=list, exclude_if=lambda rows: not rows
     )
     summary: str | None = Field(default=None, exclude_if=lambda x: x is None)
-    routes: list[Route] = Field(default=[], exclude_if=lambda rows: not rows)
-    discount: Decimal | None = Field(
-        default=None, ge=0, le=1, exclude_if=lambda x: x is None
+    routes: list[Route] = Field(default_factory=list, exclude_if=lambda rows: not rows)
+    discount: Annotated[Decimal, bounds(0, 1)] | None = Field(
+        default=None, exclude_if=lambda x: x is None
     )
     cache_block_tokens: PositiveInt | None = Field(
         default=None, exclude_if=lambda x: x is None
@@ -147,11 +147,11 @@ class Offering(Record):
     canonical_id: str | None = None
     name: str
     status: Status
-    inputs: list[str] = Field(default=[])
-    outputs: list[str] = Field(default=[])
-    capabilities: dict[str, bool] = Field(default={})
-    parameters: dict[str, bool] = Field(default={})
-    reasoning_efforts: list[str] = Field(default=[])
+    inputs: list[str] = Field(default_factory=list)
+    outputs: list[str] = Field(default_factory=list)
+    capabilities: dict[str, bool] = Field(default_factory=dict)
+    parameters: dict[str, bool] = Field(default_factory=dict)
+    reasoning_efforts: list[str] = Field(default_factory=list)
     context: PositiveInt | None = None
     output_limit: PositiveInt | None = None
     open_weights: bool | None = None
@@ -159,13 +159,15 @@ class Offering(Record):
     current_rates: list[Rate] | None = Field(
         default=None, exclude_if=lambda x: x is None
     )
-    applied_rules: list[Condition] = Field(default=[], exclude_if=lambda x: not x)
+    applied_rules: list[Condition] = Field(
+        default_factory=list, exclude_if=lambda x: not x
+    )
     prices: Prices | None = None
     source: str
     price_source: str | None = None
     price_review: PriceReview | None = None
     retirement: date | None = None
-    replacements: list[str] = Field(default=[])
+    replacements: list[str] = Field(default_factory=list)
     notice_source: str | None = None
 
 
@@ -180,5 +182,5 @@ class Catalog(Record):
     schema_version: Literal[1] = 1
     sources: list[Source]
     models: list[Offering]
-    metadata: dict[str, ModelMetadata] = Field(default={})
-    provider_info: dict[str, ProviderInfo] = Field(default={})
+    metadata: dict[str, ModelMetadata] = Field(default_factory=dict)
+    provider_info: dict[str, ProviderInfo] = Field(default_factory=dict)

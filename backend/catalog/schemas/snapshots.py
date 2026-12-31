@@ -33,7 +33,7 @@ class Downloaded(Checked):
 
 
 class Snapshot(Downloaded):
-    notices: dict[str, Notice] = Field(default={})
+    notices: dict[str, Notice] = Field(default_factory=dict)
     models: list[Offering] = Field(min_length=1)
 
     @model_validator(mode="after")

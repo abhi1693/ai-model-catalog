@@ -14,7 +14,7 @@ def corrected(models: list[Offering], rules_json: bytes, today: date) -> list[Of
     rules = TypeAdapter(list[Correction]).validate_json(rules_json)
     if not rules:
         return models
-    active = {}
+    active: dict[tuple[str, str], Correction] = {}
     for rule in rules:
         if rule.reviewed <= today < rule.expires:
             key = rule.provider, rule.upstream_id
@@ -25,7 +25,7 @@ def corrected(models: list[Offering], rules_json: bytes, today: date) -> list[Of
     for model in models:
         match = active.get((model.provider, model.upstream_id))
         if (
-            match
+            match is not None
             and model.access == "api"
             and (
                 match.mode == "replace"
@@ -38,12 +38,14 @@ def corrected(models: list[Offering], rules_json: bytes, today: date) -> list[Of
                     "prices": prices,
                     "discount": None,
                     "cache_block_tokens": None,
-                    "comparisons": [
-                        compare(prices, other, other.source)
-                        for other in model.comparisons
-                    ]
-                    if prices
-                    else [],
+                    "comparisons": (
+                        [
+                            compare(prices, other, other.source)
+                            for other in model.comparisons
+                        ]
+                        if prices
+                        else []
+                    ),
                     "has_rates": True,
                     "tariff": match.tariff,
                     "price_source": str(match.source),

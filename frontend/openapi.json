@@ -204,7 +204,6 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/ModelMetadata"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -256,7 +255,6 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/ProviderInfo"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -445,7 +443,6 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/ModelMetadata"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -463,7 +460,6 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/ProviderInfo"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -708,7 +704,6 @@
             "additionalProperties": {
               "type": "boolean"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -716,7 +711,6 @@
             "type": "object"
           },
           "comparisons": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/PriceEvidence"
             },
@@ -746,7 +740,6 @@
             "title": "Input Limit"
           },
           "inputs": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -783,7 +776,6 @@
             "title": "Output Limit"
           },
           "outputs": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -814,7 +806,6 @@
             ]
           },
           "replacements": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -835,7 +826,6 @@
             "title": "Retirement"
           },
           "routes": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/Route"
             },
@@ -1019,7 +1009,6 @@
               },
               "type": "object"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -1066,7 +1055,6 @@
               },
               "type": "object"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -1105,7 +1093,6 @@
           },
           "reasoning": {
             "additionalProperties": true,
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -1142,7 +1129,6 @@
             "title": "Request Bytes"
           },
           "service_tiers": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -1181,7 +1167,6 @@
             "title": "Doc"
           },
           "env": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -1409,7 +1394,6 @@
             "title": "Attachment"
           },
           "benchmarks": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/Benchmark"
             },
@@ -1485,7 +1469,6 @@
             "additionalProperties": {
               "type": "integer"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -1493,7 +1476,6 @@
             "type": "object"
           },
           "links": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/Reference"
             },
@@ -1508,7 +1490,6 @@
               },
               "type": "array"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -1589,7 +1570,6 @@
             "title": "Type"
           },
           "weights": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/Reference"
             },
@@ -1651,7 +1631,6 @@
             "type": "string"
           },
           "applied_rules": {
-            "default": [],
             "items": {
               "additionalProperties": true,
               "propertyNames": {
@@ -1698,7 +1677,6 @@
             "additionalProperties": {
               "type": "boolean"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -1717,7 +1695,6 @@
             "description": "Standard text rates used for source comparisons when live prices follow a schedule."
           },
           "comparisons": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/PriceEvidence"
             },
@@ -1801,7 +1778,6 @@
             "title": "Input Limit"
           },
           "inputs": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -1874,7 +1850,6 @@
             "title": "Output Limit"
           },
           "outputs": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -1886,7 +1861,6 @@
             "additionalProperties": {
               "type": "boolean"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -1936,7 +1910,6 @@
             "type": "string"
           },
           "reasoning_efforts": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -1945,7 +1918,6 @@
             "type": "array"
           },
           "replacements": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -1966,7 +1938,6 @@
             "title": "Retirement"
           },
           "routes": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/Route"
             },
@@ -2053,7 +2024,6 @@
             "title": "Doc"
           },
           "env": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -2275,7 +2245,6 @@
             "title": "Reasoning"
           },
           "tiers": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/ContextRate"
             },
@@ -2300,7 +2269,6 @@
           },
           "capabilities": {
             "additionalProperties": true,
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -2309,7 +2277,6 @@
           },
           "compatibility": {
             "additionalProperties": true,
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -2401,7 +2368,6 @@
             "title": "Doc"
           },
           "env": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -2516,7 +2482,6 @@
             "type": "string"
           },
           "multipliers": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/Multiplier"
             },
@@ -2524,7 +2489,6 @@
             "type": "array"
           },
           "overrides": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/RateOverride"
             },
@@ -2906,7 +2870,6 @@
               "minLength": 1,
               "type": "string"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -3155,7 +3118,6 @@
             "title": "Effective Until"
           },
           "multipliers": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/Multiplier"
             },
@@ -3163,7 +3125,6 @@
             "type": "array"
           },
           "notes": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"

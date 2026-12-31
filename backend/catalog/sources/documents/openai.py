@@ -56,7 +56,7 @@ ULTRAFAST_PROMO = {"gpt-6.2-astra", "gpt-6.2-sol"}
 def windows(text: str) -> list[Multiplier]:
     # https://developers.openai.com/api/docs/guides/background.md
     line = re.search(
-        r"For GPT-6\.3 Astra, GPT-6\.2 Astra, GPT-6\.2 Sol, GPT-6\.1 Terra, and GPT-6 Luna, model token rates for \[eligible background requests\].*",
+        r"For GPT-6\.3 Astra, GPT-6\.2 Astra, GPT-6\.2 Sol, GPT-6\.1 Terra, and GPT-6 Luna, model token rates for \[eligible background requests].*",
         text.replace("‑", "-"),
     )
     if not line:
@@ -67,14 +67,14 @@ def windows(text: str) -> list[Multiplier]:
         line[0],
     ):
         result.append(
-            Multiplier(
+            Multiplier.text(
                 when={
                     "completion_window": {"equals": hours + "h"},
                     "service_tier": {"equals": "standard"},
                     "batch": {"equals": False},
                     "streaming": {"equals": False},
                 },
-                factor={"text": 1 - Decimal(discount) / 100},
+                factor=1 - Decimal(discount) / 100,
             )
         )
     return result
@@ -100,9 +100,9 @@ def promotion(text: str) -> Multiplier | None:
             {"date": {"equals": date}, "utc_hours": {"gte": start.strftime("%H:%M")}},
         ]
     }
-    return Multiplier(
+    return Multiplier.text(
         when={"service_tier": {"equals": "ultrafast"}, **switch},
-        factor={"text": Decimal(match[3])},
+        factor=Decimal(match[3]),
     )
 
 

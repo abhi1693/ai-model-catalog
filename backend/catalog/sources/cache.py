@@ -101,6 +101,7 @@ async def download[T: Downloaded](
             return Source(name=name, url=url, checked_at=None, stale=True), None
         snapshot = cached
         stale = True
-    return Source(
-        name=name, url=url, checked_at=snapshot.checked_at, stale=stale
-    ), snapshot
+    return (
+        Source(name=name, url=url, checked_at=snapshot.checked_at, stale=stale),
+        snapshot,
+    )

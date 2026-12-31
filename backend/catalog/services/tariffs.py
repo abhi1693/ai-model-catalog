@@ -1,7 +1,6 @@
 """Small, comparable text projection of the full billing table."""
 
 from decimal import Decimal
-from typing import Any
 
 from ..schemas.pricing import (
     CacheCost,
@@ -73,7 +72,7 @@ def factor_for(rule: Multiplier, rate: Rate, *keys: str) -> Decimal:
 def resolve(
     rate: Rate,
     multipliers: list[Multiplier],
-    attrs: dict[str, Any],
+    attrs: dict[str, object],
     applied: list[Condition],
     missing: set[str],
 ) -> Rate:

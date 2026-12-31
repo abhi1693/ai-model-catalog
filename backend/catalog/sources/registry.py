@@ -5,10 +5,14 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from . import bedrock, cerebras, deepinfra, huggingface, litellm, openrouter, vercel
-from .documents import anthropic as claude_prices
-from .documents import deepseek, groq, together
-from .documents import gemini as gemini_prices
-from .documents import openai as openai_prices
+from .documents import (
+    anthropic as claude_prices,
+    deepseek,
+    gemini as gemini_prices,
+    groq,
+    openai as openai_prices,
+    together,
+)
 from .feeds import ComparisonFeed, DirectoryLoader, NoticeFeed, ProviderFeed
 from .models_dev import source as models_dev
 from .notices import anthropic, gemini, openai

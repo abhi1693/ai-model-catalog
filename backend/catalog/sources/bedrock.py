@@ -8,10 +8,10 @@ and provisioned throughput rather than transferring their rates to this API.
 from datetime import date, datetime
 from decimal import Decimal
 from functools import partial
-from typing import Any
+from typing import NotRequired, TypedDict
 
 from ..schemas.catalog import Offering, Route
-from ..schemas.pricing import CacheCost, Tariff
+from ..schemas.pricing import CacheCost, Rate, Tariff
 from .documents.tables import tier, variant
 from .feeds import ProviderFeed, json_models
 from .listings import decimal, listing, tokens
@@ -32,7 +32,32 @@ READ = "cache-read-tokens"
 WRITE = "cache-write-tokens-30m"
 
 
-def price(data: dict[str, Any], sku: str) -> tuple[Decimal, date]:
+class PriceDimension(TypedDict):
+    unit: str
+    beginRange: str
+    endRange: str
+    appliesTo: NotRequired[list[str]]
+    pricePerUnit: dict[str, str]
+
+
+class Term(TypedDict):
+    sku: str
+    effectiveDate: str
+    priceDimensions: dict[str, PriceDimension]
+
+
+class Product(TypedDict):
+    sku: str
+    attributes: dict[str, str]
+
+
+class RegionalOffer(TypedDict):
+    offerCode: str
+    products: dict[str, Product]
+    terms: dict[str, dict[str, dict[str, Term]]]
+
+
+def price(data: RegionalOffer, sku: str) -> tuple[Decimal, date]:
     (term,) = data["terms"]["OnDemand"][sku].values()
     (dimension,) = term["priceDimensions"].values()
     if (
@@ -43,12 +68,14 @@ def price(data: dict[str, Any], sku: str) -> tuple[Decimal, date]:
         or dimension.get("appliesTo")
     ):
         raise ValueError("Ambiguous Bedrock price dimension")
-    return decimal(dimension["pricePerUnit"]["USD"]) * (
-        1000 if dimension["unit"] == "1K tokens" else 1
-    ), datetime.fromisoformat(term["effectiveDate"]).date()
+    return (
+        decimal(dimension["pricePerUnit"]["USD"])
+        * (1000 if dimension["unit"] == "1K tokens" else 1),
+        datetime.fromisoformat(term["effectiveDate"]).date(),
+    )
 
 
-def parse(region: str, data: dict[str, Any]) -> list[Offering]:
+def parse(region: str, data: RegionalOffer) -> list[Offering]:
     if data["offerCode"] != "AmazonBedrock":
         raise ValueError("Wrong AWS offer")
     prices: dict[str, dict[str, dict[str, str]]] = {}
@@ -56,7 +83,7 @@ def parse(region: str, data: dict[str, Any]) -> list[Offering]:
         attrs = product["attributes"]
         usage = attrs["usagetype"]
         name = attrs.get("service_tier")
-        if "-mantle-" not in usage or name not in TIERS:
+        if "-mantle-" not in usage or not name or name not in TIERS:
             continue
         if (
             attrs["regionCode"] != region
@@ -74,10 +101,10 @@ def parse(region: str, data: dict[str, Any]) -> list[Offering]:
         if charge in units:
             raise ValueError("Duplicate AWS charge")
         units[charge] = sku
-    result = []
+    result: list[Offering] = []
     url = BASE + region + "/index.json"
     for key, by_tier in prices.items():
-        rates = []
+        rates: list[Rate] = []
         skus = {}
         dates = []
         for name in TIERS:

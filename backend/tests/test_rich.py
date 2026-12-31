@@ -651,3 +651,16 @@ def test_fill_missing_preserves_media_rates_and_plan_access(
         assert listing["tariff"]["rates"][0]["price"] == "0.04"
         plan = client.get("/v1/providers/openai-codex.json").json()["models"][0]
         assert plan["prices"] is None and not plan["has_rates"]
+
+
+@pytest.mark.parametrize(
+    "phase, expected", [("alpha", "preview"), ("deprecated", "deprecated")]
+)
+def test_provider_status_follows_the_detailed_feed(phase: str, expected: str) -> None:
+    from catalog.sources.models_dev.parser import block
+
+    data = provider()
+    data["models"]["org/model"]["status"] = phase
+    (model,) = block("alpha", data).models
+    assert model.status == expected
+    assert model.details.phase == phase

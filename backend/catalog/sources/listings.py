@@ -1,13 +1,26 @@
 """Helpers for fixed public API listings. All amounts here are USD."""
 
 from decimal import Decimal
-from typing import Any
+from typing import TypedDict, Unpack
 
-from ..schemas.catalog import Offering, Status
+from ..schemas.catalog import Offering, Route, Status
 from ..schemas.pricing import CacheCost, Multiplier, Rate, Tariff
 from ..services.tariffs import token_prices
 
 MILLION = 1_000_000
+
+
+class ListingFields(TypedDict, total=False):
+    inputs: list[str]
+    outputs: list[str]
+    routes: list[Route]
+    summary: str | None
+    parameters: dict[str, bool]
+    capabilities: dict[str, bool]
+    context: int | None
+    output_limit: int | None
+    discount: Decimal | None
+    cache_block_tokens: int | None
 
 
 def decimal(value: object) -> Decimal:
@@ -44,7 +57,7 @@ def listing(
     status: Status = "listed",
     multipliers: list[Multiplier] | None = None,
     notes: list[str] | None = None,
-    **fields: Any,
+    **fields: Unpack[ListingFields],
 ) -> Offering:
     if (
         not isinstance(key, str)

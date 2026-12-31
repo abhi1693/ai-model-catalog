@@ -1,8 +1,10 @@
 """Combine only exact provider and upstream IDs. Never join on display names."""
 
+from collections.abc import Sequence
+
 from ..schemas.catalog import Catalog, Offering, Route, Source
 from ..schemas.pricing import Multiplier, Rate, Tariff
-from ..schemas.snapshots import Announcements, ReferenceBook, Snapshot
+from ..schemas.snapshots import Announcements, Notice, ReferenceBook, Snapshot
 from ..sources.registry import SourceRegistry
 from .evidence import compare, richer
 
@@ -47,15 +49,14 @@ def enrich(
         direct_rate = False
     primary, alternative = (direct, extra) if direct_rate else (extra, direct)
     evidence = []
+    alternative_url = alternative.price_source
     if (
         primary.prices
         and alternative.prices
-        and alternative.price_source
-        and alternative.price_source != primary.price_source
+        and alternative_url != primary.price_source
+        and alternative_url is not None
     ):
-        evidence.append(
-            compare(primary.prices, alternative.prices, alternative.price_source)
-        )
+        evidence.append(compare(primary.prices, alternative.prices, alternative_url))
     tariff = primary.tariff
     if direct_rate and extra.tariff and not direct.routes:
         owned = {r.modality for r in tariff.rates} if tariff else set()
@@ -101,9 +102,11 @@ def enrich(
             "outputs": direct.outputs or extra.outputs,
             "family": extra.family,
             "metadata_source": extra.source,
-            "open_weights": direct.open_weights
-            if direct.open_weights is not None
-            else extra.open_weights,
+            "open_weights": (
+                direct.open_weights
+                if direct.open_weights is not None
+                else extra.open_weights
+            ),
             "canonical_id": direct.canonical_id or extra.canonical_id,
             "input_limit": extra.input_limit,
             "context": direct.context or extra.context,
@@ -123,11 +126,11 @@ def enrich(
 
 def assemble(
     registry: SourceRegistry,
-    direct: list[tuple[Source, Snapshot | None]],
-    directories: list[Catalog],
-    notices: list[tuple[Source, Announcements | None]],
-    comparisons: list[tuple[Source, ReferenceBook | None]],
-    regions: list[tuple[Source, Snapshot | None]],
+    direct: Sequence[tuple[Source, Snapshot | None]],
+    directories: Sequence[Catalog],
+    notices: Sequence[tuple[Source, Announcements | None]],
+    comparisons: Sequence[tuple[Source, ReferenceBook | None]],
+    regions: Sequence[tuple[Source, Snapshot | None]],
 ) -> Catalog:
     """Earlier directories own a duplicate listing. Direct feeds take priority."""
     catalog = Catalog(sources=[source for source, _ in direct], models=[])
@@ -190,11 +193,10 @@ def assemble(
     catalog.models.sort(
         key=lambda m: (priority.get(m.provider, len(priority)), m.provider)
     )
-    announcements = {
-        feed.provider: (source, snapshot.notices)
-        for feed, (source, snapshot) in zip(registry.providers, direct, strict=True)
-        if snapshot and snapshot.notices
-    }
+    announcements: dict[str, tuple[Source, dict[str, Notice]]] = {}
+    for feed, (source, snapshot) in zip(registry.providers, direct, strict=True):
+        if snapshot is not None and snapshot.notices:
+            announcements[feed.provider] = source, snapshot.notices
     for notice_feed, (source, bulletin) in zip(registry.notices, notices, strict=True):
         if bulletin:
             announcements[notice_feed.provider] = (source, bulletin.notices)

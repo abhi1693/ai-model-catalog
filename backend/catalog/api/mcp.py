@@ -1,12 +1,12 @@
 """Stateless public catalog tools. No provider credentials or live inference."""
 
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
-from pydantic import AwareDatetime, Field, TypeAdapter
+from pydantic import AwareDatetime, Field, PositiveInt, TypeAdapter
 from starlette.applications import Starlette
 
 from ..schemas.catalog import Catalog, Status
@@ -42,7 +42,7 @@ READ_ONLY = ToolAnnotations(
 def agent_app(
     read: Callable[[], Publication], history: Callable[[ChangeQuery], ChangePage]
 ) -> Starlette:
-    server: MCPServer[Any] = MCPServer(
+    server: MCPServer[None] = MCPServer(
         "io.github.abhi1693/ai-model-catalog",
         title="AI Model Catalog",
         version="1.0.0",
@@ -62,7 +62,7 @@ def agent_app(
         output: list[str] | None = None,
         parameter: list[str] | None = None,
         protocol: str | None = None,
-        min_context: Annotated[int, Field(ge=1)] | None = None,
+        min_context: PositiveInt | None = None,
         open_weights: bool | None = None,
         priced: bool | None = None,
         include: list[str] | None = None,

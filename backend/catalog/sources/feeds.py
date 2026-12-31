@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import TypedDict
 
 import httpx
 
@@ -23,6 +24,10 @@ type DirectoryLoader = Callable[
     [httpx.AsyncClient, Path, frozenset[str]], Awaitable[Catalog]
 ]
 type ModelParser = Callable[[bytes], list[Offering]]
+
+
+class ModelList[T](TypedDict):
+    data: list[T]
 
 
 def json_models[T](parse: Callable[[T], list[Offering]]) -> ModelParser:

@@ -58,9 +58,9 @@ def parse(body: bytes) -> list[Offering]:
                     if usd(last) != active[label][1].price * factor:
                         raise ValueError("Asymmetric fast rates")
                     rules[label].append(
-                        Multiplier(
+                        Multiplier.text(
                             when={"service_tier": {"equals": "fast"}},
-                            factor={"text": factor},
+                            factor=factor,
                         )
                     )
         if header != COLUMNS:
@@ -109,16 +109,16 @@ def parse(body: bytes) -> list[Offering]:
     for label, rates in active.items():
         if batch:
             rules[label].append(
-                Multiplier(
+                Multiplier.text(
                     when={"batch": {"equals": True}},
-                    factor={"text": 1 - Decimal(batch[1]) / 100},
+                    factor=1 - Decimal(batch[1]) / 100,
                 )
             )
         if residency and not label.endswith(" 4.5"):
             rules[label].append(
-                Multiplier(
+                Multiplier.text(
                     when={"region": {"equals": "us"}},
-                    factor={"text": Decimal(residency[1])},
+                    factor=Decimal(residency[1]),
                 )
             )
         if search:

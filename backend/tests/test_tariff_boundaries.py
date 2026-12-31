@@ -161,3 +161,9 @@ def test_reasoning_multiplier_is_independent_of_the_output_price():
     assert quote(
         model, batch=True, output_tokens=1000, reasoning_tokens=1000
     ).total == Decimal("0.005")
+
+
+def test_incomplete_predicates_do_not_enable_or_invert_a_discount():
+    for invalid in ({"region": None}, {"region": {}}, {"region": {"in": "us"}}):
+        assert matches(invalid, {"region": "us"}) is None
+        assert matches({"not": invalid}, {"region": "us"}) is None

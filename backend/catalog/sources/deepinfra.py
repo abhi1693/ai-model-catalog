@@ -4,7 +4,7 @@ import json
 import re
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from typing import NotRequired, Required, TypedDict
 
 from ..schemas.catalog import Offering
 from ..schemas.pricing import (
@@ -34,6 +34,52 @@ KINDS = {
 TIER = re.compile(r"\$([\d.]+) in \$([\d.]+) out \$([\d.]+) cached(?: (<=|>) (\d+)K)?")
 
 
+type Amount = int | Decimal | str
+
+
+class VideoTable(TypedDict):
+    columns: list[str]
+    rows: list[list[str]]
+
+
+class Pricing(TypedDict, total=False):
+    type: Required[str]
+    default_width: int
+    default_height: int
+    default_iterations: int
+    usage_from_cost: bool
+    short: str
+    full: str
+    table: VideoTable
+    discount: Amount | None
+    discount_ends_at: str | int | None
+    explicit_cache_granularity_tokens: int | None
+    rate_per_input_token_cached: Amount
+    rate_per_input_token_cache_write: Amount
+    rate_per_explicit_cache_write_token: dict[str, Amount]
+    rate_per_service_tier_priority: Amount
+    rate_per_service_tier_flex: Amount
+    cents_per_input_token: Amount
+    cents_per_output_token: Amount
+    cents_per_image_unit: Amount
+    cents_per_image_token: Amount
+    cents_per_input_chars: Amount
+    cents_per_input_sec: Amount
+    cents_per_output_sec: Amount
+
+
+class Model(TypedDict):
+    model_name: str
+    type: str
+    pricing: Pricing
+    tags: NotRequired[list[str]]
+    private: NotRequired[bool]
+    deprecated: NotRequired[int | None]
+    replaced_by: NotRequired[str | None]
+    max_tokens: NotRequired[int | None]
+    description: NotRequired[str | None]
+
+
 def tiered(rates: list[Rate], text: str, factor: Decimal) -> bool:
     boundary = 0
     for index, part in enumerate(text.split(", ")):
@@ -43,10 +89,11 @@ def tiered(rates: list[Rate], text: str, factor: Decimal) -> bool:
         incoming, outgoing, read, op, limit = match.groups()
         amounts = [decimal(x) * factor for x in (incoming, outgoing, read)]
         if index == 0:
+            cache = rates[0].cache
             if (
                 [r.price for r in rates] != amounts[:2]
-                or not rates[0].cache
-                or amounts[2] != rates[0].cache.read
+                or cache is None
+                or amounts[2] != cache.read
             ):
                 return False
         else:
@@ -69,7 +116,19 @@ def tiered(rates: list[Rate], text: str, factor: Decimal) -> bool:
     return boundary == 0
 
 
-def video_rates(p: dict[str, Any], factor: Decimal) -> list[Rate]:
+def video_directions(charges: list[str], description: str) -> tuple[Direction, ...]:
+    if charges == ["$ per generated second", "$ per input video second"]:
+        return ("output", "input")
+    if charges == ["$ cost per second"] and "second of input video" in description:
+        return ("input",)
+    if charges == ["$ cost per second"] and (
+        "second of output video" in description or "second for" in description
+    ):
+        return ("output",)
+    return ()
+
+
+def video_rates(p: Pricing, factor: Decimal) -> list[Rate]:
     """An output resolution may determine the cost of an input second."""
     table = p["table"]
     header, *charges = table["columns"]
@@ -79,19 +138,9 @@ def video_rates(p: dict[str, Any], factor: Decimal) -> list[Rate]:
         if header in {"input short side", "input resolution"}
         else "resolution"
     )
-    directions: list[Direction]
-    if charges == ["$ per generated second", "$ per input video second"]:
-        directions = ["output", "input"]
-    elif charges == ["$ cost per second"] and "second of input video" in description:
-        directions = ["input"]
-    elif charges == ["$ cost per second"] and (
-        "second of output video" in description or "second for" in description
-    ):
-        directions = ["output"]
-    else:
-        return []
+    directions = video_directions(charges, description)
     rates = []
-    for index, direction in enumerate(directions, 1):
+    for index in range(len(directions)):
         variants: dict[str, Decimal] = {}
         for row in table["rows"]:
             size = row[0]
@@ -101,7 +150,7 @@ def video_rates(p: dict[str, Any], factor: Decimal) -> list[Rate]:
             # that variant. Never correct a possible typo in a provider ID or size.
             if header == "resolution" and size not in description:
                 continue
-            match = re.fullmatch(r"\$([0-9]+(?:\.[0-9]+)?)", row[index])
+            match = re.fullmatch(r"\$([0-9]+(?:\.[0-9]+)?)", row[index + 1])
             if not match:
                 raise ValueError("Unknown video price")
             variants[size] = decimal(match[1]) * factor
@@ -109,7 +158,7 @@ def video_rates(p: dict[str, Any], factor: Decimal) -> list[Rate]:
             rates.append(
                 Rate(
                     modality="video",
-                    direction=direction,
+                    direction=directions[index],
                     unit="second",
                     quantity=1,
                     price=min(variants.values()),
@@ -133,7 +182,7 @@ def notices(body: bytes) -> dict[str, Notice]:
     }
 
 
-def tariff(p: dict[str, Any]) -> tuple[list[Rate], list[Multiplier]]:
+def tariff(p: Pricing) -> tuple[list[Rate], list[Multiplier]]:
     discount = decimal(p.get("discount") or 0)
     if discount > 1:
         raise ValueError("Invalid discount")
@@ -163,47 +212,50 @@ def tariff(p: dict[str, Any]) -> tuple[list[Rate], list[Multiplier]]:
         )
         factor = Decimal(1)
 
-    def dollars(field: str, qty: int = 1) -> Decimal:
-        return decimal(p[field]) * factor * qty / 100
+    def dollars(amount: Amount, qty: int = 1) -> Decimal:
+        return decimal(amount) * factor * qty / 100
 
     match p["type"]:
         case "tokens":
-            base = dollars("cents_per_input_token", MILLION)
+            base = dollars(p["cents_per_input_token"], MILLION)
             read = p.get("rate_per_input_token_cached")
             write = p.get("rate_per_input_token_cache_write")
             explicit = p.get("rate_per_explicit_cache_write_token")
             cache = CacheCost(
                 read=base * decimal(read) if read is not None else None,
                 write=base * decimal(write) if write is not None else None,
-                explicit=CacheRates(
-                    write={ttl: base * decimal(r) for ttl, r in explicit.items()}
-                )
-                if explicit
-                else None,
+                explicit=(
+                    CacheRates(
+                        write={ttl: base * decimal(r) for ttl, r in explicit.items()}
+                    )
+                    if explicit
+                    else None
+                ),
             )
-            rates = tokens(base, dollars("cents_per_output_token", MILLION), cache)
+            rates = tokens(base, dollars(p["cents_per_output_token"], MILLION), cache)
             if p.get("full") and not tiered(rates, p["full"], factor):
                 return [], []
-            for tier in ("priority", "flex"):
-                value = p.get("rate_per_service_tier_" + tier)
+            for tier, value in (
+                ("priority", p.get("rate_per_service_tier_priority")),
+                ("flex", p.get("rate_per_service_tier_flex")),
+            ):
                 if value is not None:
                     rules.append(
-                        Multiplier(
+                        Multiplier.text(
                             when={"service_tier": {"equals": tier}},
-                            factor={"text": decimal(value)},
+                            factor=decimal(value),
                         )
                     )
             return rates, rules
         case "image_units" if not any(
-            p.get(k)
-            for k in (
-                "default_width",
-                "default_height",
-                "default_iterations",
-                "usage_from_cost",
-                "full",
-                "short",
-                "table",
+            (
+                p.get("default_width"),
+                p.get("default_height"),
+                p.get("default_iterations"),
+                p.get("usage_from_cost"),
+                p.get("full"),
+                p.get("short"),
+                p.get("table"),
             )
         ):
             return [
@@ -212,7 +264,7 @@ def tariff(p: dict[str, Any]) -> tuple[list[Rate], list[Multiplier]]:
                     direction="output",
                     unit="image",
                     quantity=1,
-                    price=dollars("cents_per_image_unit"),
+                    price=dollars(p["cents_per_image_unit"]),
                 )
             ], rules
         case "input_tokens":
@@ -221,7 +273,7 @@ def tariff(p: dict[str, Any]) -> tuple[list[Rate], list[Multiplier]]:
                     modality="text",
                     direction="input",
                     quantity=MILLION,
-                    price=dollars("cents_per_input_token", MILLION),
+                    price=dollars(p["cents_per_input_token"], MILLION),
                 )
             ]
             if p.get("cents_per_image_token") is not None:
@@ -230,7 +282,7 @@ def tariff(p: dict[str, Any]) -> tuple[list[Rate], list[Multiplier]]:
                         modality="image",
                         direction="input",
                         quantity=MILLION,
-                        price=dollars("cents_per_image_token", MILLION),
+                        price=dollars(p["cents_per_image_token"], MILLION),
                     )
                 )
             return rates, rules
@@ -241,7 +293,7 @@ def tariff(p: dict[str, Any]) -> tuple[list[Rate], list[Multiplier]]:
                     direction="input",
                     unit="character",
                     quantity=MILLION,
-                    price=dollars("cents_per_input_chars", MILLION),
+                    price=dollars(p["cents_per_input_chars"], MILLION),
                 )
             ], rules
         case "input_length":
@@ -251,7 +303,7 @@ def tariff(p: dict[str, Any]) -> tuple[list[Rate], list[Multiplier]]:
                     direction="input",
                     unit="second",
                     quantity=1,
-                    price=dollars("cents_per_input_sec"),
+                    price=dollars(p["cents_per_input_sec"]),
                 )
             ], rules
         case "output_length" if p.get("table"):
@@ -263,29 +315,32 @@ def tariff(p: dict[str, Any]) -> tuple[list[Rate], list[Multiplier]]:
                     direction="output",
                     unit="second",
                     quantity=1,
-                    price=dollars("cents_per_output_sec"),
+                    price=dollars(p["cents_per_output_sec"]),
                 )
             ], rules
     return [], []
 
 
-def parse(data: list[dict[str, Any]]) -> list[Offering]:
+def parse(data: list[Model]) -> list[Offering]:
     models = []
     for item in data:
         if item.get("private") or item.get("deprecated") or item.get("replaced_by"):
             continue
         price = item["pricing"]
+        discount = price.get("discount")
         rates, rules = tariff(price)
         tags = item.get("tags", [])
         kind = KINDS.get(item["type"], item["type"])
         if price["type"] == "image_units" and kind != "image":
-            rates = []
-        modalities = {
+            rates.clear()
+        modalities: dict[str, tuple[list[str], list[str]]] = {
             "chat": (["text", "image"] if "multimodal" in tags else ["text"], ["text"]),
             "image": (
-                ["text", "image"]
-                if item["model_name"] == "Bria/remove_background_guided"
-                else [],
+                (
+                    ["text", "image"]
+                    if item["model_name"] == "Bria/remove_background_guided"
+                    else []
+                ),
                 ["image"],
             ),
             "speech": (["text"], ["audio"]),
@@ -318,7 +373,7 @@ def parse(data: list[dict[str, Any]]) -> list[Offering]:
                 inputs=inputs,
                 outputs=outputs,
                 summary=(item.get("description") or "").strip()[:1000] or None,
-                discount=price.get("discount"),
+                discount=decimal(discount) if discount is not None else None,
                 cache_block_tokens=price.get("explicit_cache_granularity_tokens"),
             )
         )

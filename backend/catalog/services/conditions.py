@@ -3,7 +3,6 @@
 import operator
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
 
 from ..schemas.estimates import Workload
 from ..schemas.pricing import Condition
@@ -32,30 +31,16 @@ OPS = {
 }
 
 
-def attributes(work: Workload, instant: datetime) -> dict[str, Any]:
+def attributes(work: Workload, instant: datetime) -> dict[str, object]:
     now = instant.astimezone(UTC)
     day = now.month * 100 + now.day
     holidays = CN_BREAKS.get(now.year)
     # The New Year notice also establishes whether the break starts on its eve.
     if day == 1231 and now.year + 1 in CN_BREAKS:
         holidays = CN_BREAKS[now.year + 1]
-    holiday = (
-        None
-        if holidays is None
-        else "CN"
-        if any(lo <= day <= hi for lo, hi in holidays)
-        else ""
-    )
-    known = (
-        work.input_tokens
-        + work.cache_read_tokens
-        + work.cache_write_tokens
-        + work.audio_input_tokens
-        + work.audio_cached_tokens
-        + work.video_input_tokens
-        + work.image_input_tokens
-        + work.image_cached_tokens
-    )
+    holiday = None
+    if holidays is not None:
+        holiday = "CN" if any(lo <= day <= hi for lo, hi in holidays) else ""
     return {
         **work.model_dump(),
         "date": now.date().isoformat(),
@@ -63,8 +48,7 @@ def attributes(work: Workload, instant: datetime) -> dict[str, Any]:
         "utc_days": WEEKDAYS[now.weekday()],
         "holiday": holiday,
         "duration": work.video_seconds,
-        "context": work.context_tokens if work.context_tokens is not None else known,
-        "known_tokens": known,
+        "context": work.prompt_size,
     }
 
 
@@ -81,22 +65,26 @@ def dimensions(when: Condition) -> set[str]:
     return names
 
 
-def _compare(key: str, test: Any, attrs: dict[str, Any]) -> bool | None:
-    if key == "not":
+def _compare(key: str, test: object, attrs: dict[str, object]) -> bool | None:
+    if key == "not" and isinstance(test, dict):
         result = matches(test, attrs)
         return None if result is None else not result
-    if key in {"any", "all"}:
+    if key in {"any", "all"} and isinstance(test, list):
         decisive = key == "any"
         states = {matches(x, attrs) for x in test}
         if decisive in states:
             return decisive
         return None if None in states else not decisive
     val = attrs.get(key)
-    if val is None:
+    if (
+        not isinstance(val, (str, int, float, Decimal))
+        or not isinstance(test, dict)
+        or len(test) != 1
+    ):
         return None
     op, operand = next(iter(test.items()))
     if op == "in":
-        return val in operand
+        return val in operand if isinstance(operand, list) else None
     if isinstance(val, (float, int)) and not isinstance(val, bool):
         # Decimal values nested in upstream JSON serialize to strings on disk.
         try:
@@ -105,18 +93,18 @@ def _compare(key: str, test: Any, attrs: dict[str, Any]) -> bool | None:
             return None
     try:
         return bool(OPS[op](val, operand))
-    except (TypeError, ArithmeticError):
+    except (KeyError, TypeError, ArithmeticError):
         return None
 
 
-def matches(when: Condition, attrs: dict[str, Any]) -> bool | None:
+def matches(when: Condition, attrs: dict[str, object]) -> bool | None:
     states = {_compare(key, test, attrs) for key, test in when.items()}
     if False in states:
         return False
     return None if None in states else True
 
 
-def matched_dimensions(when: Condition, attrs: dict[str, Any]) -> set[str]:
+def matched_dimensions(when: Condition, attrs: dict[str, object]) -> set[str]:
     """Only the successful branches of a disjunction provide price evidence."""
     result = set()
     for key, test in when.items():

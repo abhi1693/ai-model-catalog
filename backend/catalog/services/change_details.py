@@ -1,5 +1,6 @@
 """Short, unit-aware descriptions shared by the change log and the RSS reader."""
 
+from datetime import date
 from decimal import Decimal
 from urllib.parse import urlsplit
 
@@ -56,13 +57,10 @@ def qualifier(when: Condition) -> str:
             if isinstance(operand, bool):
                 labels.append(name if operand else "No " + name.lower())
             else:
-                value = (
-                    ", ".join(map(str, operand))
-                    if isinstance(operand, list)
-                    else f"{operand:,}"
-                    if isinstance(operand, int)
-                    else str(operand)
-                )
+                if isinstance(operand, list):
+                    value = ", ".join(map(str, operand))
+                else:
+                    value = f"{operand:,}" if isinstance(operand, int) else str(operand)
                 labels.append(name + " " + OPERATORS[op] + value)
     return " · ".join(labels)
 
@@ -86,12 +84,10 @@ def factors(result: Amounts, rule: Multiplier, scope: str = "") -> None:
         if isinstance(value, dict):
             for key, child in value.items():
                 store(child, (label + " " + key.replace("_", " ")).strip())
-        else:
+        elif isinstance(value, (Decimal, str, int, float)):
             factor = format(Decimal(str(value)).normalize(), "f")
-            result[
-                qualifier(rule.when) + " · " + (label or "Base rates").capitalize(),
-                None,
-            ] = factor + "×"
+            name = (label or "Base rates").capitalize()
+            result[qualifier(rule.when) + " · " + name, None] = factor + "×"
 
     store(rule.factor, scope if not isinstance(rule.factor, dict) else "")
 
@@ -118,10 +114,9 @@ def amounts(table: Tariff | None) -> Amounts:
                     result[scope + charge + " add-on", unit] = money(item.add)
             if item.price is not None:
                 result[scope + charge, unit] = money(item.price)
-            if item.reasoning is not None and item.reasoning != item.price:
-                result[scope + (prefix + "reasoning").capitalize(), unit] = money(
-                    item.reasoning
-                )
+            if item.reasoning != item.price and item.reasoning is not None:
+                label = (prefix + "reasoning").capitalize()
+                result[scope + label, unit] = money(item.reasoning)
             if item.cache:
                 values: Amounts = {}
                 cache_amounts(values, item.cache, prefix, unit)
@@ -144,12 +139,14 @@ def rate_changes(
     def prices(state: ChangeState) -> Amounts:
         values = amounts(state.tariff)
         if state.prices and (not state.tariff or kind == "schedule"):
-            for field in ("input", "output", "cache_read", "cache_write"):
-                amount = getattr(state.prices, field)
+            for label, amount in (
+                ("Input", state.prices.input),
+                ("Output", state.prices.output),
+                ("Cache read", state.prices.cache_read),
+                ("Cache write", state.prices.cache_write),
+            ):
                 if amount is not None:
-                    values[field.replace("_", " ").capitalize(), "per 1M tokens"] = (
-                        money(amount)
-                    )
+                    values[label, "per 1M tokens"] = money(amount)
         return values
 
     previous = prices(before)
@@ -170,20 +167,26 @@ def rate_changes(
     latest = {r.id: r for r in after.routes}
     for route in sorted(routes.keys() | latest.keys()):
         if routes.get(route) != latest.get(route):
+            if route not in routes:
+                action = "Added"
+            else:
+                action = "Removed" if route not in latest else "Updated"
             results.append(
                 ChangeDetail(
                     kind=kind,
                     label=route + " route",
-                    after="Added"
-                    if route not in routes
-                    else "Removed"
-                    if route not in latest
-                    else "Updated",
+                    after=action,
                 )
             )
     if not results:
         results.append(ChangeDetail(kind=kind, label="Pricing rules", after="Updated"))
     return results
+
+
+def source_host(url: str | None) -> str | None:
+    if url is None:
+        return None
+    return urlsplit(url).hostname
 
 
 def describe(
@@ -199,13 +202,16 @@ def describe(
     for kind in kinds:
 
         def add(
-            label: str, previous: object, current: object, kind: Kind = kind
+            label: str,
+            previous: str | date | None,
+            current: str | date | None,
+            category: Kind = kind,
         ) -> None:
             if previous == current:
                 return
             result.append(
                 ChangeDetail(
-                    kind=kind,
+                    kind=category,
                     label=label,
                     before=str(previous) if previous is not None else None,
                     after=str(current) if current is not None else None,
@@ -215,12 +221,11 @@ def describe(
         if kind in {"price", "schedule"}:
             result.extend(rate_changes(before, after, kind))
         elif kind == "limits":
-            for key, name in [
-                ("context", "Context window"),
-                ("input_limit", "Max input"),
-                ("output_limit", "Max output"),
-            ]:
-                old, new = getattr(before, key), getattr(after, key)
+            for name, old, new in (
+                ("Context window", before.context, after.context),
+                ("Max input", before.input_limit, after.input_limit),
+                ("Max output", before.output_limit, after.output_limit),
+            ):
                 add(name, f"{old:,}" if old else None, f"{new:,}" if new else None)
         elif kind == "lifecycle":
             add("Status", before.status.capitalize(), after.status.capitalize())
@@ -249,14 +254,12 @@ def describe(
                 ", ".join(after.outputs) or None,
             )
         elif kind == "evidence":
-            for key, name in [
-                ("price_source", "Price source"),
-                ("source", "Listing source"),
-                ("notice_source", "Notice source"),
-            ]:
-                left, right = getattr(before, key), getattr(after, key)
-                a = urlsplit(left).hostname if left else None
-                b = urlsplit(right).hostname if right else None
+            for name, left, right in (
+                ("Price source", before.price_source, after.price_source),
+                ("Listing source", before.source, after.source),
+                ("Notice source", before.notice_source, after.notice_source),
+            ):
+                a, b = source_host(left), source_host(right)
                 add(name, a if a != b else left, b if a != b else right)
             refs = {c.source: c for c in before.comparisons}
             other = {c.source: c for c in after.comparisons}
@@ -266,12 +269,18 @@ def describe(
                         ChangeDetail(
                             kind=kind,
                             label=(urlsplit(url).hostname or url) + " comparison",
-                            after="Removed"
-                            if url not in other
-                            else "Different "
-                            + ", ".join(other[url].differences).replace("_", " ")
-                            if other[url].differences
-                            else "Base prices match",
+                            after=(
+                                "Removed"
+                                if url not in other
+                                else (
+                                    "Different "
+                                    + ", ".join(other[url].differences).replace(
+                                        "_", " "
+                                    )
+                                    if other[url].differences
+                                    else "Base prices match"
+                                )
+                            ),
                         )
                     )
     return result

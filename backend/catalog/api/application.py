@@ -2,12 +2,12 @@ import asyncio
 import logging
 import os
 import sqlite3
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
-from typing import Annotated, Any
+from typing import Annotated
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, Response
@@ -39,15 +39,15 @@ OVERRIDES = Path(__file__).resolve().parents[2] / "overrides" / "prices.json"
 transport: httpx.AsyncBaseTransport | None = None
 
 
-async def collect(app: FastAPI) -> None:
-    app.state.catalog = await refresh(DATA, transport)
+async def collect(service: FastAPI) -> None:
+    service.state.catalog = await refresh(DATA, transport)
     try:
         current = await asyncio.to_thread(publication)
         history = History(DATA)
         await asyncio.to_thread(history.record, current.catalog, current.started)
-        app.state.history = history
+        service.state.history = history
     except (OSError, ValueError, HTTPException, sqlite3.Error) as exc:
-        app.state.history = None
+        service.state.history = None
         logging.getLogger(__name__).warning(
             "Change history unavailable (%s)", type(exc).__name__
         )
@@ -63,18 +63,18 @@ def changes(query: ChangeQuery) -> ChangePage:
         raise HTTPException(503, "Change history unavailable") from exc
 
 
-async def update(app: FastAPI) -> None:
+async def update(service: FastAPI) -> None:
     while True:
         await asyncio.sleep(1800)
-        await collect(app)
+        await collect(service)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    await collect(app)
+async def lifespan(service: FastAPI) -> AsyncGenerator[None, None]:
+    await collect(service)
     mcp = agent_app(publication, changes)
-    app.state.mcp = mcp
-    task = asyncio.create_task(update(app))
+    service.state.mcp = mcp
+    task = asyncio.create_task(update(service))
     try:
         async with mcp.router.lifespan_context(mcp):
             yield
@@ -82,18 +82,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
-        app.state.publication = None
-        del app.state.history
-        del app.state.catalog
-        del app.state.mcp
+        service.state.publication = None
+        del service.state.history
+        del service.state.catalog
+        del service.state.mcp
 
 
 app = FastAPI(title="AI Model Catalog", lifespan=lifespan)
 app.add_middleware(BrowserAccess)
 
 
-UNAVAILABLE: dict[int | str, dict[str, Any]] = {503: {"model": Error}}
-LOOKUP_ERRORS: dict[int | str, dict[str, Any]] = {**UNAVAILABLE, 404: {"model": Error}}
+type Responses = dict[int | str, dict[str, object]]
+
+UNAVAILABLE: Responses = {503: {"model": Error}}
+LOOKUP_ERRORS: Responses = {**UNAVAILABLE, 404: {"model": Error}}
 
 
 _publication_lock = Lock()
@@ -109,18 +111,30 @@ def publication() -> Publication:
             rules = OVERRIDES.read_bytes()
             existing: Publication | None = getattr(app.state, "publication", None)
             if (
-                existing is None
-                or existing.raw is not catalog
-                or existing.rules != rules
-                or not existing.started <= now < existing.until
+                existing is not None
+                and existing.raw is catalog
+                and existing.rules == rules
+                and existing.started <= now < existing.until
             ):
-                existing = app.state.publication = Publication(catalog, rules, now)
-            return existing
+                return existing
+            current = Publication(catalog, rules, now)
+            app.state.publication = current
+            return current
     except (OSError, ValueError) as error:
         raise HTTPException(503, "Price corrections require review") from error
 
 
 ListQuery = Annotated[list[str] | None, Query()]
+TypeQuery = Annotated[list[str] | None, Query(alias="type")]
+
+MANIFEST_RESPONSES: Responses = {
+    **UNAVAILABLE,
+    304: {"description": "Unchanged manifest"},
+}
+SHARD_RESPONSES: Responses = {
+    **LOOKUP_ERRORS,
+    304: {"description": "Unchanged provider"},
+}
 
 
 def conditional(
@@ -144,7 +158,7 @@ def conditional(
     "/v1/index.json",
     operation_id="getIndex",
     response_model=Manifest,
-    responses={**UNAVAILABLE, 304: {"description": "Unchanged manifest"}},
+    responses=MANIFEST_RESPONSES,
 )
 def get_index(request: Request, include: ListQuery = None) -> Response:
     """Poll with If-None-Match. Fetch only files whose SHA-256 changed, then check bytes and digest."""
@@ -156,7 +170,7 @@ def get_index(request: Request, include: ListQuery = None) -> Response:
     "/v1/shards/{provider}.json",
     operation_id="getShard",
     response_model=Shard,
-    responses={**LOOKUP_ERRORS, 304: {"description": "Unchanged provider"}},
+    responses=SHARD_RESPONSES,
 )
 def get_shard(request: Request, provider: str) -> Response:
     """Exact provider payload, independent of source poll times. Supports conditional GET and HEAD."""
@@ -177,16 +191,16 @@ def paths() -> dict[str, list[str]]:
 
 
 @app.get("/v1/catalog.json", operation_id="getCatalog", responses=UNAVAILABLE)
-def get_catalog(include: ListQuery = None, type: ListQuery = None) -> Catalog:
+def get_catalog(include: ListQuery = None, model_types: TypeQuery = None) -> Catalog:
     """Full snapshot. Repeat type or use comma-separated values. OAuth plans require explicit include IDs."""
     catalog = publication().view(include).catalog
-    return discovery.visible(catalog, include, type) if type else catalog
+    return discovery.visible(catalog, include, model_types) if model_types else catalog
 
 
 @app.get("/v1/models.json", operation_id="getMetadata", responses=UNAVAILABLE)
-def metadata(type: ListQuery = None) -> dict[str, ModelMetadata]:
+def metadata(model_types: TypeQuery = None) -> dict[str, ModelMetadata]:
     """Provider-independent lab data, indexed by exact canonical ID."""
-    return get_catalog(type=type).metadata
+    return get_catalog(model_types=model_types).metadata
 
 
 @app.get(
@@ -194,11 +208,11 @@ def metadata(type: ListQuery = None) -> dict[str, ModelMetadata]:
     operation_id="getProvider",
     responses=LOOKUP_ERRORS,
 )
-def get_provider(provider: str, type: ListQuery = None) -> Catalog:
+def get_provider(provider: str, model_types: TypeQuery = None) -> Catalog:
     view = publication().view([provider])
     catalog = view.catalog
     models = view.groups.get(provider, [])
-    kinds = discovery.values(type)
+    kinds = discovery.values(model_types)
     if kinds and "all" not in kinds:
         models = [m for m in models if m.model_type in kinds]
     if not models:
@@ -216,10 +230,12 @@ def deprecations() -> Catalog:
 
 
 @app.get("/v1/providers.json", operation_id="getProviders", responses=UNAVAILABLE)
-def list_providers(include: ListQuery = None, type: ListQuery = None) -> list[Provider]:
+def list_providers(
+    include: ListQuery = None, model_types: TypeQuery = None
+) -> list[Provider]:
     return (
-        discovery.providers(get_catalog(include, type))
-        if type
+        discovery.providers(get_catalog(include, model_types))
+        if model_types
         else publication().view(include).providers
     )
 
@@ -257,6 +273,9 @@ def model(provider: str, upstream_id: str) -> Catalog:
 
 
 RSS = "application/rss+xml"
+RSS_RESPONSES: Responses = UNAVAILABLE.copy()
+RSS_RESPONSES[200] = {"content": {RSS: {"schema": {"type": "string"}}}}
+RSS_RESPONSES[304] = {"description": "Unchanged feed"}
 
 
 @app.head("/v1/changes.rss", include_in_schema=False)
@@ -264,11 +283,7 @@ RSS = "application/rss+xml"
     "/v1/changes.rss",
     operation_id="getChangesRss",
     response_class=Response,
-    responses={
-        **UNAVAILABLE,
-        200: {"content": {RSS: {"schema": {"type": "string"}}}},
-        304: {"description": "Unchanged feed"},
-    },
+    responses=RSS_RESPONSES,
 )
 def get_changes_rss(
     request: Request, filters: Annotated[ChangeFilters, Query()]
@@ -324,7 +339,7 @@ def find_replacements(provider: str, upstream_id: str) -> ReplacementInfo:
 
 
 @app.get("/v1/schema.json", operation_id="getSchema")
-def catalog_schema() -> dict[str, Any]:
+def catalog_schema() -> dict[str, object]:
     return Catalog.model_json_schema(mode="serialization")
 
 

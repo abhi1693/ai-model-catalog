@@ -1,6 +1,7 @@
 """Stable directory fallback when there is no verified detailed baseline."""
 
-from typing import Any
+from decimal import Decimal
+from typing import Literal, NotRequired, Required, TypedDict
 
 from ...schemas.catalog import Offering, Status
 from ...schemas.pricing import (
@@ -13,13 +14,78 @@ from ...schemas.pricing import (
     Tariff,
 )
 from ...services.tariffs import token_prices
+from ..listings import decimal
 from .endpoints import STABLE
 from .parser import provider_id
 
+type Amount = int | str | Decimal
+type PriceKey = Literal["input", "output", "input_audio", "output_audio"]
 
-def token_rates(cost: dict[str, Any]) -> list[Rate]:
+
+class TokenCosts(TypedDict, total=False):
+    input: Amount
+    output: Amount
+    input_audio: Amount
+    output_audio: Amount
+    cache_read: Amount
+    cache_write: Amount
+    reasoning: Amount
+
+
+class Threshold(TypedDict):
+    type: str
+    size: int
+
+
+class Band(TokenCosts):
+    tier: Threshold
+
+
+class Cost(TokenCosts, total=False):
+    tiers: list[Band]
+    context_over_200k: TokenCosts
+
+
+class ReasoningOption(TypedDict):
+    type: str
+    values: list[str]
+
+
+class Model(TypedDict, total=False):
+    id: Required[str]
+    name: Required[str]
+    limit: dict[str, int]
+    modalities: dict[str, list[str]]
+    canonical_model_id: str
+    status: str
+    reasoning_options: list[ReasoningOption]
+    open_weights: bool
+    temperature: bool
+    tool_call: bool
+    reasoning: bool
+    structured_output: bool
+    attachment: bool
+    cost: Cost
+
+
+type Capability = Literal["tool_call", "reasoning", "structured_output", "attachment"]
+CAPABILITIES: dict[Capability, str] = {
+    "tool_call": "tools",
+    "reasoning": "reasoning",
+    "structured_output": "structured_outputs",
+    "attachment": "attachment",
+}
+
+
+class Provider(TypedDict):
+    id: NotRequired[str]
+    name: str
+    models: dict[str, Model]
+
+
+def token_rates(cost: Cost) -> list[Rate]:
     """Only project complete, strictly increasing context bands."""
-    keys = cost.keys() - {"tiers", "context_over_200k"}
+    keys = set(cost) - {"tiers", "context_over_200k"}
     if not {"input", "output"} <= keys or keys - Rates.model_fields.keys() - {
         "input_audio",
         "output_audio",
@@ -43,14 +109,20 @@ def token_rates(cost: dict[str, Any]) -> list[Rate]:
 
     rates: list[Rate] = []
 
-    def add(modality: Modality, direction: Direction, key: str) -> None:
+    def reasoning(row: TokenCosts) -> Decimal | None:
+        value = row.get("reasoning")
+        return decimal(value) if value is not None else None
+
+    def add(modality: Modality, direction: Direction, key: PriceKey) -> None:
         if key not in keys:
             return
         incoming = key == "input"
 
-        def cache(row: dict[str, Any]) -> CacheCost | None:
+        def cache(row: TokenCosts) -> CacheCost | None:
             return (
-                CacheCost(read=row.get("cache_read"), write=row.get("cache_write"))
+                CacheCost.model_validate(
+                    {"read": row.get("cache_read"), "write": row.get("cache_write")}
+                )
                 if incoming
                 else None
             )
@@ -60,16 +132,16 @@ def token_rates(cost: dict[str, Any]) -> list[Rate]:
                 modality=modality,
                 direction=direction,
                 quantity=1_000_000,
-                price=cost[key],
+                price=decimal(cost[key]),
                 cache=cache(cost),
-                reasoning=cost.get("reasoning") if key == "output" else None,
+                reasoning=reasoning(cost) if key == "output" else None,
                 overrides=[
                     RateOverride(
                         when={"context": {"gt": row["tier"]["size"]}},
-                        price=row[key],
+                        price=decimal(row[key]),
                         replace_cache=incoming,
                         cache=cache(row),
-                        reasoning=row.get("reasoning") if key == "output" else None,
+                        reasoning=reasoning(row) if key == "output" else None,
                     )
                     for row in tiers
                 ],
@@ -84,7 +156,7 @@ def token_rates(cost: dict[str, Any]) -> list[Rate]:
 
 
 def parse(
-    data: dict[str, Any], *, excluded: frozenset[str] = frozenset()
+    data: dict[str, Provider], *, excluded: frozenset[str] = frozenset()
 ) -> list[Offering]:
     result = []
     for provider, group in data.items():
@@ -100,14 +172,7 @@ def parse(
             modalities = item.get("modalities", {})
             inputs, outputs = modalities.get("input", []), modalities.get("output", [])
             caps = {
-                dest: item[src]
-                for src, dest in (
-                    ("tool_call", "tools"),
-                    ("reasoning", "reasoning"),
-                    ("structured_output", "structured_outputs"),
-                    ("attachment", "attachment"),
-                )
-                if src in item
+                dest: item[src] for src, dest in CAPABILITIES.items() if src in item
             }
             if inputs:
                 caps["vision"] = "image" in inputs
@@ -127,7 +192,7 @@ def parse(
                 status = "deprecated"
             elif item.get("status") in ("alpha", "beta"):
                 status = "preview"
-            rates = token_rates(item.get("cost", {})) if "text" in outputs else []
+            rates = token_rates(item.get("cost", Cost())) if "text" in outputs else []
             result.append(
                 Offering(
                     provider=key,

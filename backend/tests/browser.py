@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -11,6 +12,8 @@ import httpx
 import uvicorn
 
 from catalog.api import application
+from catalog.schemas.catalog import Catalog
+from catalog.services.history import History
 from catalog.sources import cerebras, openrouter
 from catalog.sources.models_dev import endpoints
 from catalog.sources.notices import anthropic, gemini, openai
@@ -312,11 +315,30 @@ def upstreams(*, previous=False):
     return httpx.MockTransport(respond)
 
 
+def price_history(directory: Path) -> None:
+    """Exercise both cursor sizes using verified, multi-field OpenRouter changes."""
+    history = History(directory)
+    for step in range(1, 23):
+        record = {
+            "id": "test/model-0",
+            "name": "Router 0",
+            "architecture": {"output_modalities": ["text"]},
+            "pricing": {
+                "prompt": f"0.{step:06d}",
+                "completion": f"0.{2 * step:06d}",
+                "input_cache_read": f"0.{step:07d}",
+            },
+        }
+        models = openrouter.feed.parse(json.dumps({"data": [record]}).encode())
+        history.record(Catalog(models=models, sources=[]), datetime.now(UTC))
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as snapshots:
         application.DATA = Path(snapshots)
         application.transport = upstreams(previous=True)
         asyncio.run(application.collect(application.app))
+        price_history(application.DATA)
         application.transport = upstreams()
         uvicorn.run(
             application.app,

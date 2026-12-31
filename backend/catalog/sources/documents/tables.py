@@ -22,7 +22,8 @@ def tables(text: str) -> Iterator[tuple[str, list[str], list[list[str]]]]:
         else:
             if header and rows:
                 yield heading, header, rows
-            header, rows = [], []
+            header = []
+            rows = []
             if line.startswith("#"):
                 heading = line.lstrip("# ").strip()
 

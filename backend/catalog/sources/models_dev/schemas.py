@@ -1,6 +1,6 @@
 """Records specific to the Models.dev manifest and cached provider files."""
 
-from pydantic import Field
+from pydantic import Field, PositiveInt
 
 from ...schemas.base import Record
 from ...schemas.catalog import ModelMetadata, Offering, ProviderInfo
@@ -18,8 +18,8 @@ class ProviderIndexEntry(Record):
     env: list[str]
     doc: str
     hash: str = Field(pattern="^[a-f0-9]{16}$")
-    bytes: int = Field(gt=0)
-    model_count: int = Field(gt=0)
+    bytes: PositiveInt
+    model_count: PositiveInt
     types: list[str]
 
 

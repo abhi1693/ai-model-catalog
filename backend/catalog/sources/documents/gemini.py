@@ -53,7 +53,10 @@ def values(cell: str) -> tuple[Decimal, Condition, Decimal]:
             raise ValueError("Non-contiguous Gemini dates")
         return usd(match[1]), {"date": {"gte": day(match[4])}}, usd(match[3])
     if match := re.fullmatch(
-        MONEY + r", prompts <= (\d+)k tokens " + MONEY + r", prompts > \2k(?: tokens)?",
+        MONEY
+        + r", prompts <= (?P<size>\d+)k tokens "
+        + MONEY
+        + r", prompts > (?P=size)k(?: tokens)?",
         cell,
     ):
         return usd(match[1]), {"context": {"gt": int(match[2]) * 1000}}, usd(match[3])
@@ -180,7 +183,8 @@ def search_fees(table: dict[str, str]) -> list[Rate]:
             + r" / ([0-9,]+) grounded prompts",
             cell,
         )
-        if match := daily or re.search(pattern, cell):
+        match = daily or re.search(pattern, cell)
+        if match:
             allowance = int(match[1].replace(",", ""))
             result.append(
                 Rate(
@@ -207,7 +211,7 @@ def parse(body: bytes) -> list[Offering]:
     result = []
     for section in re.split("^## ", text, flags=re.MULTILINE)[1:]:
         ref = re.search(
-            r"^\*\[`(gemini-[a-z0-9.-]+)`\]\(/docs/models/\1\)", section, re.MULTILINE
+            r"^\*\[`(gemini-[a-z0-9.-]+)`]\(/docs/models/\1\)", section, re.MULTILINE
         )
         if not ref:
             continue

@@ -180,9 +180,10 @@ def media(text: str, url: str, text_models: dict[str, list[Rate]]) -> list[Offer
                     kinds[key] = "image"
                 else:
                     kinds[key] = "speech"
-                restricted = (
-                    key == "gpt-image-2" or key.startswith("gpt-image-2.5-")
-                ) and "only apply to images generated with the Responses API" in text
+                image_model = key == "gpt-image-2" or key.startswith("gpt-image-2.5-")
+                restricted = image_model and (
+                    "only apply to images generated with the Responses API" in text
+                )
                 if first != "-":
                     suffix = " / 1M characters"
                     component(
@@ -209,8 +210,12 @@ def media(text: str, url: str, text_models: dict[str, list[Rate]]) -> list[Offer
     for key, rates in models.items():
         if not re.fullmatch(r"[a-z0-9._-]+", key) or key in text_models:
             raise ValueError("Invalid or overlapping multimodal ID")
-        inputs = sorted({r.modality for r in rates if r.direction == "input"})
-        outputs = sorted({r.modality for r in rates if r.direction == "output"})
+        inputs: list[str] = sorted(
+            {r.modality for r in rates if r.direction == "input"}
+        )
+        outputs: list[str] = sorted(
+            {r.modality for r in rates if r.direction == "output"}
+        )
         result.append(
             listing(
                 "openai",

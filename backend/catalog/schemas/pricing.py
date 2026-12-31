@@ -3,11 +3,18 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, Field, HttpUrl, PositiveInt, model_validator
+from pydantic import (
+    AfterValidator,
+    Field,
+    HttpUrl,
+    NonNegativeInt,
+    PositiveInt,
+    model_validator,
+)
 
-from .base import Record
+from .base import Record, bounds
 
-Amount = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
+Amount = Annotated[Decimal, bounds(0), Field(allow_inf_nan=False)]
 
 
 class Rates(Record):
@@ -35,7 +42,7 @@ class ContextRate(Rates):
 
 
 class Prices(Rates):
-    tiers: list[ContextRate] = Field(default=[])
+    tiers: list[ContextRate] = Field(default_factory=list)
 
 
 class PriceReview(Record):
@@ -209,18 +216,25 @@ class Multiplier(Record):
     when: Condition
     factor: Amount | Annotated[dict[str, object], AfterValidator(valid_factors)]
 
+    @classmethod
+    def text(cls, *, when: Condition, factor: Decimal) -> Self:
+        factors: dict[str, object] = {"text": factor}
+        return cls(when=when, factor=factors)
+
 
 class Rate(BaseRate):
     """Base rate with cache costs and ordered conditional changes."""
 
     reasoning: Amount | None = None
     cache: CacheCost | None = None
-    overrides: list[RateOverride] = Field(default=[])
-    included_daily: int | None = Field(default=None, ge=0)
-    included_monthly: int | None = Field(default=None, ge=0)
+    overrides: list[RateOverride] = Field(default_factory=list)
+    included_daily: NonNegativeInt | None = None
+    included_monthly: NonNegativeInt | None = None
     minimum: Amount | None = None
     source: str | None = None
-    multipliers: list[Multiplier] = Field(default=[], exclude_if=lambda v: not v)
+    multipliers: list[Multiplier] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
 
 
 class Tariff(Record):
@@ -228,8 +242,8 @@ class Tariff(Record):
 
     currency: Literal["USD"] = "USD"
     rates: list[Rate] = Field(min_length=1)
-    multipliers: list[Multiplier] = Field(default=[])
-    notes: list[str] = Field(default=[])
+    multipliers: list[Multiplier] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
     effective_from: date | None = None
     effective_until: date | None = None
 

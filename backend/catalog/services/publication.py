@@ -26,7 +26,7 @@ class Document:
 
 
 class Publication:
-    def __init__(self, raw: Catalog, rules: bytes, now: datetime):
+    def __init__(self, raw: Catalog, rules: bytes, now: datetime) -> None:
         self.raw = raw
         self.rules = rules
         self.started = now

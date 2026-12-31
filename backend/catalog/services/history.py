@@ -70,7 +70,7 @@ def timestamp(instant: datetime) -> str:
 
 
 class History:
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path) -> None:
         self.file = directory / "history.sqlite3"
 
     def record(self, catalog: Catalog, instant: datetime) -> None:

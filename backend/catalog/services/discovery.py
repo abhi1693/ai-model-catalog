@@ -247,7 +247,7 @@ def sort_value(model: Offering, column: SortColumn) -> str | Decimal | int | Non
 class BrowseIndex:
     """Precompute facets and exact identities once per visible snapshot."""
 
-    def __init__(self, catalog: Catalog, plans: list[str]):
+    def __init__(self, catalog: Catalog, plans: list[str]) -> None:
         self.catalog = catalog
         self.plans = plans
         self.providers = providers(catalog)

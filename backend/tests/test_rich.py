@@ -11,7 +11,12 @@ from fastapi.testclient import TestClient
 from catalog.api import application as api
 from catalog.schemas.catalog import Catalog
 from catalog.schemas.discovery import Page
-from catalog.sources.models_dev.parser import ModelData, ProtocolData, ProviderData
+from catalog.sources.models_dev.parser import (
+    ModelData,
+    ProtocolData,
+    ProviderData,
+    block,
+)
 from catalog.sources.models_dev.pricing import RichCost
 from tests.test_discovery import rpc
 
@@ -313,7 +318,6 @@ def test_polling_only_downloads_changed_shards_and_rejects_corruption(
 def test_direct_prices_win_without_losing_verified_metadata() -> None:
     from catalog.services.merge import enrich
     from catalog.sources.cerebras import parse as cerebras
-    from catalog.sources.models_dev.parser import block
 
     source = block("cerebras", provider("cerebras", price="99")).models[0]
     direct = cerebras(
@@ -682,11 +686,50 @@ def test_fill_missing_preserves_media_rates_and_plan_access(
     "phase, expected", [("alpha", "preview"), ("deprecated", "deprecated")]
 )
 def test_provider_status_follows_the_detailed_feed(phase: str, expected: str) -> None:
-    from catalog.sources.models_dev.parser import block
-
     data = provider()
     data["models"]["org/model"]["status"] = phase
     (model,) = block("alpha", data).models
     assert model.status == expected
     assert model.details is not None
     assert model.details.phase == phase
+
+
+def test_empty_sdk_and_explicitly_unsupported_capabilities() -> None:
+    data = provider()
+    raw = data["models"]["org/model"]
+    raw["api"]["responses"] = ProtocolData(base_url="https://api.example.org", sdk={})
+    (unknown,) = block("alpha", data).models
+    assert unknown.details is not None
+    protocol = unknown.details.protocols["responses"]
+    assert protocol.sdk == {} and protocol.path is None
+    assert "structured_outputs" not in unknown.capabilities
+
+    raw["capabilities"]["structured_output"] = False
+    (unsupported,) = block("alpha", data).models
+    assert unsupported.capabilities["structured_outputs"] is False
+
+
+def test_only_accept_protocols_and_ids_that_belong_to_the_listing() -> None:
+    data = provider()
+    with pytest.raises(ValueError, match="Provider ID mismatch"):
+        block("other", data)
+    model = data["models"].pop("org/model")
+    with pytest.raises(ValueError, match="Empty provider"):
+        block("alpha", data)
+    data["models"]["org/Model"] = model
+    with pytest.raises(ValueError, match="Model ID mismatch"):
+        block("alpha", data)
+    model["id"] = "org/Model"
+    model["recommended_api"] = "unknown"
+    with pytest.raises(ValueError, match="Unknown recommended API"):
+        block("alpha", data)
+
+
+@pytest.mark.parametrize("identifier", ["org//model", "./model", "org/../model"])
+def test_provider_rejects_ambiguous_model_paths(identifier: str) -> None:
+    data = provider()
+    model = data["models"].pop("org/model")
+    model["id"] = identifier
+    data["models"][identifier] = model
+    with pytest.raises(ValueError, match="Invalid model ID"):
+        block("alpha", data)

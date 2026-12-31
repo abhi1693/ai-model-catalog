@@ -540,7 +540,9 @@ def test_retirement_is_an_exclusive_utc_boundary(status: str) -> None:
     assert before.total == Decimal("0.003") and not before.warnings
     for instant in ("2027-01-28T05:30:00+05:30", "2027-01-29T00:00:00Z"):
         result = quote(model, input_tokens=1500, at=instant)
-        assert result.total is None and result.subtotal == 0 and not result.lines
+        assert (
+            result.total is None and result.subtotal == Decimal(0) and not result.lines
+        )
         assert result.sources and "2027-01-28" in result.warnings[0]
 
 

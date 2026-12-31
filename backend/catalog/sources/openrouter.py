@@ -106,11 +106,15 @@ def text_rates(
     price: Pricing, outputs: list[str], overrides: list[Override]
 ) -> list[Rate]:
     """Only project a side when every tier confirms the corresponding amount."""
+
+    def fixed(key: Literal["prompt", "completion"]) -> bool:
+        return all(key in row and str(row[key]) != "-1" for row in (price, *overrides))
+
     rates: list[Rate] = []
     completion = bool({"text", "decision"}.intersection(outputs))
     if not completion and outputs != ["embedding"]:
         return rates
-    if "prompt" in price and all("prompt" in row for row in overrides):
+    if fixed("prompt"):
         rates.append(
             Rate(
                 modality="text",
@@ -129,11 +133,7 @@ def text_rates(
                 ],
             )
         )
-    if (
-        completion
-        and "completion" in price
-        and all("completion" in row for row in overrides)
-    ):
+    if completion and fixed("completion"):
         rates.append(
             Rate(
                 modality="text",
@@ -168,12 +168,7 @@ def router_tariff(price: Pricing, outputs: list[str]) -> Tariff | None:
     if any(set(row) - Override.__annotations__.keys() for row in overrides):
         # An unknown selector could change which rate applies.
         return None
-    variable = any(
-        str(value) == "-1"
-        for entry in (price, *overrides)
-        for value in (entry.get("prompt"), entry.get("completion"))
-    )
-    rates = [] if variable else text_rates(price, outputs, overrides)
+    rates = text_rates(price, outputs, overrides)
     if "request" in price:
         rerank = outputs == ["rerank"]
         rates.append(

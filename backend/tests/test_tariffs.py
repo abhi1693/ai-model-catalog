@@ -380,10 +380,11 @@ def test_incomplete_override_keeps_verified_charges_without_guessing_the_missing
 def test_non_token_charges_survive_missing_or_variable_token_amounts() -> None:
     from tests.test_estimates import quote
 
-    for data in (
+    rows: list[openrouter.Pricing] = [
         openrouter.Pricing(image_output="0.07"),
         openrouter.Pricing(prompt="-1", completion="-1", image_output="0.07"),
-    ):
+    ]
+    for data in rows:
         row = listing(data, "image")
         assert row.prices is None
         assert quote(row, images=2).total == Decimal("0.14")
@@ -396,3 +397,14 @@ def test_new_openrouter_selectors_never_turn_into_unconditional_charges() -> Non
     raw = b'{"data":[{"id":"test","name":"test","architecture":{"output_modalities":["text"]},"pricing":{"prompt":"1","completion":"2","overrides":[{"unsupported_rule":"unknown","prompt":"0","completion":"0"}]}}]}'
     (row,) = openrouter.feed.parse(raw)
     assert row.prices is None and row.tariff is None
+
+
+def test_one_variable_token_price_does_not_hide_the_other_side() -> None:
+    from tests.test_estimates import quote
+
+    output = listing({"prompt": "-1", "completion": "0.000002"})
+    assert quote(output, output_tokens=1000).total == Decimal("0.002")
+    assert quote(output, input_tokens=1).total is None
+    incoming = listing({"prompt": "0.000001", "completion": -1})
+    assert quote(incoming, input_tokens=1000).total == Decimal("0.001")
+    assert quote(incoming, output_tokens=1).total is None

@@ -4,7 +4,8 @@ import { getBrowseCatalogUrl, getModel } from "../src/api/catalog";
 test("idle pages recheck on the source refresh interval and retain results", async ({
   page,
 }) => {
-  await page.clock.install();
+  // Keep every server-supplied price deadline beyond the 30-minute polling window.
+  await page.clock.install({ time: Date.now() - 86_400_000 });
   let reads = 0;
   const url = "**" + getBrowseCatalogUrl();
   await page.route(url, async (route) => {

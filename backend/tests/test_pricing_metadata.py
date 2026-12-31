@@ -125,7 +125,7 @@ def test_partial_primary_pricing_is_visible_in_every_public_projection() -> None
         assert m.has_rates and m.pricing_status == "partial"
         assert m.priced_components == ["image_input", "web_search"]
         assert m.missing_components == ["text_input", "text_output"]
-    assert quote(entry, input_images=1).total == 0
+    assert quote(entry, input_images=1).total == Decimal(0)
     assert quote(entry, input_tokens=1).total is None
 
 
@@ -254,3 +254,18 @@ def test_no_price_has_no_cache_deadline() -> None:
     item = listing("example", "Example", URL, "unknown", [])
     assert price_window(item, AT) == (False, None)
     assert quote(item, at=AT, input_tokens=10).valid_until is None
+
+
+def test_validity_stops_at_first_of_review_retirement_and_tariff_end() -> None:
+    from catalog.schemas.pricing import PriceReview
+    from catalog.services.schedule import price_window
+
+    row = offering()
+    assert row.tariff
+    row.tariff.effective_until = date(2027, 1, 7)
+    row.price_review = PriceReview(
+        reviewed=date(2027, 1, 1), expires=date(2027, 1, 6), reason="Verified"
+    )
+    assert price_window(row, AT) == (False, datetime(2027, 1, 6, tzinfo=UTC))
+    row.retirement = date(2027, 1, 5)
+    assert price_window(row, AT) == (False, datetime(2027, 1, 5, tzinfo=UTC))

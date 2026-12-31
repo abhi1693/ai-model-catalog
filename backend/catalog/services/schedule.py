@@ -1,6 +1,6 @@
 """Materialize current standard prices without changing the published rule evidence."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from ..schemas.catalog import Offering
 from ..schemas.estimates import Workload
@@ -59,19 +59,14 @@ def price_window(item: Offering, now: datetime) -> tuple[bool, datetime | None]:
         ]
         if dimensions(when) & CLOCK
     ]
-    limits = [
-        datetime.combine(day, datetime.min.time(), tzinfo=UTC)
-        for day in (
-            tariff.effective_until,
-            item.price_review.expires if item.price_review else None,
-            (
-                item.retirement
-                if item.retirement and item.retirement > now.date()
-                else None
-            ),
-        )
-        if day
-    ]
+    days: list[date] = []
+    if tariff.effective_until is not None:
+        days.append(tariff.effective_until)
+    if item.price_review is not None:
+        days.append(item.price_review.expires)
+    if item.retirement is not None and item.retirement > now.date():
+        days.append(item.retirement)
+    limits = [datetime.combine(day, datetime.min.time(), tzinfo=UTC) for day in days]
     if timed:
         limits.append(midnight_after(now))
         for when in timed:

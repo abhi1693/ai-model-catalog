@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from pydantic import TypeAdapter
 
@@ -14,7 +15,13 @@ from ..schemas.changes import Change, ChangePage, ChangeQuery, ChangeState, Kind
 from ..schemas.snapshots import Notice
 from .change_details import comparison_changes, describe
 
-EVENT_KINDS = TypeAdapter(list[tuple[int, Kind]])
+
+class StoredEvent(NamedTuple):
+    id: int
+    kind: Kind
+
+
+EVENT_KINDS = TypeAdapter(list[StoredEvent])
 PRICE_KINDS: frozenset[Kind] = frozenset({"price", "schedule"})
 
 SCHEMA = """
@@ -114,12 +121,12 @@ def recorded_change(
     new = ChangeState.model_validate_json(current)
     # Respect the recorded classification and insertion order even when a later
     # spelling change makes the two stored states equivalent.
-    events = sorted(EVENT_KINDS.validate_json(recorded))
-    kinds: list[Kind] = list(dict.fromkeys(kind for _, kind in events))
-    recorded_prices = PRICE_KINDS.intersection(kinds)
-    if old and recorded_prices and not price_change(old, new):
-        for kind in recorded_prices:
-            kinds.remove(kind)
+    kinds: list[Kind] = []
+    for event in sorted(EVENT_KINDS.validate_json(recorded)):
+        if event.kind in PRICE_KINDS and old and not price_change(old, new):
+            continue
+        if event.kind not in kinds:
+            kinds.append(event.kind)
     details = describe(kinds, old, new, sources)
     if "evidence" in kinds and not any(d.kind == "evidence" for d in details):
         # Old confirmations share a cursor with real changes from the same refresh.

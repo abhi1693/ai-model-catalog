@@ -54,7 +54,7 @@ GROQ = """| MODEL ID | SPEED (T/SEC) | PRICE PER 1M TOKENS | RATE LIMITS | CONTE
 """
 
 
-def gemini_table(name, incoming, outgoing, cache, search="Not available"):
+def gemini_table(name, incoming, outgoing, cache, search="Not available", maps=None):
     rows = [
         ("Feature", "Paid Tier, per 1M tokens in USD"),
         ("Input price", incoming),
@@ -62,6 +62,8 @@ def gemini_table(name, incoming, outgoing, cache, search="Not available"):
         ("Context caching price", cache),
         ("Grounding with Google Search*", search),
     ]
+    if maps:
+        rows.append(("Grounding with Google Maps", maps))
     return (
         name
         + "\n\n<table>"
@@ -86,6 +88,7 @@ GEMINI = (
         "$20",
         "$0.2 Implicit caching only (explicit caching is not supported).",
         "5,000 free search queries per month (shared), then $14 per 1,000 search queries",
+        "5,000 requests per month (free, shared across all Gemini 3 and newer models), then $14 / 1,000 search queries.",
     )
     + gemini_table(
         "Flex",
@@ -204,17 +207,16 @@ def multimodal() -> str:
         ("Flex", "$0.05"),
         ("Priority", "$0.18"),
     ]:
-        table = gemini_table(
+        card += gemini_table(
             tier,
             price + " (text / image / video) $0.30 (audio)",
             "$0.40",
             "$0.01 (text / image / video) $0.03 (audio) $1 / 1,000,000 tokens per hour (storage price)",
             "1,500 RPD (free, shared), then $35 / 1,000 grounded prompts",
+            (
+                "1,500 RPD (free, shared), then $25 / 1,000 grounded prompts"
+                if tier == "Standard"
+                else None
+            ),
         )
-        if tier == "Standard":
-            table = table.replace(
-                "</table>",
-                "<tr><td>Grounding with Google Maps</td><td>Free</td><td>1,500 RPD (free, shared), then $25 / 1,000 grounded prompts</td></tr></table>",
-            )
-        card += table
     return card

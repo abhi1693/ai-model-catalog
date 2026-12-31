@@ -1,5 +1,10 @@
 import { serverApi } from "./endpoints";
 
+// Only generated operations know the shape of a successful JSON response.
+interface CatalogResponse extends Response {
+  json(): Promise<unknown>;
+}
+
 export class ApiError extends Error {
   constructor(readonly status: number) {
     super("Catalog request failed (" + status + ")");
@@ -20,7 +25,7 @@ export async function request(
   const signal = options?.signal
     ? AbortSignal.any([timeout, options.signal])
     : timeout;
-  const response = await fetch(base + url, {
+  const response: CatalogResponse = await fetch(base + url, {
     ...options,
     signal,
     cache: "no-store",
@@ -28,6 +33,5 @@ export async function request(
   if (!response.ok) throw new ApiError(response.status);
   const format = response.headers.get("content-type")?.split(";")[0].trim();
   if (format === "application/rss+xml") return response.text();
-  const body: unknown = await response.json();
-  return body;
+  return response.json();
 }

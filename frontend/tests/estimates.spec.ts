@@ -229,6 +229,12 @@ test("grounding searches use the prior monthly allowance once across repeated re
   await expect(
     page.getByRole("region", { name: "Cost breakdown" }),
   ).toContainText("$0.07");
+  await page.getByLabel("Map searches", { exact: true }).fill("1");
+  await page.getByLabel("Prior Maps searches this month").fill("4998");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  const result = page.getByRole("region", { name: "Cost breakdown" });
+  await expect(result).toContainText("$0.084 USD");
+  await expect(result).toContainText("Maps searches");
 });
 
 test("only an open pricing panel highlights its button, including after closing on hover", async ({

@@ -56,7 +56,7 @@ function hasImplementation(file) {
   // V8 counts the bundle's export binding as a line even when the only
   // source is a GET re-export. Measure the actual handler in its own module.
   const source = readFileSync(file, "utf8").trim();
-  return !/^export \{ \w+ as GET \} from "[^"\n]+";$/.test(source);
+  return !/^export \{ \w+ as GET } from "[^"\n]+";$/.test(source);
 }
 
 async function generate(target) {

@@ -35,6 +35,16 @@ function excerpt(value) {
   );
 }
 
+function readFeed(source) {
+  const doc = new DOMParser().parseFromString(source, "application/xml");
+  const channel = doc.getElementsByTagName("channel").item(0);
+  const item = channel?.getElementsByTagName("item").item(0);
+  return {
+    title: channel?.querySelector(":scope > title")?.textContent,
+    item: item?.querySelector(":scope > link")?.textContent,
+  };
+}
+
 test("all three Quick Start tabs return the documented offering and prices", async ({
   page,
 }) => {
@@ -62,13 +72,7 @@ for (const { title, url } of Object.values(groups).flat()) {
       const body = await response.locator("pre").textContent();
       const xml = body.startsWith("<rss");
       const expected = xml
-        ? await page.evaluate(
-            (source) =>
-              new DOMParser()
-                .parseFromString(source, "application/xml")
-                .querySelector("channel > title")?.textContent,
-            body,
-          )
+        ? (await page.evaluate(readFeed, body)).title
         : JSON.parse(body);
       const languageButton = page.getByRole("button", {
         name: /^Request language:/,
@@ -86,16 +90,7 @@ for (const { title, url } of Object.values(groups).flat()) {
         );
         if (xml) {
           expect(expected).toBeTruthy();
-          const actual = await page.evaluate((source) => {
-            const doc = new DOMParser().parseFromString(
-              source,
-              "application/xml",
-            );
-            return {
-              title: doc.querySelector("channel > title")?.textContent,
-              item: doc.querySelector("channel item link")?.textContent,
-            };
-          }, result);
+          const actual = await page.evaluate(readFeed, result);
           expect(actual.title, language).toBe(expected);
           expect(actual.item, language).toContain(
             "/models/cerebras/gpt-oss-120b",

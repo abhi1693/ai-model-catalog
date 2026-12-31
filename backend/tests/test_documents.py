@@ -179,14 +179,8 @@ def test_gemini_grounding_periods_and_quotas_are_independent():
 
     def table(search, maps):
         header = "## Gemini Sample\n\n*[`gemini-check`](/docs/models/gemini-check)*\n\n"
-        text = header + gemini_table("Standard", "$1", "$2", "$0.10", search)
-        (model,) = parse(
-            "gemini",
-            text.replace(
-                "</table>",
-                f"<tr><th>Grounding with Google Maps</th><td>Free</td><td>{maps}</td></tr></table>",
-            ),
-        )
+        text = header + gemini_table("Standard", "$1", "$2", "$0.10", search, maps)
+        (model,) = parse("gemini", text)
         return model
 
     monthly = table(

@@ -1,11 +1,11 @@
 import type { Offering, Rate, Source } from "../../src/api/catalog";
 
-export const provider: Source = {
+export const provider = {
   name: "Example",
   url: "https://example.org/catalog",
   checked_at: "2027-01-01T00:00:00Z",
   stale: false,
-};
+} satisfies Source;
 
 export function model(fields: Partial<Offering> = {}): Offering {
   return {

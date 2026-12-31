@@ -215,7 +215,7 @@ void test("the model header uses a provider summary and links only to secure ref
   );
   assert.match(html, /A concise description/);
   assert.match(html, /Stale · /);
-  assert.match(html, /https:\/\/example.org\/guide/);
+  assert.ok(html.includes(`href="${site}/guide"`));
   assert.doesNotMatch(html, /data:,invalid/);
   assert.match(render(<ModelSupport model={row} preview />), /<h3>Parameters/);
   assert.match(render(<ModelSupport model={row} />), /<h2>Capabilities/);
@@ -329,7 +329,10 @@ void test("render documented tiers, request metadata and per-duration cache fees
     prices: {
       input: "1",
       output: "3",
-      tiers: [{ above_tokens: 1000, input: "2", output: "4" }],
+      tiers: [
+        { above_tokens: 1000, input: "2", output: "4" },
+        { above_tokens: 2000, input: "3", output: "5" },
+      ],
     },
     tariff: {
       rates: [
@@ -348,10 +351,17 @@ void test("render documented tiers, request metadata and per-duration cache fees
               replace_cache: true,
               cache: { write: { "5m": "2.50" } },
             },
+            {
+              when: { context: { gt: 2000 } },
+              price: "3",
+              cache: { write: { "5m": "3.75" } },
+            },
           ],
         }),
         rate({
           modality: "audio",
+          direction: "output",
+          reasoning: "0",
           cache: { read: "0.05" },
           overrides: [{ when: regional, cache: { write: "2" } }],
         }),
@@ -376,6 +386,9 @@ void test("render documented tiers, request metadata and per-duration cache fees
     "Pricing conditions",
     "Cache write · 5m",
     "$2.50",
+    "$3.75",
+    "Reasoning",
+    "$0.00",
     "Minimum · 1024",
     "Policy · explicit",
     "true, fast",
@@ -385,6 +398,10 @@ void test("render documented tiers, request metadata and per-duration cache fees
     <ModelArticle model={row} sources={[provider]} close={() => {}} />,
   );
   assert.doesNotMatch(preview, /Pricing conditions/);
+  assert.doesNotMatch(
+    modelText(site, row, "##"),
+    /Recommended API|Text and images/,
+  );
 });
 
 void test("only a billable selection exposes the comparison calculator", () => {

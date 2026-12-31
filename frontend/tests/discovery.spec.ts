@@ -205,11 +205,11 @@ test("robots and the agent index point to the public sitemap with unique canonic
   const urls = await page.evaluate(
     (text) => {
       const document = new DOMParser().parseFromString(text, "application/xml");
-      if (document.querySelector("parsererror"))
+      if (document.getElementsByTagName("parsererror").length)
         throw new Error("Invalid sitemap XML");
       return Array.from(
-        document.querySelectorAll("url > loc"),
-        (node) => node.textContent,
+        document.getElementsByTagName("url"),
+        (node) => node.getElementsByTagName("loc").item(0)?.textContent,
       );
     },
     await xml.text(),

@@ -210,6 +210,39 @@ void test("console thresholds distinguish aborted requests from timeouts", async
   assert.doesNotMatch(String(error.mock.calls[0]?.arguments[0]), /private/);
 });
 
+void test("handled timeouts keep their severity without opening the Next development overlay", async (context) => {
+  const warn = context.mock.method(console, "warn", () => {});
+  const error = context.mock.method(console, "error", () => {});
+  const previous = process.env.NODE_ENV;
+  context.after(() => {
+    if (previous === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
+    else Object.assign(process.env, { NODE_ENV: previous });
+  });
+  Object.assign(process.env, {
+    NODE_ENV: "development",
+    CATALOG_LOG_LEVEL: "ERROR",
+  });
+  context.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, options: RequestInit) => {
+      options.signal?.throwIfAborted();
+      return Response.json(page);
+    },
+  );
+  const timeout = AbortSignal.abort(
+    new DOMException("private", "TimeoutError"),
+  );
+  await assert.rejects(listChanges({}, { signal: timeout }), {
+    name: "TimeoutError",
+  });
+  assert.equal(error.mock.calls.length, 0);
+  const message = String(warn.mock.calls[0]?.arguments[0]);
+  assert.match(message, /"level":"ERROR"/);
+  assert.match(message, /"outcome":"timeout"/);
+  assert.doesNotMatch(message, /private/);
+});
+
 void test("plain web logs contain the same safe fields as JSON", async (context) => {
   const info = context.mock.method(console, "info", () => {});
   process.env.CATALOG_LOG_FORMAT = "PLAIN";

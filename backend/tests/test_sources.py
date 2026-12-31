@@ -362,3 +362,60 @@ async def test_interrupted_refresh_drains_siblings_before_closing_the_client(
         assert finished == {NOTICE, other.url}
     finally:
         release.set()
+
+
+@pytest.mark.anyio
+async def test_shutdown_lets_each_source_finish_cancellation_once() -> None:
+    ready = asyncio.Event()
+    waiting: set[str] = set()
+    drained: set[str] = set()
+    blocked = asyncio.Event()
+
+    async def check(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        waiting.add(url)
+        if len(waiting) == 2:
+            ready.set()
+        try:
+            await blocked.wait()
+        finally:
+            if url == NOTICE:
+                # A slow cleanup can outlive the first cancelled sibling.
+                await asyncio.sleep(0.05)
+            drained.add(url)
+        return httpx.Response(503)
+
+    sources = SourceRegistry(providers=(PROVIDER,), notices=(NOTICES,))
+    async with asyncio.timeout(5):
+        run = asyncio.create_task(refresh(httpx.MockTransport(check), sources=sources))
+        await ready.wait()
+        run.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run
+    assert drained == {URL, NOTICE}
+
+
+@pytest.mark.anyio
+async def test_shutdown_drains_an_inflight_snapshot_read() -> None:
+    from sqlalchemy import text
+
+    from catalog.database import database
+    from catalog.sources.cache import stored_payload
+
+    async with asyncio.timeout(5):
+        async with (await database()).begin() as locker:
+            await locker.execute(text("LOCK TABLE snapshots IN ACCESS EXCLUSIVE MODE"))
+            read = asyncio.create_task(stored_payload("tariffs", "New"))
+            blocked = text(
+                "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted "
+                "AND relation = 'snapshots'::regclass AND mode = 'AccessShareLock')"
+            )
+            while not await locker.scalar(blocked):
+                await asyncio.sleep(0.01)
+            read.cancel()
+            # Wait until the lock releases before returning the connection.
+            done, _ = await asyncio.wait([read], timeout=0.1)
+            assert not done
+        with pytest.raises(asyncio.CancelledError):
+            await read
+        assert await stored_payload("tariffs", "New") is None

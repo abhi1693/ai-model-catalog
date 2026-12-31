@@ -84,8 +84,15 @@ export function logRequest(
           event: "api.request",
           ...fields,
         });
-  if (level === "ERROR") console.error(message);
-  else if (level === "WARNING") console.warn(message);
+  // Next shows console.error from a handled request as an application overlay.
+  // Keep the event's ERROR level and threshold when logging a recoverable outage.
+  const handledInDev =
+    process.env.NODE_ENV === "development" &&
+    (outcome === "timeout" ||
+      outcome === "network_error" ||
+      outcome === "http_error");
+  if (level === "WARNING" || handledInDev) console.warn(message);
+  else if (level === "ERROR") console.error(message);
   else if (level === "DEBUG") console.debug(message);
   else console.info(message);
 }

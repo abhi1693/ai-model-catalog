@@ -2,7 +2,7 @@ import asyncio
 import logging
 import os
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager, nullcontext, suppress
+from contextlib import asynccontextmanager, nullcontext
 from datetime import UTC, datetime
 from time import monotonic
 from typing import Annotated
@@ -175,11 +175,14 @@ async def changes(query: ChangeQuery) -> ChangePage:
     return page
 
 
-async def update(service: FastAPI) -> None:
+async def update(service: FastAPI, pending: asyncio.Task[None] | None = None) -> None:
     while True:
-        await asyncio.sleep(1800)
+        if pending is None:
+            await asyncio.sleep(1800)
+            pending = asyncio.create_task(collect(service))
         # A failed run must not terminate the scheduler. Cancellation still propagates.
-        (result,) = await asyncio.gather(collect(service), return_exceptions=True)
+        (result,) = await asyncio.gather(pending, return_exceptions=True)
+        pending = None
         if isinstance(result, Exception):
             log("refresh.retry_scheduled", level=logging.WARNING, delay_seconds=1800)
 
@@ -204,6 +207,32 @@ async def lifespan(service: FastAPI) -> AsyncGenerator[None, None]:
             log("service.stopped")
 
 
+async def restore_publication(service: FastAPI) -> bool:
+    """Serve a verified PostgreSQL publication while the first refresh runs."""
+    try:
+        current = await current_publication()
+    except HTTPException:
+        return False
+    history = History()
+    try:
+        await history.read(ChangeQuery(compact=True, limit=1))
+    except (OSError, ValueError, SQLAlchemyError) as exc:
+        log(
+            "history.failed",
+            level=logging.WARNING,
+            action="restore",
+            reason=task_reason(exc),
+        )
+        return False
+    service.state.history = history
+    if telemetry := active(service):
+        telemetry.assembled(current.raw)
+        telemetry.ready.set(1)
+        telemetry.history.set(1)
+    log("catalog.restored", listings=len(current.catalog.models))
+    return True
+
+
 @asynccontextmanager
 async def serving(service: FastAPI) -> AsyncGenerator[None, None]:
     service.state.history = None
@@ -211,17 +240,25 @@ async def serving(service: FastAPI) -> AsyncGenerator[None, None]:
     service.state.listing_changes = None
     service.state.publication_lock = asyncio.Lock()
     service.state.revision_checks = RevisionChecks()
-    await collect(service)
+    restored = await restore_publication(service)
+    initial = asyncio.create_task(collect(service))
+    service.state.initial_refresh = initial
+    if not restored:
+        await initial
     mcp = agent_app(publication, changes)
     service.state.mcp = mcp
-    task = asyncio.create_task(update(service))
+    task = asyncio.create_task(update(service, initial if restored else None))
     try:
         async with mcp.router.lifespan_context(mcp):
             yield
     finally:
         task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        # Cancelling the scheduler propagates to the refresh it is awaiting.
+        # Only intervene if the scheduler has not started yet.
+        if not initial.done() and not initial.cancelling():
+            initial.cancel()
+        await asyncio.gather(task, initial, return_exceptions=True)
+        del service.state.initial_refresh
         await service.state.revision_checks.close()
         del service.state.revision_checks
         service.state.publication = None

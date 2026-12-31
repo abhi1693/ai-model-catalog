@@ -104,5 +104,5 @@ class RequestTelemetry:
                     status=status or None,
                     bytes=size,
                     duration_ms=elapsed_ms(started),
-                    error=error,
+                    **({"error": error} if error is not None else {}),
                 )

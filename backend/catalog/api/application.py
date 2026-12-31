@@ -1,4 +1,7 @@
 import asyncio
+import logging
+import os
+import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
@@ -11,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from starlette.types import Receive, Scope, Send
 
 from ..schemas.catalog import Catalog, ModelMetadata
+from ..schemas.changes import ChangeFilters, ChangePage, ChangeQuery
 from ..schemas.discovery import (
     BrowseFilters,
     BrowsePage,
@@ -20,28 +24,55 @@ from ..schemas.discovery import (
     SearchFilters,
 )
 from ..schemas.errors import Error
+from ..schemas.estimates import Estimate, EstimateRequest
 from ..schemas.publication import Manifest, Shard
-from ..services import discovery
+from ..services import discovery, rss
+from ..services.estimates import estimate
+from ..services.history import History
 from ..services.publication import Document, Publication
 from ..services.refresh import refresh
 from .mcp import agent_app
-from .origins import BrowserAccess
+from .origins import BrowserAccess, docs_origin, local_address
 
 DATA = Path("data")
 OVERRIDES = Path(__file__).resolve().parents[2] / "overrides" / "prices.json"
 transport: httpx.AsyncBaseTransport | None = None
 
 
+async def collect(app: FastAPI) -> None:
+    app.state.catalog = await refresh(DATA, transport)
+    try:
+        current = await asyncio.to_thread(publication)
+        history = History(DATA)
+        await asyncio.to_thread(history.record, current.catalog, current.started)
+        app.state.history = history
+    except (OSError, ValueError, HTTPException, sqlite3.Error) as exc:
+        app.state.history = None
+        logging.getLogger(__name__).warning(
+            "Change history unavailable (%s)", type(exc).__name__
+        )
+
+
+def changes(query: ChangeQuery) -> ChangePage:
+    history: History | None = getattr(app.state, "history", None)
+    if not history:
+        raise HTTPException(503, "Change history unavailable")
+    try:
+        return history.read(query)
+    except (sqlite3.Error, ValueError, OSError) as exc:
+        raise HTTPException(503, "Change history unavailable") from exc
+
+
 async def update(app: FastAPI) -> None:
     while True:
         await asyncio.sleep(1800)
-        app.state.catalog = await refresh(DATA, transport)
+        await collect(app)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    app.state.catalog = await refresh(DATA, transport)
-    mcp = agent_app(publication)
+    await collect(app)
+    mcp = agent_app(publication, changes)
     app.state.mcp = mcp
     task = asyncio.create_task(update(app))
     try:
@@ -52,6 +83,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with suppress(asyncio.CancelledError):
             await task
         app.state.publication = None
+        del app.state.history
         del app.state.catalog
         del app.state.mcp
 
@@ -73,16 +105,16 @@ def publication() -> Publication:
         raise HTTPException(503, "Catalog unavailable")
     try:
         with _publication_lock:
-            today = datetime.now(UTC).date()
+            now = datetime.now(UTC)
             rules = OVERRIDES.read_bytes()
             existing: Publication | None = getattr(app.state, "publication", None)
             if (
                 existing is None
                 or existing.raw is not catalog
                 or existing.rules != rules
-                or existing.today != today
+                or not existing.started <= now < existing.until
             ):
-                existing = app.state.publication = Publication(catalog, rules, today)
+                existing = app.state.publication = Publication(catalog, rules, now)
             return existing
     except (OSError, ValueError) as error:
         raise HTTPException(503, "Price corrections require review") from error
@@ -91,7 +123,9 @@ def publication() -> Publication:
 ListQuery = Annotated[list[str] | None, Query()]
 
 
-def conditional(request: Request, document: Document) -> Response:
+def conditional(
+    request: Request, document: Document, media_type: str = "application/json"
+) -> Response:
     etag = f'"{document.digest}"'
     headers = {"ETag": etag, "Cache-Control": "public, max-age=0, must-revalidate"}
     tags = request.headers.get("if-none-match", "").split(",")
@@ -100,7 +134,7 @@ def conditional(request: Request, document: Document) -> Response:
     headers["Content-Length"] = str(len(document.body))
     return Response(
         content=b"" if request.method == "HEAD" else document.body,
-        media_type="application/json",
+        media_type=media_type,
         headers=headers,
     )
 
@@ -220,6 +254,50 @@ def model(provider: str, upstream_id: str) -> Catalog:
     except KeyError as error:
         raise HTTPException(404, "No matching provider and upstream ID") from error
     return discovery.select(catalog, [item])
+
+
+RSS = "application/rss+xml"
+
+
+@app.head("/v1/changes.rss", include_in_schema=False)
+@app.get(
+    "/v1/changes.rss",
+    operation_id="getChangesRss",
+    response_class=Response,
+    responses={
+        **UNAVAILABLE,
+        200: {"content": {RSS: {"schema": {"type": "string"}}}},
+        304: {"description": "Unchanged feed"},
+    },
+)
+def get_changes_rss(
+    request: Request, filters: Annotated[ChangeFilters, Query()]
+) -> Response:
+    """Subscribe to the 50 most recent model updates as RSS 2.0. Filters apply before selecting updates. Item dates record observation times."""
+    page = changes(ChangeQuery(**filters.model_dump(), limit=50, compact=True))
+    # Use configured public origins in production. Only mirror validated local
+    # addresses in Compose, even when a request arrived without an Origin.
+    host = local_address(request.headers.get("host", "").lower()) or "localhost"
+    site = docs_origin(os.getenv("CATALOG_SITE_URL", "")) or f"http://{host}:3000"
+    api = docs_origin(os.getenv("CATALOG_API", "")) or f"http://{host}:8100"
+    return conditional(
+        request,
+        rss.feed(page, filters, site, api, request.url.path),
+        RSS,
+    )
+
+
+@app.get("/v1/changes", operation_id="listChanges", responses=UNAVAILABLE)
+def list_changes(filters: Annotated[ChangeQuery, Query()]) -> ChangePage:
+    """Read one update per model per refresh. Search names and IDs with q. Filter by kind to find updates containing that change. Use compact=true for field summaries. Use provider and upstream_id together for one model's first observation and last price change. Poll after the latest ID or page backward with before."""
+    return changes(filters)
+
+
+@app.get("/v1/estimate", operation_id="estimateCost", responses=LOOKUP_ERRORS)
+def estimate_cost(workload: Annotated[EstimateRequest, Query()]) -> Estimate:
+    """Estimate one exact listing in USD. Supply disjoint usage counts per request. A null total means that the subtotal is incomplete. No inference is performed."""
+    selection = model(workload.provider, workload.upstream_id)
+    return estimate(selection.models[0], workload, selection.sources)
 
 
 @app.get("/v1/compare", operation_id="compareModels", responses=LOOKUP_ERRORS)

@@ -17,6 +17,8 @@ Run a scheduled importer outside your inference path. Your application can keep 
 | All public API listings with metadata and source times | [Full snapshot](/api-reference/downloads/download-catalog/) |
 | One provider with its source checks and matching model metadata | [Provider catalog](/api-reference/providers/get-provider/) |
 | Just the provider and model identifiers | [Model IDs](/api-reference/providers/list-model-ids/) |
+| Observed changes to one listing | [List changes](/api-reference/models/list-changes/) with `provider` and `upstream_id` |
+| Cost for one workload | [Estimate cost](/api-reference/models/estimate-cost/) |
 | Regular updates for selected providers | [Change index](/api-reference/downloads/get-change-index/) and [provider files](/api-reference/downloads/get-provider-shard/) |
 
 The complete snapshot has a [JSON Schema](/api-reference/downloads/get-catalog-schema/). The index and each provider file have their own schemas in the [HTTP contract](../api-reference/index.mdx).
@@ -61,3 +63,26 @@ The [read-only Python example](https://github.com/abhi1693/ai-model-catalog/blob
 ```
 
 The example prints the Inkling 2 Small table. It translates complete chat token prices with text output and skips listings with additional detailed billing rules. It does not install a background sync job or change live gateway prices, routing or credentials.
+
+
+## Estimate from a downloaded tariff
+
+To keep conditional rates intact, use `estimate_from_feed` in the catalog backend. This example verifies the provider file, checks the relevant sources and applies the same workload rules as the estimate endpoint. Run it from `backend/` with `uv run --locked python`.
+
+```python
+import httpx
+
+from catalog.schemas.estimates import Workload
+from examples.gateway_feed import estimate_from_feed
+
+with httpx.Client(base_url="http://127.0.0.1:8100", timeout=30) as client:
+    result = estimate_from_feed(
+        client, "cerebras", "inkling-2-small",
+        Workload(input_tokens=10000, output_tokens=2000),
+    )
+if result.total is None:
+    raise ValueError(result.warnings)
+print(result.total, result.currency)
+```
+
+Keep the complete `tariff` and any selected route when importing rates. A saved text price can outlive its time window. Reevaluate [pricing conditions](./prices.mdx#choose-the-right-rate) for the execution time before using it.

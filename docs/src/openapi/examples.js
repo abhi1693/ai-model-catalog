@@ -21,26 +21,33 @@ export function requestUrl(
 
 export const clients = {
   cURL: (url) => ({ syntax: "bash", code: "curl -fsS '" + url + "'" }),
-  Python: (url) => ({
+  Python: (url, rss) => ({
     syntax: "python",
     code: [
-      "import json",
+      ...(rss ? [] : ["import json"]),
       "from urllib.request import urlopen",
       "",
       "with urlopen(" + JSON.stringify(url) + ", timeout=30) as response:",
-      "    print(json.dumps(json.load(response), indent=2))",
+      rss
+        ? '    print(response.read().decode("utf-8"))'
+        : "    print(json.dumps(json.load(response), indent=2))",
     ].join("\n"),
   }),
-  TypeScript: (url) => ({
+  TypeScript: (url, rss) => ({
     syntax: "typescript",
     code: [
       "const response = await fetch(" + JSON.stringify(url) + ");",
       "if (!response.ok) throw new Error(await response.text());",
-      "console.log(JSON.stringify(await response.json(), null, 2));",
+      rss
+        ? "console.log(await response.text());"
+        : "console.log(JSON.stringify(await response.json(), null, 2));",
     ].join("\n"),
   }),
 };
 
 export function example(language, data, origin) {
-  return clients[language](requestUrl(origin, data));
+  return clients[language](
+    requestUrl(origin, data),
+    !!data.responses?.["200"]?.content?.["application/rss+xml"],
+  );
 }

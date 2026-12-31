@@ -1,10 +1,20 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import Field, PositiveInt, PrivateAttr
 
 from .base import Record
-from .pricing import BaseRate, Multiplier, PriceReview, Prices, Rate
+from .pricing import (
+    BaseRate,
+    Condition,
+    PriceEvidence,
+    PriceReview,
+    Prices,
+    Rate,
+    Rates,
+    Tariff,
+)
 
 Access = Literal["api", "oauth_plan"]
 Status = Literal["listed", "active", "preview", "deprecated", "retired", "missing"]
@@ -34,8 +44,6 @@ class Details(Record):
     recommended_api: str
     protocols: dict[str, Protocol]
     modes: dict[str, dict[str, object]] = Field(default={})
-    rates: list[Rate] = Field(default=[])
-    multipliers: list[Multiplier] = Field(default=[])
 
 
 class Reference(Record):
@@ -94,7 +102,33 @@ class ProviderInfo(Record):
     source_id: str | None = None
 
 
+class Route(Record):
+    region: str | None = Field(default=None, exclude_if=lambda x: x is None)
+    skus: dict[str, str] = Field(default={}, exclude_if=lambda x: not x)
+    id: str
+    source: str
+    context: PositiveInt | None = None
+    output_limit: PositiveInt | None = None
+    tariff: Tariff | None = None
+
+
 class Offering(Record):
+    comparison_basis: Rates | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Standard text rates used for source comparisons when live prices follow a schedule.",
+    )
+    comparisons: list[PriceEvidence] = Field(
+        default=[], exclude_if=lambda rows: not rows
+    )
+    summary: str | None = Field(default=None, exclude_if=lambda x: x is None)
+    routes: list[Route] = Field(default=[], exclude_if=lambda rows: not rows)
+    discount: Decimal | None = Field(
+        default=None, ge=0, le=1, exclude_if=lambda x: x is None
+    )
+    cache_block_tokens: PositiveInt | None = Field(
+        default=None, exclude_if=lambda x: x is None
+    )
     provider: str
     provider_name: str
     upstream_id: str
@@ -108,7 +142,7 @@ class Offering(Record):
     base_rates: list[BaseRate] = Field(
         default_factory=list,
         exclude_if=lambda rows: not rows,
-        description="Lightweight non-text-table rates for browse results. Full rules are in details.rates.",
+        description="Lightweight non-text-table rates for browse results. Full rules are in tariff.rates.",
     )
     canonical_id: str | None = None
     name: str
@@ -121,6 +155,11 @@ class Offering(Record):
     context: PositiveInt | None = None
     output_limit: PositiveInt | None = None
     open_weights: bool | None = None
+    tariff: Tariff | None = None
+    current_rates: list[Rate] | None = Field(
+        default=None, exclude_if=lambda x: x is None
+    )
+    applied_rules: list[Condition] = Field(default=[], exclude_if=lambda x: not x)
     prices: Prices | None = None
     source: str
     price_source: str | None = None

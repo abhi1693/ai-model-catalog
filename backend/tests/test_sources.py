@@ -171,7 +171,7 @@ def test_text_classification_survives_reading_last_good_direct_snapshot(tmp_path
     # The last good snapshot is allowed to contain just the raw provider fields.
     import json
 
-    path = next(tmp_path.glob("*.json"))
+    path = next(tmp_path.rglob("*.json"))
     previous = json.loads(path.read_bytes())
     for item in previous["models"]:
         item.pop("model_type", None)
@@ -195,3 +195,100 @@ def test_a_reassigned_feed_name_cannot_relabel_a_cached_providers_prices(tmp_pat
     )
     assert not catalog.models
     assert catalog.sources[0].checked_at is None and catalog.sources[0].stale
+
+
+def test_conditional_refresh_rechecks_validated_snapshot_without_reparsing(tmp_path):
+    calls = []
+
+    def server(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx.Response(
+                200,
+                text="new,3",
+                headers={
+                    "ETag": '"first"',
+                    "Last-Modified": "Wed, 06 Jan 2027 08:00:00 GMT",
+                },
+            )
+        return httpx.Response(304) if len(calls) == 2 else httpx.Response(500)
+
+    def collect(feed):
+        return asyncio.run(
+            refresh(
+                tmp_path,
+                httpx.MockTransport(server),
+                sources=SourceRegistry(providers=(feed,)),
+            )
+        )
+
+    first = collect(PROVIDER)
+    assert first.sources[0].checked_at
+    second = collect(
+        replace(PROVIDER, parse=lambda body: pytest.fail("304 has no body"))
+    )
+    assert calls[1].headers.get("If-None-Match") == '"first"'
+    assert calls[1].headers.get("If-Modified-Since") == "Wed, 06 Jan 2027 08:00:00 GMT"
+    assert second.models == first.models and not second.sources[0].stale
+    assert second.sources[0].checked_at > first.sources[0].checked_at
+    stale = collect(PROVIDER)
+    assert (
+        stale.sources[0].stale
+        and stale.sources[0].checked_at == second.sources[0].checked_at
+    )
+    changed = collect(replace(PROVIDER, url="https://other.example/pricing"))
+    assert "If-None-Match" not in calls[-1].headers and not changed.models
+
+
+def test_invalid_snapshot_cannot_be_revalidated_by_a_304(tmp_path):
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers)
+        return (
+            httpx.Response(200, text="new,0", headers={"etag": '"ok"'})
+            if len(seen) == 1
+            else httpx.Response(304)
+        )
+
+    def collect():
+        return asyncio.run(
+            refresh(
+                tmp_path,
+                httpx.MockTransport(handler),
+                sources=SourceRegistry(providers=(PROVIDER,)),
+            )
+        )
+
+    assert collect().models
+    file = next(tmp_path.rglob("*.json"))
+    file.write_text(file.read_text().replace('"provider":"new"', '"provider":"wrong"'))
+    bad = collect()
+    assert not bad.models and bad.sources[0].checked_at is None
+    assert "If-None-Match" not in seen[-1]
+
+
+def test_conditional_notice_is_bound_to_document_as_well_as_public_url(tmp_path):
+    seen = []
+
+    def run(document_url):
+        def server(request):
+            seen.append(request)
+            if len(seen) == 1:
+                return httpx.Response(200, text="next", headers={"etag": '"1"'})
+            return httpx.Response(304)
+
+        notices = replace(NOTICES, document_url=document_url)
+        response = asyncio.run(
+            refresh(
+                tmp_path,
+                httpx.MockTransport(server),
+                sources=SourceRegistry(notices=(notices,)),
+            )
+        )
+        return response.sources[0]
+
+    assert run(NOTICE + ".md").checked_at
+    changed = run(NOTICE + ".txt")
+    assert changed.stale and not changed.checked_at
+    assert "if-none-match" not in seen[-1].headers

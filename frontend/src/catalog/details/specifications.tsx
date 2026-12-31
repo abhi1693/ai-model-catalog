@@ -1,16 +1,16 @@
+import { ModelSupport } from "./model-support";
+import { ListingSource } from "./listing-source";
 import { ProtocolOptions } from "./protocol-options";
 import { CopyField } from "../../ui/molecules/copy-field";
 import { ExternalLink } from "lucide-react";
-import type { Offering, ModelMetadata, Reference } from "../../api/catalog";
-import { label, rateUnit } from "../format";
-import {
-  condition,
-  factors,
-  charges,
-  fields,
-  contextThreshold,
-  modeSettings,
-} from "../rules";
+import type {
+  Offering,
+  ModelMetadata,
+  Reference,
+  Source,
+} from "../../api/catalog";
+import { label, sameModelId } from "../format";
+import { fields, modeSettings } from "../rules";
 
 function references(refs: Reference[] = []) {
   return refs
@@ -63,9 +63,11 @@ function supportedOptions(value: unknown, prefix = ""): [string, string][] {
 
 export function Specifications({
   model: m,
+  sources,
   metadata,
 }: {
   model: Offering;
+  sources: Source[];
   metadata?: ModelMetadata;
 }) {
   const d = m.details;
@@ -102,21 +104,35 @@ export function Specifications({
     ["Caching", typeof d?.cache === "object" && attributes(d?.cache)],
   ].filter(([, value]) => value);
   const modes = Object.entries(d?.modes ?? {});
-  if (!d && !facts.length && !links.length) return null;
   return (
     <section className="specs" aria-label="Full specifications">
-      {facts.length > 0 && <h2>Model details</h2>}
-      {!!facts.length && (
-        <dl className="facts">
-          {facts.map(([name, value]) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {!!links.length && <div className="reference-links">{links}</div>}
+      <div className="specs-heading">
+        <h2>Model details</h2>
+        {!!links.length && <div className="reference-links">{links}</div>}
+      </div>
+      <dl className="facts">
+        {facts.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+        {m.canonical_id && !sameModelId(m) && (
+          <div>
+            <dt>Canonical ID</dt>
+            <dd>
+              <CopyField subject="canonical ID" value={m.canonical_id} />
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>Source</dt>
+          <dd className="listing-source">
+            <ListingSource model={m} sources={sources} />
+          </dd>
+        </div>
+      </dl>
+      <ModelSupport model={m} />
       {d && Object.keys(d.protocols).length > 0 && (
         <>
           <h2>API protocols</h2>
@@ -182,66 +198,10 @@ export function Specifications({
   );
 }
 
-export function ModelEvidence({
-  model,
-  metadata,
-}: {
-  model: Offering;
-  metadata?: ModelMetadata;
-}) {
-  const d = model.details;
+export function ModelEvidence({ metadata }: { metadata?: ModelMetadata }) {
   const benchmarks = metadata?.benchmarks ?? [];
-  const rules = d?.multipliers ?? [];
-  const overrides =
-    d?.rates?.flatMap((rate) =>
-      (rate.overrides ?? [])
-        .filter((change) => {
-          // A simple text threshold is already in the main pricing table.
-          const threshold = contextThreshold(change.when);
-          return (
-            rate.modality !== "text" ||
-            rate.unit !== "token" ||
-            change.cache?.explicit ||
-            change.cache?.storage != null ||
-            !model.prices?.tiers?.some(
-              (tier) => tier.above_tokens === threshold,
-            )
-          );
-        })
-        .map((change) => ({
-          condition: condition(change.when),
-          change:
-            label(rate.modality) +
-            " " +
-            rate.direction +
-            " · " +
-            charges(change) +
-            " per " +
-            rateUnit(rate),
-        })),
-    ) ?? [];
-
   return (
     <>
-      {!!(rules.length || overrides.length) && (
-        <>
-          <h2>Pricing conditions</h2>
-          <div className="spec-lines">
-            {overrides.map(({ condition, change }, i) => (
-              <div key={i}>
-                <span>{condition}</span>
-                <strong>{change}</strong>
-              </div>
-            ))}
-            {rules.map((r, i) => (
-              <div key={i}>
-                <span>{condition(r.when)}</span>
-                <strong>{factors(r.factor)}</strong>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
       {!!benchmarks.length && (
         <>
           <h2>Reported benchmarks</h2>

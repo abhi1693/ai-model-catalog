@@ -15,9 +15,10 @@ export async function aiCatalog() {
           type: cardType,
           url: base + "/mcp/server-card",
           representativeQueries: [
-            "What does Cerebras charge for Inkling input and output tokens?",
             "Which models support both vision and tools?",
-            "Compare context limits and token prices across providers.",
+            "Compare the context limits and token prices of Inkling and GPT OSS on Cerebras.",
+            "What would a cached batch request cost under this model’s rate table?",
+            "Which provider prices changed since my last check?",
             "When will a deprecated model shut down and what should replace it?",
           ],
         },
@@ -36,7 +37,7 @@ export async function mcpServerCard() {
       name: "io.github.abhi1693/ai-model-catalog",
       title: "AI Model Catalog",
       description:
-        "Read-only search, price comparisons, capabilities and retirement notices for public AI models.",
+        "Read-only search, cost estimates, change history, capabilities and retirement notices for public AI models.",
       version: "1.0.0",
       websiteUrl: base + "/",
       repository: {

@@ -1,0 +1,191 @@
+import { useId, useState } from "react";
+import {
+  CalendarDays,
+  CheckCircle2,
+  ArrowLeftRight,
+  ChevronsLeftRight,
+  SlidersHorizontal,
+  FileText,
+  Clock3,
+  CirclePlus,
+  ChevronDown,
+  ChevronRight,
+} from "lucide-react";
+import type {
+  Change,
+  ChangeDetail,
+  ChangeKindsItem,
+  ListChangesKind,
+} from "../../api/catalog";
+import { Button } from "../../ui/atoms/button";
+import { ProviderIcon } from "../providers/provider-icon";
+import { modelPath } from "../format";
+
+export const types = {
+  listed: { name: "New models", tag: "New model", icon: CirclePlus },
+  price: { name: "Pricing", tag: "Pricing", icon: ArrowLeftRight },
+  schedule: { name: "Scheduled rates", tag: "Scheduled rate", icon: Clock3 },
+  lifecycle: { name: "Availability", tag: "Availability", icon: CheckCircle2 },
+  limits: { name: "Limits", tag: "Limits", icon: ChevronsLeftRight },
+  capabilities: {
+    name: "Capabilities",
+    tag: "Capabilities",
+    icon: SlidersHorizontal,
+  },
+  evidence: { name: "Sources", tag: "Sources", icon: FileText },
+} satisfies Record<
+  ChangeKindsItem,
+  { name: string; tag: string; icon: typeof Clock3 }
+>;
+
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function timestamp(when: string) {
+  const date = new Date(when);
+  if (Number.isNaN(date.getTime())) return when;
+  return (
+    <time dateTime={when}>
+      {dateFormat.format(date)} · {date.toISOString().slice(11, 16)} UTC
+    </time>
+  );
+}
+
+function Detail({ detail: d }: { detail: ChangeDetail }) {
+  return (
+    <div className="activity-field">
+      <span className="field-label">{d.label}</span>{" "}
+      {d.before != null && (
+        <>
+          <span className="field-previous">
+            {d.before}
+            {d.unit && !d.after && <small> {d.unit}</small>}
+          </span>
+          {" → "}
+        </>
+      )}
+      <strong>{d.after ?? (d.unit ? "Unpriced" : "Not listed")}</strong>
+      {d.unit && d.after && <small> {d.unit}</small>}
+    </div>
+  );
+}
+
+export function ChangeDetails({
+  item,
+  kind,
+}: {
+  item: Change;
+  kind?: ListChangesKind;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const ordered = kind
+    ? [
+        ...item.details.filter((d) => d.kind === kind),
+        ...item.details.filter((d) => d.kind !== kind),
+      ]
+    : item.details;
+  const more = ordered.slice(2);
+  return (
+    <div className="activity-details">
+      {ordered.slice(0, 2).map((d, i) => (
+        <Detail detail={d} key={i} />
+      ))}
+      {more.length > 0 && (
+        <>
+          <div id={id} hidden={!open}>
+            {more.map((d, i) => (
+              <Detail detail={d} key={i} />
+            ))}
+          </div>
+          <Button
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Show less" : "Show " + more.length + " more"}{" "}
+            <ChevronDown size={14} aria-hidden />
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Type({ kind }: { kind: ChangeKindsItem }) {
+  const { tag, icon: Icon } = types[kind];
+  return (
+    <span className={"activity-tag tag-" + kind}>
+      <Icon size={13} aria-hidden />
+      {tag}
+    </span>
+  );
+}
+
+function Update({ item, kind }: { item: Change; kind?: ListChangesKind }) {
+  const identity = item.provider + "/" + item.upstream_id;
+  const primary = kind ?? item.kinds[0];
+  return (
+    <li>
+      <a
+        href={modelPath(item)}
+        aria-label={identity}
+        className="activity-model"
+      >
+        <ProviderIcon id={item.provider} />
+        <span>
+          <strong>{item.name}</strong>
+          <code>
+            {item.name === item.upstream_id ? item.provider : identity}
+          </code>
+        </span>
+      </a>
+      <div className="activity-tags">
+        <Type kind={primary} />
+        {item.kinds
+          .filter((k) => k !== primary && k !== "evidence")
+          .map((k) => (
+            <Type key={k} kind={k} />
+          ))}
+      </div>
+      <ChangeDetails item={item} kind={kind} />
+      <ChevronRight size={17} aria-hidden className="activity-arrow" />
+    </li>
+  );
+}
+
+export function Activity({
+  items,
+  kind,
+}: {
+  items: Change[];
+  kind?: ListChangesKind;
+}) {
+  const groups = new Map<string, Change[]>();
+  for (const item of items) {
+    const rows = groups.get(item.observed_at) ?? [];
+    rows.push(item);
+    groups.set(item.observed_at, rows);
+  }
+  return (
+    <div className="activity">
+      {[...groups].map(([when, rows]) => (
+        <section key={when}>
+          <h2>
+            <CalendarDays size={16} aria-hidden />
+            {timestamp(when)}
+          </h2>
+          <ol>
+            {rows.map((item) => (
+              <Update key={item.id} item={item} kind={kind} />
+            ))}
+          </ol>
+        </section>
+      ))}
+    </div>
+  );
+}

@@ -30,12 +30,14 @@ Choose the adapter that matches what the source publishes.
 | --- | --- |
 | Prices or capabilities for one provider | [ProviderFeed](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/catalog/sources/cerebras.py) parses response bytes into listings. Use `json_models` for decimal-safe JSON. |
 | Retirements and replacements | [NoticeFeed](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/catalog/sources/notices/openai.py) maps exact upstream IDs to notices. A separate document URL can point to a machine-readable copy. |
+| First-party rate cards | Use a `ProviderFeed` with `pricing_only=True` so the rate card preserves matching listing metadata. Keep regional SKU feeds in `regions`. |
+| Independent price comparisons | Use `ComparisonFeed` to return exact provider and model pairs with complete token prices. |
 | A directory covering several providers | A [directory loader](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/catalog/sources/models_dev/source.py) returns a catalog with source timestamps, offerings and optional metadata. |
 
 1. Verify the public source and its redistribution terms. Add [test fixtures](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/tests/test_sources.py) for valid data, a malformed response and an outage. Include missing and zero rates.
 2. Implement the adapter with a distinct name and fixed public HTTPS URL. Keep provider-specific units and rules in the adapter. Preserve the exact upstream ID.
 3. Register it in the [source registry](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/catalog/sources/registry.py). A provider can supply a direct feed and a notice feed. Set `allow_directory_prices=False` if a blank price can signal a variable tariff.
-4. Verify the last valid rates and timestamp survive a failed refresh. Check [source priority](./sources.mdx#resolve-conflicting-data) and what the API returns after recovery.
+4. When a parser changes the meaning of an unchanged document, bump `REVISION` in `sources/cache.py` to invalidate conditional reuse. Verify the last valid rates and timestamp survive a failed refresh. Check [source priority](./sources.mdx#resolve-conflicting-data) and what the API returns after recovery.
 
 ## Change an API or guide
 

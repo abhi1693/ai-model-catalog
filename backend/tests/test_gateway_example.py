@@ -96,3 +96,35 @@ def test_consumer_checks_revision_identity_and_freshness_before_publishing():
         source["stale"] = True
         with pytest.raises(ValueError):
             fetch_provider(api, "cerebras")
+
+
+def test_offline_consumer_quotes_verified_tables_without_flattening_complex_charges():
+    from datetime import UTC, datetime
+
+    from catalog.schemas.catalog import Catalog, Source
+    from catalog.schemas.estimates import Workload
+    from catalog.services.publication import Publication
+    from catalog.sources.documents.openai import parse
+    from examples.gateway_feed import estimate_from_feed
+    from tests.documents import OPENAI
+
+    (item,) = parse(OPENAI.encode())
+    now = datetime.now(UTC)
+    source = Source(url=item.source, name="Official", stale=False, checked_at=now)
+    pub = Publication(Catalog(sources=[source], models=[item]), b"[]", now)
+
+    def fixture(request):
+        if request.url.path == "/v1/index.json":
+            return httpx.Response(200, content=pub.manifest(None).body)
+        assert request.url.path == "/v1/shards/openai.json"
+        return httpx.Response(200, content=pub.shard("openai")[1].body)
+
+    with httpx.Client(
+        base_url="https://example.org", transport=httpx.MockTransport(fixture)
+    ) as client:
+        assert token_table(item) is None
+        work = Workload(input_tokens=300000, batch=True)
+        result = estimate_from_feed(client, "openai", "example-a", work)
+        assert result.total == Decimal("0.30") and result.sources == [source]
+        with pytest.raises(ValueError):
+            estimate_from_feed(client, "openai", "Example-A", work)

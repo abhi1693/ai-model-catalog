@@ -104,30 +104,36 @@
   color: #626473;
 }
 
-.media-fees {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
-  gap: 6px 14px;
+.unit-table + .unit-table {
+  margin-top: 10px;
 }
-.media-fees > span {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+.unit-table :is(th, td) {
+  text-align: right;
 }
-.media-fees small {
-  margin: 0;
-  font-size: 12px;
-}
-.media-pricing tbody:first-child tr:first-child {
-  border-top: 0;
-}
-.media-pricing tbody:first-child th {
-  font-weight: 550;
-  font-size: 13px;
-  background: var(--soft);
+.unit-table th,
+.unit-table .allowance {
   white-space: normal;
-  width: 20%;
+}
+.unit-table th:first-child {
+  width: 36%;
+  text-align: left;
+}
+.unit-table td {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  overflow-wrap: normal;
+}
+@container (max-width:520px) {
+  .unit-table :is(th, td) {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  .unit-table thead th {
+    font-size: 11.5px;
+  }
+  .unit-table th:first-child {
+    width: 30%;
+  }
 }
 .media-pricing thead th {
   white-space: normal;
@@ -147,15 +153,153 @@
   .metric-rates small {
     font-size: 10.5px;
   }
-  .media-fees {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 64px), 1fr));
-    gap: 6px;
+}
+.rate-notes,
+.price-evidence {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.rate-notes p {
+  margin: 3px 0;
+}
+.price-actions,
+.price-actions button,
+.source-check a,
+.price-history > a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.price-actions {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.price-actions button {
+  font-weight: 540;
+  min-height: 36px;
+  border: 1px solid var(--control-border);
+  color: var(--ink);
+  border-radius: var(--control-radius);
+  padding: 0 11px;
+}
+.price-actions button:hover {
+  background: var(--soft);
+}
+.price-actions button[aria-expanded="true"] {
+  background: #f1eeff;
+  color: var(--accent);
+  border-color: #c8bdf6;
+}
+.price-evidence a,
+.price-history button {
+  font-weight: 540;
+  color: var(--accent);
+}
+.price-evidence a:hover,
+.price-history button:hover {
+  text-decoration: underline;
+}
+.price-evidence .price-verified {
+  color: #087754;
+}
+.price-evidence .price-conflict,
+.source-check strong {
+  color: #89470a;
+}
+.price-evidence > div.price-conflict {
+  margin-top: 6px;
+}
+.price-history,
+.price-comparison,
+.route-prices {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.price-history,
+.route-prices {
+  padding: 12px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  line-height: 1.8;
+}
+.price-history > a {
+  float: right;
+  margin: 0 0 8px 10px;
+}
+.price-history:after {
+  content: "";
+  display: block;
+  clear: both;
+}
+.price-update,
+.route-prices > div + div {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.price-history > button {
+  padding: 7px 12px 0 0;
+}
+.source-check a {
+  gap: 4px;
+  width: fit-content;
+}
+.source-check span {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 420;
+}
+.source-check strong {
+  font-weight: 530;
+  margin-right: 5px;
+}
+.price-comparison td,
+.price-comparison th {
+  text-align: right;
+}
+.price-comparison .pricing th:first-child {
+  white-space: normal;
+  text-align: left;
+}
+.price-comparison .pricing tbody td {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.price-comparison td svg {
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.price-comparison caption {
+  text-align: left;
+  padding: 9px 14px;
+  color: var(--muted);
+  font-weight: 490;
+  font-size: 12px;
+}
+@container (max-width:440px) {
+  .price-actions {
+    gap: 4px;
   }
-  .media-fees small {
-    font-size: 10.5px;
-  }
-  .media-pricing tbody:first-child th {
-    padding: 6px 8px;
+  .price-actions button {
+    padding: 0 7px;
     font-size: 12px;
+    gap: 4px;
+  }
+  .price-actions button svg {
+    width: 13px;
+  }
+  .price-history > a {
+    float: none;
+    margin: 0 0 6px;
+  }
+}
+@container (max-width:330px) {
+  .price-actions button {
+    padding-inline: 6px;
+  }
+  .price-actions button svg:not(.price-conflict) {
+    display: none;
   }
 }

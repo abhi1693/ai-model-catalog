@@ -1,7 +1,7 @@
 """One consistent catalog revision, including a conditional index and provider files."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import datetime
 from hashlib import sha256
 from threading import RLock
 from urllib.parse import quote
@@ -11,6 +11,7 @@ from ..schemas.catalog import Catalog, ProviderInfo
 from ..schemas.publication import Entry, Manifest, Shard
 from .corrections import corrected
 from .discovery import BrowseIndex, values, visible
+from .schedule import schedule
 
 
 @dataclass(frozen=True)
@@ -25,13 +26,12 @@ class Document:
 
 
 class Publication:
-    def __init__(self, raw: Catalog, rules: bytes, today: date):
+    def __init__(self, raw: Catalog, rules: bytes, now: datetime):
         self.raw = raw
         self.rules = rules
-        self.today = today
-        self.catalog = raw.model_copy(
-            update={"models": corrected(raw.models, rules, today)}
-        )
+        self.started = now
+        models, self.until = schedule(corrected(raw.models, rules, now.date()), now)
+        self.catalog = raw.model_copy(update={"models": models})
         self.plans = sorted(
             {m.provider for m in self.catalog.models if m.access == "oauth_plan"}
         )

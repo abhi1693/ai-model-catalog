@@ -1,3 +1,4 @@
+import { CostCalculator } from "../pricing/calculator";
 import { Skeleton } from "../../ui/atoms/skeleton";
 import { IconButton } from "../../ui/molecules/icon-button";
 import { RetryMessage } from "../../ui/molecules/retry-message";
@@ -115,6 +116,7 @@ export function CompareDialog({
           </tbody>
         </table>
       </div>
+      {data && <CostCalculator models={data.models} />}
     </Dialog>
   );
 }

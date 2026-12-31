@@ -45,6 +45,12 @@ test("WebMCP tools expose real read-only catalog lookups when supported", async 
             t.annotations.untrustedContentHint &&
             t.inputSchema.type === "object",
         ),
+        estimate: (
+          await tools
+            .get("estimate_cost")
+            .execute({ ...key, input_tokens: 1000 })
+        ).currency,
+        history: (await tools.get("list_changes").execute(key)).items,
         matches: matches.results,
         model: found.models[0],
         notices,
@@ -56,7 +62,7 @@ test("WebMCP tools expose real read-only catalog lookups when supported", async 
   const root = page.locator("html");
   await expect(root).toHaveAttribute(
     "data-tool-names",
-    "compare_models,find_replacements,get_model,search_models",
+    "compare_models,estimate_cost,find_replacements,get_model,list_changes,search_models",
   );
   const search = page.waitForResponse(
     "**" +
@@ -74,6 +80,8 @@ test("WebMCP tools expose real read-only catalog lookups when supported", async 
     JSON.parse((await root.getAttribute("data-tool-result"))!),
   ).toMatchObject({
     safe: true,
+    estimate: "USD",
+    history: [],
     matches: expect.arrayContaining([
       expect.objectContaining({ upstream_id: "inkling-2-small" }),
     ]),

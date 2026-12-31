@@ -132,6 +132,7 @@ function ResponseDetails({ codes, status, select, response }) {
 
 export function ResponseExample({ codes, status, select, response }) {
   const json = response.content?.["application/json"];
+  const rss = response.content?.["application/rss+xml"];
   const tabs = (
     <fieldset className="api-status" aria-label="Response status">
       {codes.map((code) => (
@@ -148,7 +149,11 @@ export function ResponseExample({ codes, status, select, response }) {
   return (
     <section aria-label="Response example" className="response-example">
       {status === "200" && <small>Example response · selected fields</small>}
-      {json?.example ? (
+      {rss?.example ? (
+        <CodeBlock language="xml" title={tabs}>
+          {rss.example}
+        </CodeBlock>
+      ) : json?.example ? (
         <CodeBlock language="json" title={tabs}>
           {JSON.stringify(json.example, null, 2)}
         </CodeBlock>

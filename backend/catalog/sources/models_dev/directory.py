@@ -55,7 +55,7 @@ def load_cached(file: Path) -> Directory | None:
 async def refresh_directory(
     client: httpx.AsyncClient, path: Path
 ) -> tuple[Source, Directory] | None:
-    file = path / "models-v2.json"
+    file = path / "models-tariffs.json"
     cached = await asyncio.to_thread(load_cached, file)
     try:
         headers = {"If-None-Match": cached.etag} if cached and cached.etag else {}

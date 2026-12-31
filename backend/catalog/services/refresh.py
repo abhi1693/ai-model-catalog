@@ -20,7 +20,7 @@ async def refresh(
     async with httpx.AsyncClient(
         transport=transport, timeout=10, headers={"User-Agent": "ai-model-catalog/0.1"}
     ) as client:
-        providers, directories, notices = await asyncio.gather(
+        providers, directories, notices, comparisons, regions = await asyncio.gather(
             asyncio.gather(
                 *(feed.fetch(client, directory) for feed in sources.providers)
             ),
@@ -33,5 +33,11 @@ async def refresh(
             asyncio.gather(
                 *(feed.fetch(client, directory) for feed in sources.notices)
             ),
+            asyncio.gather(
+                *(feed.fetch(client, directory) for feed in sources.comparisons)
+            ),
+            asyncio.gather(
+                *(feed.fetch(client, directory) for feed in sources.regions)
+            ),
         )
-    return assemble(sources, providers, directories, notices)
+    return assemble(sources, providers, directories, notices, comparisons, regions)

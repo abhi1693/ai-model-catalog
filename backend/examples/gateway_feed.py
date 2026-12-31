@@ -7,11 +7,13 @@ from urllib.parse import quote
 
 import httpx
 
-from catalog.schemas.catalog import Offering
+from catalog.schemas.catalog import Offering, Source
+from catalog.schemas.estimates import Estimate, Workload
 from catalog.schemas.publication import Manifest, Shard
+from catalog.services.estimates import estimate
 
 
-def fetch_provider(client: httpx.Client, provider: str) -> Shard:
+def verified(client: httpx.Client, provider: str) -> tuple[Shard, list[Source]]:
     index = client.get("/v1/index.json").raise_for_status()
     manifest = Manifest.model_validate_json(index.content)
     entry = manifest.providers.get(provider)
@@ -38,7 +40,31 @@ def fetch_provider(client: httpx.Client, provider: str) -> Shard:
             raise ValueError("Price correction needs review")
         if not review and model.price_source and model.price_source not in fresh:
             raise ValueError("Pricing source is stale")
-    return shard
+    return shard, manifest.sources
+
+
+def fetch_provider(client: httpx.Client, provider: str) -> Shard:
+    return verified(client, provider)[0]
+
+
+def estimate_from_feed(
+    client: httpx.Client, provider: str, upstream_id: str, workload: Workload
+) -> Estimate:
+    """Resolve a full charge locally from a verified revision, without inference."""
+    shard, sources = verified(client, provider)
+    model = next((m for m in shard.models if m.upstream_id == upstream_id), None)
+    if model is None:
+        raise ValueError("Unknown upstream ID")
+    urls = {model.source, model.price_source, *(r.source for r in model.routes)}
+    if model.tariff:
+        urls.update(r.source for r in model.tariff.rates if r.source)
+    evidence = [s for s in sources if s.url in urls]
+    verified_urls = {s.url for s in evidence if s.checked_at and not s.stale}
+    if model.price_review:
+        urls.discard(model.price_source)
+    if urls - {None} - verified_urls:
+        raise ValueError("Unverified charge source")
+    return estimate(model, workload, evidence)
 
 
 def token_table(model: Offering) -> dict[str, object] | None:
@@ -49,8 +75,31 @@ def token_table(model: Offering) -> dict[str, object] | None:
         or model.model_type != "chat"
         or model.outputs != ["text"]
         or not model.prices
-        or model.details
-        and (model.details.rates or model.details.multipliers)
+        or model.routes
+        or (
+            model.tariff
+            and (
+                model.tariff.multipliers
+                or model.tariff.notes
+                or model.tariff.effective_from
+                or model.tariff.effective_until
+                or any(
+                    r.modality != "text"
+                    or r.unit != "token"
+                    or r.overrides
+                    or r.multipliers
+                    or r.minimum
+                    or r.require_match
+                    or r.cache
+                    and (
+                        r.cache.storage is not None
+                        or r.cache.explicit
+                        or isinstance(r.cache.write, dict)
+                    )
+                    for r in model.tariff.rates
+                )
+            )
+        )
     ):
         return None
     cost = model.prices.model_dump(exclude={"tiers"}, exclude_none=True)

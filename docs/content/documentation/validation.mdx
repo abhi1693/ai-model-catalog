@@ -20,6 +20,10 @@ Before replacing a source snapshot, the collector checks its shape, identifiers 
 
 The parsers handle some gaps without rejecting the feed. For example, a missing completion price can leave the text table blank. A documented zero remains zero. Unsupported parameters and unknown ones have different meanings in the [model response](./prices.mdx#interpret-limits-and-support).
 
+## Recheck a saved feed
+
+When a feed supplies an ETag or a Last-Modified date, the catalog can send it on the next request. Reuse requires a valid snapshot for the same source URL, document URL and collector revision. A successful HTTP 304 advances the check time. A corrupt snapshot cannot be restored by a 304.
+
 ## Verify directory updates
 
 The collector reads the [Models.dev experimental index](https://github.com/anomalyco/models.dev#experimental-v2) and checks the provider identities before choosing how much to download.
@@ -36,7 +40,7 @@ With a valid cached directory, the collector keeps it and marks it stale. Withou
 
 ## Publish a revision
 
-Each backend process assembles the results after the concurrent checks finish. It applies [eligible corrections](./corrections.mdx), builds search and provider views as needed and reuses them for the current revision.
+Each backend process assembles the results after the concurrent checks finish. It applies [eligible corrections](./corrections.mdx), evaluates scheduled rates and builds search and provider views as needed. The change log skips observations tied to stale sources. If the local history database is unavailable, other catalog reads can continue.
 
 A [provider file](/api-reference/downloads/get-provider-shard/) sorts listings by upstream ID and omits check times. The catalog publishes a **full SHA-256** for that file. This is separate from the short digest used when checking incoming directory files. An importer can distinguish a new source check from a change to the listing itself.
 

@@ -3,9 +3,10 @@
 from typing import Any
 
 from ..schemas.catalog import Offering, Status
-from ..schemas.pricing import Prices
+from ..schemas.pricing import Prices, Tariff
 from .amounts import per_million
 from .feeds import ProviderFeed, json_models
+from .listings import tokens
 
 URL = "https://api.cerebras.ai/public/v1/models"
 
@@ -43,6 +44,10 @@ def parse(data: dict[str, Any]) -> list[Offering]:
                 context=limits.get("max_context_length"),
                 output_limit=limits.get("max_completion_tokens"),
                 prices=rates,
+                tariff=Tariff(rates=tokens(rates.input, rates.output))
+                if rates
+                else None,
+                has_rates=rates is not None,
                 source=URL,
                 price_source=URL if rates else None,
             )

@@ -6,10 +6,11 @@ from typing import Annotated, Any
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
-from pydantic import Field, TypeAdapter
+from pydantic import AwareDatetime, Field, TypeAdapter
 from starlette.applications import Starlette
 
 from ..schemas.catalog import Catalog, Status
+from ..schemas.changes import ChangePage, ChangeQuery, Cursor, Kind
 from ..schemas.discovery import (
     Offset,
     Page,
@@ -19,6 +20,7 @@ from ..schemas.discovery import (
     SearchFilters,
     SortColumn,
 )
+from ..schemas.estimates import Estimate, Workload
 from ..services.discovery import (
     compare,
     exact,
@@ -26,6 +28,7 @@ from ..services.discovery import (
     search,
     select,
 )
+from ..services.estimates import estimate
 from ..services.publication import Publication
 
 READ_ONLY = ToolAnnotations(
@@ -36,7 +39,9 @@ READ_ONLY = ToolAnnotations(
 )
 
 
-def agent_app(read: Callable[[], Publication]) -> Starlette:
+def agent_app(
+    read: Callable[[], Publication], history: Callable[[ChangeQuery], ChangePage]
+) -> Starlette:
     server: MCPServer[Any] = MCPServer(
         "io.github.abhi1693/ai-model-catalog",
         title="AI Model Catalog",
@@ -107,6 +112,40 @@ def agent_app(read: Callable[[], Publication]) -> Starlette:
     ) -> Catalog:
         """Compare two to five provider/upstream_id strings, including multi-part IDs, with full token tiers, limits and source evidence."""
         return compare(read().catalog, ids)
+
+    @server.tool(annotations=READ_ONLY)
+    def estimate_cost(provider: str, upstream_id: str, workload: Workload) -> Estimate:
+        """Estimate USD for disjoint usage quantities. A null total means missing evidence or inputs. No inference is performed."""
+        catalog = read().view([provider]).catalog
+        item = exact(catalog, provider, upstream_id)
+        return estimate(item, workload, select(catalog, [item]).sources)
+
+    @server.tool(annotations=READ_ONLY)
+    def list_changes(
+        q: str | None = None,
+        compact: bool = False,
+        provider: str | None = None,
+        upstream_id: str | None = None,
+        kind: Kind | None = None,
+        since: AwareDatetime | None = None,
+        before: Cursor | None = None,
+        after: Cursor | None = None,
+        limit: PageSize = 20,
+    ) -> ChangePage:
+        """Inspect verified local observations by exact ID, change kind or UTC instant. Poll using after, or page back with before."""
+        return history(
+            ChangeQuery(
+                q=q,
+                compact=compact,
+                provider=provider,
+                upstream_id=upstream_id,
+                kind=kind,
+                since=since,
+                before=before,
+                after=after,
+                limit=limit,
+            )
+        )
 
     @server.resource("catalog://providers", mime_type="application/json")
     def provider_index() -> str:

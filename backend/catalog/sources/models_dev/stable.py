@@ -3,32 +3,84 @@
 from typing import Any
 
 from ...schemas.catalog import Offering, Status
-from ...schemas.pricing import ContextRate, Prices, Rates
+from ...schemas.pricing import (
+    CacheCost,
+    Direction,
+    Modality,
+    Rate,
+    RateOverride,
+    Rates,
+    Tariff,
+)
+from ...services.tariffs import token_prices
 from .endpoints import STABLE
 from .parser import provider_id
 
 
-def token_rates(cost: dict[str, Any]) -> dict[str, Any]:
-    return {key: cost[key] for key in Rates.model_fields if key in cost}
-
-
-def model_prices(cost: dict[str, Any]) -> Prices | None:
-    if "input" not in cost or "output" not in cost:
-        return None
-    if cost.keys() - Rates.model_fields.keys() - {"tiers", "context_over_200k"}:
-        return None
+def token_rates(cost: dict[str, Any]) -> list[Rate]:
+    """Only project complete, strictly increasing context bands."""
+    keys = cost.keys() - {"tiers", "context_over_200k"}
+    if not {"input", "output"} <= keys or keys - Rates.model_fields.keys() - {
+        "input_audio",
+        "output_audio",
+    }:
+        return []
     if "context_over_200k" in cost and not cost.get("tiers"):
-        return None
-    tiers = []
-    for tier in cost.get("tiers", []):
-        if tier["tier"]["type"] != "context" or tier.keys() != token_rates(
-            cost
-        ).keys() | {"tier"}:
-            return None
-        tiers.append(
-            ContextRate(above_tokens=tier["tier"]["size"], **token_rates(tier))
+        return []
+    tiers = cost.get("tiers", [])
+    previous = 0
+    for row in tiers:
+        tier = row["tier"]
+        size = tier["size"]
+        if (
+            tier["type"] != "context"
+            or row.keys() != keys | {"tier"}
+            or type(size) is not int
+            or size <= previous
+        ):
+            return []
+        previous = size
+
+    rates: list[Rate] = []
+
+    def add(modality: Modality, direction: Direction, key: str) -> None:
+        if key not in keys:
+            return
+        incoming = key == "input"
+
+        def cache(row: dict[str, Any]) -> CacheCost | None:
+            return (
+                CacheCost(read=row.get("cache_read"), write=row.get("cache_write"))
+                if incoming
+                else None
+            )
+
+        rates.append(
+            Rate(
+                modality=modality,
+                direction=direction,
+                quantity=1_000_000,
+                price=cost[key],
+                cache=cache(cost),
+                reasoning=cost.get("reasoning") if key == "output" else None,
+                overrides=[
+                    RateOverride(
+                        when={"context": {"gt": row["tier"]["size"]}},
+                        price=row[key],
+                        replace_cache=incoming,
+                        cache=cache(row),
+                        reasoning=row.get("reasoning") if key == "output" else None,
+                    )
+                    for row in tiers
+                ],
+            )
         )
-    return Prices(**token_rates(cost), tiers=tiers)
+
+    add("text", "input", "input")
+    add("text", "output", "output")
+    add("audio", "input", "input_audio")
+    add("audio", "output", "output_audio")
+    return rates
 
 
 def parse(
@@ -75,7 +127,7 @@ def parse(
                 status = "deprecated"
             elif item.get("status") in ("alpha", "beta"):
                 status = "preview"
-            rates = model_prices(item.get("cost", {})) if "text" in outputs else None
+            rates = token_rates(item.get("cost", {})) if "text" in outputs else []
             result.append(
                 Offering(
                     provider=key,
@@ -92,7 +144,9 @@ def parse(
                     open_weights=item.get("open_weights"),
                     context=limits.get("context") or None,
                     output_limit=limits.get("output") or None,
-                    prices=rates,
+                    prices=token_prices(rates),
+                    tariff=Tariff(rates=rates) if rates else None,
+                    has_rates=bool(rates),
                     source=STABLE,
                     price_source=STABLE if rates else None,
                 )

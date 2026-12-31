@@ -6,10 +6,11 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(
+export function request<T>(url: string, options?: RequestInit): Promise<T>;
+export async function request(
   url: string,
   options?: RequestInit,
-): Promise<T> {
+): Promise<unknown> {
   const base =
     typeof window === "undefined"
       ? serverApi
@@ -25,5 +26,6 @@ export async function request<T>(
     cache: "no-store",
   });
   if (!response.ok) throw new ApiError(response.status);
-  return response.json();
+  const format = response.headers.get("content-type")?.split(";")[0].trim();
+  return format === "application/rss+xml" ? response.text() : response.json();
 }

@@ -6,12 +6,17 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
 
 import httpx
 
 from ..schemas.catalog import Catalog, Offering, Source
-from ..schemas.snapshots import Announcements, Notice, Snapshot
+from ..schemas.snapshots import (
+    Announcements,
+    Notice,
+    ReferenceBook,
+    ReferencePrice,
+    Snapshot,
+)
 from .cache import download
 
 type DirectoryLoader = Callable[
@@ -20,7 +25,7 @@ type DirectoryLoader = Callable[
 type ModelParser = Callable[[bytes], list[Offering]]
 
 
-def json_models(parse: Callable[[dict[str, Any]], list[Offering]]) -> ModelParser:
+def json_models[T](parse: Callable[[T], list[Offering]]) -> ModelParser:
     """Keep fractional amounts exact when decoding a JSON provider feed."""
 
     def decode(body: bytes) -> list[Offering]:
@@ -37,12 +42,18 @@ class ProviderFeed:
     parse: ModelParser
     allow_directory_prices: bool = True
     text_model_type: str | None = None
+    pricing_only: bool = False
+    notices: Callable[[bytes], dict[str, Notice]] | None = None
 
     async def fetch(
         self, client: httpx.AsyncClient, path: Path
     ) -> tuple[Source, Snapshot | None]:
         def parse(body: bytes) -> Snapshot:
-            return Snapshot(checked_at=datetime.now(UTC), models=self.parse(body))
+            return Snapshot(
+                checked_at=datetime.now(UTC),
+                models=self.parse(body),
+                notices=self.notices(body) if self.notices else {},
+            )
 
         def validate(snapshot: Snapshot) -> None:
             for item in snapshot.models:
@@ -50,12 +61,37 @@ class ProviderFeed:
                     raise ValueError("Feed returned another provider's offering")
                 if item.model_type is None and item.outputs == ["text"]:
                     item.model_type = self.text_model_type
-                item.has_rates = item.prices is not None or bool(
-                    item.details and item.details.rates
+                item.has_rates = (
+                    item.prices is not None
+                    or bool(item.tariff)
+                    or any(r.tariff for r in item.routes)
                 )
 
         return await download(
-            client, path, self.name, self.url, parse, Snapshot, validate=validate
+            client,
+            path / "tariffs",
+            self.name,
+            self.url,
+            parse,
+            Snapshot,
+            validate=validate,
+        )
+
+
+@dataclass(frozen=True)
+class ComparisonFeed:
+    name: str
+    url: str
+    parse: Callable[[bytes], list[ReferencePrice]]
+
+    async def fetch(
+        self, client: httpx.AsyncClient, path: Path
+    ) -> tuple[Source, ReferenceBook | None]:
+        def parse(body: bytes) -> ReferenceBook:
+            return ReferenceBook(checked_at=datetime.now(UTC), entries=self.parse(body))
+
+        return await download(
+            client, path / "references", self.name, self.url, parse, ReferenceBook
         )
 
 

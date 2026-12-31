@@ -225,20 +225,21 @@ def test_rich_rates_protocol_metadata_and_canonical_facts(remote):
         ) == Decimal("0.30")
         assert m["prices"]["cache_write"] is None
         detail = m["details"]
-        assert detail["rates"][0]["cache"]["write"] == {"5m": "3", "1h": "4"}
+        assert m["tariff"]["rates"][0]["cache"]["write"] == {"5m": "3", "1h": "4"}
         assert any(
             r["unit"] == "image" and r["quantity"] == 1 and r["price"] == "0.04"
-            for r in detail["rates"]
+            for r in m["tariff"]["rates"]
         )
         assert any(
-            r["unit"] == "search" and r["quantity"] == 1000 for r in detail["rates"]
+            r["unit"] == "search" and r["quantity"] == 1000
+            for r in m["tariff"]["rates"]
         )
         assert detail["protocols"]["responses"]["sdk"]["aisdk"] == "@example/sdk"
         assert detail["recommended_api"] == "responses" and detail["service_tiers"] == [
             "priority"
         ]
         assert detail["modes"]["fast"]["service_tier"] == "priority"
-        assert detail["multipliers"][0]["factor"]["text"] == "0.5"
+        assert m["tariff"]["multipliers"][0]["factor"]["text"] == "0.5"
         assert detail["input_formats"] == [
             "text",
             "image/jpeg",
@@ -307,7 +308,13 @@ def test_direct_prices_win_without_losing_verified_metadata():
     assert (
         result.price_source == direct.source and result.metadata_source == source.source
     )
-    assert not any(r.modality == "text" for r in result.details.rates)
+    assert [r.price for r in result.tariff.rates if r.modality == "text"] == [
+        Decimal("0.19"),
+        Decimal("1.50"),
+    ]
+    assert all(
+        r.source == source.source for r in result.tariff.rates if r.modality != "text"
+    )
     assert result.parameters["seed"] and not result.parameters["top_p"]
     assert (
         result.canonical_id == "lab/example" and result.details.protocols["responses"]
@@ -406,7 +413,22 @@ def test_shard_revisions_ignore_clock_changes_but_follow_price_corrections(
                         "mode": "replace",
                         "reviewed": "2025-01-01",
                         "expires": "2099-01-01",
-                        "prices": {"input": "0.80", "output": "2"},
+                        "tariff": {
+                            "rates": [
+                                {
+                                    "modality": "text",
+                                    "direction": "input",
+                                    "quantity": 1000000,
+                                    "price": "0.80",
+                                },
+                                {
+                                    "modality": "text",
+                                    "direction": "output",
+                                    "quantity": 1000000,
+                                    "price": "2",
+                                },
+                            ]
+                        },
                     }
                 ]
             )
@@ -415,8 +437,10 @@ def test_shard_revisions_ignore_clock_changes_but_follow_price_corrections(
         assert changed["special"] == initial["special"]
         assert changed["alpha"]["sha256"] != initial["alpha"]["sha256"]
         listing = client.get("/v1/shards/alpha.json").json()["models"][0]
-        assert listing["prices"]["input"] == "0.80" and not listing["details"].get(
-            "rates"
+        assert (
+            listing["prices"]["input"] == "0.80"
+            and len(listing["tariff"]["rates"]) == 2
+            and not listing["tariff"]["multipliers"]
         )
         path.write_text("[")
         assert client.get("/v1/index.json").status_code == 503
@@ -596,7 +620,22 @@ def test_fill_missing_preserves_media_rates_and_plan_access(
         "mode": "fill_missing",
         "reviewed": "2025-01-01",
         "expires": "2099-01-01",
-        "prices": {"input": "0.80", "output": "1.0"},
+        "tariff": {
+            "rates": [
+                {
+                    "modality": "text",
+                    "direction": "input",
+                    "quantity": 1000000,
+                    "price": "0.80",
+                },
+                {
+                    "modality": "text",
+                    "direction": "output",
+                    "quantity": 1000000,
+                    "price": "1.0",
+                },
+            ]
+        },
     }
     path.write_text(
         json.dumps(
@@ -609,6 +648,6 @@ def test_fill_missing_preserves_media_rates_and_plan_access(
     with TestClient(api.app) as client:
         listing = client.get("/v1/providers/special.json").json()["models"][0]
         assert listing["prices"] is None
-        assert listing["details"]["rates"][0]["price"] == "0.04"
+        assert listing["tariff"]["rates"][0]["price"] == "0.04"
         plan = client.get("/v1/providers/openai-codex.json").json()["models"][0]
         assert plan["prices"] is None and not plan["has_rates"]

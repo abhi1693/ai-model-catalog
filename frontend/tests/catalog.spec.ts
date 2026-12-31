@@ -149,7 +149,7 @@ test("detail prices occupy one row, including cache reads", async ({
     route.fulfill({ json: data }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Example" }).click();
+  await page.getByRole("button", { name: "Example", exact: true }).click();
   const pricing = page
     .getByRole("dialog")
     .getByRole("table", { name: "Pricing" });

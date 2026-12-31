@@ -4,7 +4,7 @@ from pydantic import Field
 
 from ...schemas.base import Record
 from ...schemas.catalog import ModelMetadata, Offering, ProviderInfo
-from ...schemas.snapshots import Checked
+from ...schemas.snapshots import Checked, Downloaded
 
 
 class ProviderBlock(Record):
@@ -29,5 +29,5 @@ class Directory(Checked):
     blocks: dict[str, ProviderBlock] = Field(min_length=1)
 
 
-class Labs(Checked):
+class Labs(Downloaded):
     models: dict[str, ModelMetadata] = Field(min_length=1)

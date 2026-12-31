@@ -75,10 +75,15 @@ function generate() {
         description: p.description ?? descriptions[p.name],
       }));
       const responses = operation.responses;
-      responses["200"].content["application/json"].example = excerpt;
+      const content = responses["200"].content;
+      (content["application/rss+xml"] ?? content["application/json"]).example =
+        excerpt;
       if (responses["503"])
         responses["503"].content["application/json"].example = {
-          detail: "Catalog unavailable",
+          detail:
+            id === "getChangesRss" || id === "listChanges"
+              ? "Change history unavailable"
+              : "Catalog unavailable",
         };
       if (responses["404"]) {
         const detail =

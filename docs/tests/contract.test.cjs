@@ -74,3 +74,25 @@ test("only safe HTTP origins can be inserted into copyable terminal commands", (
   assert.equal(parse("http://127.0.0.1:8100"), "http://127.0.0.1:8100");
   assert.equal(parse("http://127.0.0.1:8100/v1"), null);
 });
+
+test("RSS examples use XML while validation errors remain JSON", async () => {
+  generate();
+  const rss = require("../content/operations/getChangesRss.json");
+  const { example } = await import("../src/openapi/examples.js");
+  assert.match(
+    rss.responses[200].content["application/rss+xml"].example,
+    /<rss version="2.0">/,
+  );
+  assert.match(
+    rss.responses[503].content["application/json"].example.detail,
+    /history unavailable/,
+  );
+  assert.match(
+    example("TypeScript", rss, "https://example.org").code,
+    /response\.text\(\)/,
+  );
+  assert.match(
+    example("Python", rss, "https://example.org").code,
+    /response\.read\(\)/,
+  );
+});

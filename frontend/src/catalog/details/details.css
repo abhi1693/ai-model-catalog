@@ -24,6 +24,12 @@ article {
 .detail-body {
   padding: 20px 24px 22px;
 }
+.listing-summary {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0;
+  color: var(--muted);
+}
 .detail-body h3:first-child {
   margin-top: 0;
 }
@@ -449,9 +455,6 @@ article {
   grid-template-columns: minmax(0, 1.58fr) minmax(0, 1fr);
   gap: clamp(24px, 2.4vw, 40px);
 }
-.standalone .detail-columns:not(:has(.specs)) {
-  grid-template-columns: minmax(0, 1fr);
-}
 .standalone .detail-body {
   padding: 0;
   min-width: 0;
@@ -466,13 +469,50 @@ article {
   margin-top: 0;
 }
 .standalone .detail-body h2 + dl,
-.standalone .detail-body .flags {
+.standalone .specs .flags {
   margin: 0;
 }
 .standalone .specs {
   min-width: 0;
   border-left: 1px solid var(--line);
   padding-left: clamp(24px, 2.4vw, 40px);
+}
+.specs-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+.specs-heading h2 {
+  margin: 0;
+}
+.standalone .specs > h2 {
+  margin: 17px 0 8px;
+}
+.specs .flags {
+  gap: 5px 6px;
+}
+.specs .flags li {
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--soft);
+  color: var(--ink);
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.specs .flags code {
+  color: inherit;
+  font: inherit;
+}
+.specs .efforts {
+  margin-top: 9px;
+  gap: 5px 10px;
 }
 .standalone .specs .facts {
   margin: 0;
@@ -484,13 +524,14 @@ article {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 6px 0;
+  padding: 5px 0;
   gap: 12px;
 }
 .facts dt {
   flex-shrink: 0;
 }
 .facts dd {
+  min-width: 0;
   text-align: right;
   margin: 0;
   font-weight: 530;
@@ -498,17 +539,36 @@ article {
 .facts > div + div {
   border-top: 1px solid #f1f1f6;
 }
-.reference-links {
-  margin-top: 9px;
+.facts .copy-field {
+  max-width: 100%;
 }
-.standalone .sources {
-  margin-top: 26px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  padding: 11px 14px;
+.facts .copy-field [role="tooltip"] {
+  left: auto;
+  right: 0;
 }
-.standalone .sources .origin:first-child + time {
-  margin-left: auto;
+.listing-source,
+.listing-source time {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.listing-source .origin {
+  min-width: 0;
+}
+.listing-source .external,
+.listing-source time {
+  color: var(--muted);
+  gap: 5px;
+}
+.listing-source time {
+  font-weight: 420;
+  font-size: 12px;
+}
+.listing-source .external:is(:hover, :focus-visible) {
+  color: var(--accent);
+  text-decoration: underline;
 }
 .standalone .retirement {
   margin-top: 18px;

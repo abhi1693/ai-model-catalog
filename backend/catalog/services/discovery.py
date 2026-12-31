@@ -17,7 +17,7 @@ from ..schemas.discovery import (
     SortColumn,
     Summary,
 )
-from ..schemas.pricing import BaseRate
+from ..schemas.pricing import BaseRate, Rate
 
 
 def overview(catalog: Catalog, provider: str, rows: list[Offering]) -> Overview | None:
@@ -61,6 +61,15 @@ def select(catalog: Catalog, models: list[Offering]) -> Catalog:
         for m in models
         for u in (m.source, m.price_source, m.notice_source, m.metadata_source)
     }
+    urls.update(item.source for m in models for item in m.comparisons)
+    urls.update(route.source for m in models for route in m.routes)
+    urls.update(
+        rate.source
+        for m in models
+        if m.tariff
+        for rate in m.tariff.rates
+        if rate.source
+    )
     metadata = {
         m.canonical_id: catalog.metadata[m.canonical_id]
         for m in models
@@ -162,12 +171,12 @@ def token_amount(
 ) -> Decimal | None:
     if model.prices:
         return model.prices.input if direction == "input" else model.prices.output
-    if not model.details:
+    if not model.tariff:
         return None
     return min(
         (
             rate.price
-            for rate in model.details.rates
+            for rate in display_rates(model)
             if rate.direction == direction
             and rate.unit == "token"
             and rate.quantity == 1_000_000
@@ -176,14 +185,31 @@ def token_amount(
     )
 
 
+def display_rates(model: Offering) -> list[Rate]:
+    if model.current_rates is not None:
+        return model.current_rates
+    return model.tariff.rates if model.tariff else []
+
+
 def base_rates(model: Offering) -> list[BaseRate]:
-    return list(model.details.rates) if not model.prices and model.details else []
+    return list(display_rates(model)) if not model.prices else []
 
 
 def preview(model: Offering) -> Offering:
     # Only the visible rows need this projection. Pydantic serializes the BaseRate
     # fields and keeps cache policies, overrides and SDK details out of the list.
-    return model.model_copy(update={"details": None, "base_rates": base_rates(model)})
+    return model.model_copy(
+        update={
+            "details": None,
+            "tariff": None,
+            "routes": [],
+            "comparisons": [],
+            "comparison_basis": None,
+            "current_rates": None,
+            "applied_rules": [],
+            "base_rates": base_rates(model),
+        }
+    )
 
 
 def sort_value(model: Offering, column: SortColumn) -> str | Decimal | int | None:

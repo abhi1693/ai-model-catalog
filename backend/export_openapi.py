@@ -8,6 +8,8 @@ from catalog.api import app
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
 BROWSER_TOOLS = {
+    "estimateCost": "estimate_cost",
+    "listChanges": "list_changes",
     "searchModels": "search_models",
     "getModel": "get_model",
     "compareModels": "compare_models",

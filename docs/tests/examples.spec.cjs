@@ -21,7 +21,7 @@ async function runExample(language, block) {
     command = [process.execPath, ["--input-type=module", "-e", code]];
   }
   const { stdout } = await run(...command, { timeout: 10000 });
-  return JSON.parse(stdout);
+  return stdout.startsWith("<?xml") ? stdout : JSON.parse(stdout);
 }
 
 // Excerpts show selected fields, often only one item from a longer result.
@@ -59,7 +59,17 @@ for (const { title, url } of Object.values(groups).flat()) {
     async ({ page }) => {
       await page.goto("." + url);
       const response = page.getByRole("region", { name: "Response example" });
-      const expected = JSON.parse(await response.locator("pre").textContent());
+      const body = await response.locator("pre").textContent();
+      const xml = body.startsWith("<rss");
+      const expected = xml
+        ? await page.evaluate(
+            (source) =>
+              new DOMParser()
+                .parseFromString(source, "application/xml")
+                .querySelector("channel > title")?.textContent,
+            body,
+          )
+        : JSON.parse(body);
       const languageButton = page.getByRole("button", {
         name: /^Request language:/,
       });
@@ -74,7 +84,23 @@ for (const { title, url } of Object.values(groups).flat()) {
           language,
           page.locator(".api-request pre"),
         );
-        expect(result, language).toEqual(excerpt(expected));
+        if (xml) {
+          expect(expected).toBeTruthy();
+          const actual = await page.evaluate((source) => {
+            const doc = new DOMParser().parseFromString(
+              source,
+              "application/xml",
+            );
+            return {
+              title: doc.querySelector("channel > title")?.textContent,
+              item: doc.querySelector("channel item link")?.textContent,
+            };
+          }, result);
+          expect(actual.title, language).toBe(expected);
+          expect(actual.item, language).toContain(
+            "/models/cerebras/gpt-oss-120b",
+          );
+        } else expect(result, language).toEqual(excerpt(expected));
       }
     },
   );

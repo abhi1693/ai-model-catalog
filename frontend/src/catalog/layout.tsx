@@ -8,6 +8,7 @@ const pages = {
   Models: "/",
   Providers: "/providers",
   Deprecations: "/deprecations",
+  Changes: "/changes",
 };
 
 export type Section = keyof typeof pages;

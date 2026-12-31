@@ -1,5 +1,7 @@
 import {
   compareModels,
+  estimateCost,
+  listChanges,
   findReplacements,
   getModel,
   searchModels,
@@ -57,6 +59,8 @@ const tools = [
   browserTool("searchModels", searchModels),
   browserTool("getModel", getModel),
   browserTool("compareModels", compareModels),
+  browserTool("estimateCost", estimateCost),
+  browserTool("listChanges", listChanges),
   browserTool("findReplacements", findReplacements),
 ];
 

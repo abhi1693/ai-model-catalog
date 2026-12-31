@@ -19,7 +19,10 @@ Find `inkling-2-small` in `models`. Follow the URLs on the listing to see which 
 | Field | What it tells you |
 | --- | --- |
 | `source` | Who supplied the listing and its upstream ID |
-| `price_source` | Where the published rates came from |
+| `price_source` | Which source supplied the default tariff |
+| `tariff.rates[].source` | Which source supplied a separately priced component, when different |
+| `routes[].source` | Where to check a route and its prices |
+| `comparisons` | Other published input, output and cache read amounts for this exact listing |
 | `metadata_source` | Which directory enriched a direct listing |
 | `notice_source` | Where to check a retirement or replacement |
 | `price_review` | When a manual correction was reviewed, why it applies and when it expires |
@@ -32,11 +35,20 @@ The same URL can appear in several fields. Match a feed URL to `sources[].url` f
 | --- | --- |
 | [Cerebras public models](https://api.cerebras.ai/public/v1/models) | Model IDs, prompt and completion prices, limits, supported parameters, capability flags and status |
 | [OpenRouter models](https://openrouter.ai/api/v1/models) | Listings from its default endpoint, modalities, supported parameters, limits, usable token tariffs and expiration dates |
+| [DeepInfra](https://api.deepinfra.com/models/list) | Model IDs, availability, published token and media rates, and supported variants |
+| [Vercel AI Gateway](https://ai-gateway.vercel.sh/v1/models) | Gateway listings, token tiers, transcription options, realtime sessions, image and video charges |
+| [Hugging Face router](https://router.huggingface.co/v1/models) | Individual hosting routes and their reported limits and prices |
+| [OpenAI](https://developers.openai.com/api/docs/pricing.md), [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing.md), [Gemini](https://aistudio.google.com/docs/pricing.md) and [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing.md) | First-party pricing tables with supported service tiers, cache durations, prompt sizes or time windows |
+| [Groq](https://console.groq.com/docs/models.md) and [Together](https://docs.together.ai/docs/serverless/models.md) | Published rates tied to exact model IDs |
+| [Amazon Bedrock price lists](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/region_index.json) | In-region Mantle On-Demand routes with matching SKU IDs and service tiers |
+| [LiteLLM price map](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) ([license](https://github.com/BerriAI/litellm/blob/main/LICENSE)) | Independent comparisons of matching standard token prices |
 | [Models.dev](https://github.com/anomalyco/models.dev#experimental-v2) | Provider directory, listings, detailed billing rules, formats, API protocols and request limits |
 | [Lab metadata](https://models.dev/models.json?type=all) | Shared model facts such as release dates, licenses, weights and reported benchmarks |
 | [OpenAI](https://developers.openai.com/api/docs/deprecations), [Anthropic](https://platform.claude.com/docs/en/about-claude/model-deprecations) and [Google](https://aistudio.google.com/docs/deprecations) | Published model deprecations, retirement dates and replacement IDs |
 
-The number of providers in the directory is larger than the number of direct integrations. For a new listing, always check its source before assuming that the catalog contacted that provider directly.
+A pricing page can confirm a rate without establishing availability. The catalog reads supported tables and leaves unrecognized or ambiguous charges unpriced. The directory covers more providers than the direct feeds.
+
+Bedrock routes cover `us-east-1`, `us-west-2`, `eu-west-1`, `eu-central-1`, `ap-south-1` and `ap-southeast-1`. They require an existing listing with the same upstream ID. Keep the route ID when estimating a request. Other endpoints and provisioned throughput can have different prices.
 
 ## Match a provider and model
 
@@ -50,12 +62,14 @@ The catalog joins records on **provider ID and exact upstream model ID**. It kee
 
 1. **Start with the direct listing.** Its name, status and declared support flags take priority. An explicit `false` survives even if the directory says `true`.
 2. **Fill gaps from an exact directory match.** The catalog can add missing limits, request formats, protocols and metadata. Directory listings without a direct match remain separate offerings.
-3. **Choose a rate table.** A direct text price takes priority as a pair. The catalog drops directory text overrides and multipliers that would change that tariff. Other modalities can still have separate rates. If a Cerebras listing lacks the pair, a matching directory table can supply it.
+3. **Choose a rate table.** A complete direct text price takes priority as a pair. When a basic official price sheet confirms the same base rates, the catalog can keep a more detailed directory table intact. A separately priced modality keeps its own source and applicable rules. The catalog never fills one side of a token pair from a competing table.
 4. **Apply a matching notice.** A provider announcement can replace the listing’s status, retirement date and suggested replacements.
 5. **Apply a reviewed correction** when its exact ID, mode and date window allow it. [Read the correction rules](./corrections.mdx).
 
+Use **Sources** on the model page to check disagreements. The catalog compares input and output, plus cache reads when both sources report them. An empty `differences` list covers only these shared fields. LiteLLM cannot create a listing or set its price. A newer check time alone never determines which rate wins.
+
 ### Why a price can stay blank
 
-OpenRouter can publish variable prices or separate request fees. The direct adapter leaves the text price unknown when it cannot represent that tariff or a whole tier. It also disables the directory fallback for that direct listing. Substituting a fixed price could understate the bill.
+OpenRouter can publish variable prices or separate request fees. The adapter preserves supported request fees. If it cannot represent a complete token tier, the text price stays unknown. The catalog also leaves a route unpriced when its host supplies no rate.
 
 A subscription can provide model access without a per-token API tariff. These listings use `access=oauth_plan` and [require an explicit selection](./find-and-compare.mdx#subscription-listings).

@@ -21,6 +21,621 @@
     },
     "name": "compare_models"
   },
+  "estimateCost": {
+    "description": "Estimate one exact listing in USD. Supply disjoint usage counts per request. A null total means that the subtotal is incomplete. No inference is performed.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Execution instant with time zone. Defaults to now.",
+          "title": "At"
+        },
+        "audio_cached_tokens": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Audio Cached Tokens",
+          "type": "integer"
+        },
+        "audio_input_seconds": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Audio Input Seconds",
+          "type": "number"
+        },
+        "audio_input_tokens": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Audio Input Tokens",
+          "type": "integer"
+        },
+        "audio_output_seconds": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Audio Output Seconds",
+          "type": "number"
+        },
+        "audio_output_tokens": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Audio Output Tokens",
+          "type": "integer"
+        },
+        "batch": {
+          "default": false,
+          "title": "Batch",
+          "type": "boolean"
+        },
+        "cache_read_tokens": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Cache Read Tokens",
+          "type": "integer"
+        },
+        "cache_ttl": {
+          "anyOf": [
+            {
+              "maxLength": 96,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cache Ttl"
+        },
+        "cache_write_tokens": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Cache Write Tokens",
+          "type": "integer"
+        },
+        "client_messages": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Client Messages",
+          "type": "integer"
+        },
+        "completion_window": {
+          "default": "soonest",
+          "maxLength": 96,
+          "title": "Completion Window",
+          "type": "string"
+        },
+        "context_tokens": {
+          "anyOf": [
+            {
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Provider-reported total prompt size when media contribute tokens.",
+          "title": "Context Tokens"
+        },
+        "detect_entities": {
+          "default": false,
+          "title": "Detect Entities",
+          "type": "boolean"
+        },
+        "diarize": {
+          "default": false,
+          "title": "Diarize",
+          "type": "boolean"
+        },
+        "domain": {
+          "anyOf": [
+            {
+              "maxLength": 96,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Domain"
+        },
+        "explicit_cache": {
+          "default": false,
+          "title": "Explicit Cache",
+          "type": "boolean"
+        },
+        "generate_audio": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Generate Audio"
+        },
+        "grounded_prompts": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Grounded Prompts",
+          "type": "integer"
+        },
+        "grounded_prompts_used": {
+          "anyOf": [
+            {
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Prior grounded prompts today across the shared daily allowance.",
+          "title": "Grounded Prompts Used"
+        },
+        "image_cached_tokens": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Image Cached Tokens",
+          "type": "integer"
+        },
+        "image_input_tokens": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Image Input Tokens",
+          "type": "integer"
+        },
+        "image_output_tokens": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Image Output Tokens",
+          "type": "integer"
+        },
+        "images": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Images",
+          "type": "integer"
+        },
+        "input_characters": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Input Characters",
+          "type": "integer"
+        },
+        "input_images": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Input Images",
+          "type": "integer"
+        },
+        "input_megapixels": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Input Megapixels",
+          "type": "number"
+        },
+        "input_resolution": {
+          "anyOf": [
+            {
+              "maxLength": 96,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Input Resolution"
+        },
+        "input_tokens": {
+          "default": 0,
+          "description": "Uncached text tokens, excluding cache writes.",
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "input_video": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Input Video"
+        },
+        "keyterm": {
+          "default": false,
+          "title": "Keyterm",
+          "type": "boolean"
+        },
+        "keyterms_prompt": {
+          "anyOf": [
+            {
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Keyterms Prompt"
+        },
+        "maps_grounded_prompts": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Maps Grounded Prompts",
+          "type": "integer"
+        },
+        "maps_grounded_prompts_used": {
+          "anyOf": [
+            {
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Prior Maps grounded prompts today.",
+          "title": "Maps Grounded Prompts Used"
+        },
+        "maps_searches": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Maps Searches",
+          "type": "integer"
+        },
+        "maps_searches_used": {
+          "anyOf": [
+            {
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Prior Maps queries this month.",
+          "title": "Maps Searches Used"
+        },
+        "megapixels": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Megapixels",
+          "type": "number"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "maxLength": 96,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mode"
+        },
+        "multilingual": {
+          "default": false,
+          "title": "Multilingual",
+          "type": "boolean"
+        },
+        "output_characters": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Output Characters",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "description": "Text tokens, excluding separately counted reasoning.",
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "protocol": {
+          "default": "default",
+          "maxLength": 96,
+          "title": "Protocol",
+          "type": "string"
+        },
+        "provider": {
+          "maxLength": 96,
+          "title": "Provider",
+          "type": "string"
+        },
+        "quality": {
+          "anyOf": [
+            {
+              "maxLength": 96,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quality"
+        },
+        "reasoning_tokens": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Reasoning Tokens",
+          "type": "integer"
+        },
+        "redact": {
+          "default": false,
+          "title": "Redact",
+          "type": "boolean"
+        },
+        "region": {
+          "default": "global",
+          "maxLength": 96,
+          "title": "Region",
+          "type": "string"
+        },
+        "requests": {
+          "default": 1,
+          "description": "Number of identical requests. All other quantities are per request.",
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Requests",
+          "type": "integer"
+        },
+        "resolution": {
+          "anyOf": [
+            {
+              "maxLength": 96,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Resolution"
+        },
+        "route": {
+          "anyOf": [
+            {
+              "maxLength": 96,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Route"
+        },
+        "search_context_size": {
+          "anyOf": [
+            {
+              "maxLength": 96,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Search Context Size"
+        },
+        "search_units": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Search Units",
+          "type": "integer"
+        },
+        "searches": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Searches",
+          "type": "integer"
+        },
+        "searches_used": {
+          "anyOf": [
+            {
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Prior queries this month across the shared allowance.",
+          "title": "Searches Used"
+        },
+        "service_tier": {
+          "default": "standard",
+          "maxLength": 96,
+          "title": "Service Tier",
+          "type": "string"
+        },
+        "session_seconds": {
+          "default": 0,
+          "description": "Session seconds, excluding separately billed video and standby intervals.",
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Session Seconds",
+          "type": "number"
+        },
+        "speaker_labels": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Speaker Labels"
+        },
+        "standby_seconds": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Standby Seconds",
+          "type": "number"
+        },
+        "storage_token_hours": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Storage Token Hours",
+          "type": "integer"
+        },
+        "streaming": {
+          "default": false,
+          "title": "Streaming",
+          "type": "boolean"
+        },
+        "style": {
+          "anyOf": [
+            {
+              "maxLength": 96,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Style"
+        },
+        "thinking": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Thinking"
+        },
+        "tool_calls": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "upstream_id": {
+          "maxLength": 512,
+          "title": "Upstream Id",
+          "type": "string"
+        },
+        "video_input_seconds": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Video Input Seconds",
+          "type": "number"
+        },
+        "video_input_tokens": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Video Input Tokens",
+          "type": "integer"
+        },
+        "video_output_tokens": {
+          "default": 0,
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Video Output Tokens",
+          "type": "integer"
+        },
+        "video_seconds": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Video Seconds",
+          "type": "number"
+        },
+        "video_session_seconds": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Video Session Seconds",
+          "type": "number"
+        },
+        "video_tokens": {
+          "default": 0,
+          "description": "Total billable video tokens after provider duration minimums, including input when applicable.",
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Video Tokens",
+          "type": "integer"
+        },
+        "voice_control": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Voice Control"
+        },
+        "websocket": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Websocket"
+        }
+      },
+      "required": [
+        "provider",
+        "upstream_id"
+      ],
+      "type": "object"
+    },
+    "name": "estimate_cost"
+  },
   "findReplacements": {
     "description": "Check an exact offering's retirement date, documented replacements and source notice.",
     "inputSchema": {
@@ -64,6 +679,126 @@
       "type": "object"
     },
     "name": "get_model"
+  },
+  "listChanges": {
+    "description": "Read one update per model per refresh. Search names and IDs with q. Filter by kind to find updates containing that change. Use compact=true for field summaries. Use provider and upstream_id together for one model's first observation and last price change. Poll after the latest ID or page backward with before.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Poll for events with larger IDs, oldest first.",
+          "title": "After"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Read older events with smaller IDs, newest first.",
+          "title": "Before"
+        },
+        "compact": {
+          "default": false,
+          "description": "Omit full before and after records while retaining field changes.",
+          "title": "Compact",
+          "type": "boolean"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "listed",
+                "price",
+                "schedule",
+                "limits",
+                "lifecycle",
+                "capabilities",
+                "evidence"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Kind"
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider"
+        },
+        "q": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Search model names and provider/model IDs. Exact ID filters remain case sensitive.",
+          "title": "Q"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Include changes observed on or after this instant.",
+          "title": "Since"
+        },
+        "upstream_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Upstream Id"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "list_changes"
   },
   "searchModels": {
     "description": "Filter by type, modalities, parameters, protocol, context and all requested capabilities. Check base_rates for media units and get_model for full pricing rules.",

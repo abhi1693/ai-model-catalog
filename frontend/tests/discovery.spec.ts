@@ -2,6 +2,49 @@ import { apiOrigin } from "./api";
 import { expect, test } from "./fixtures";
 import { getGetModelUrl, getSearchModelsUrl } from "../src/api/catalog";
 
+for (const [id, title] of [
+  ["test/model:batch", "Router Batch"],
+  ["test/model%3Abatch", "Router Literal Percent"],
+]) {
+  test(
+    "model links preserve the exact namespaced ID " + id,
+    async ({ page, request, baseURL }) => {
+      const path =
+        "/models/openrouter/" + id.split("/").map(encodeURIComponent).join("/");
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(200);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+      await expect(
+        page.getByRole("button", { name: "Copy model ID" }),
+      ).toContainText(id);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        "href",
+        baseURL + path,
+      );
+      await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+        "content",
+        baseURL + path,
+      );
+      await expect(page.locator('link[type="text/markdown"]')).toHaveAttribute(
+        "href",
+        baseURL + path + ".md",
+      );
+      await expect(
+        page.getByRole("link", { name: "JSON", exact: true }),
+      ).toHaveAttribute(
+        "href",
+        apiOrigin + getGetModelUrl({ provider: "openrouter", upstream_id: id }),
+      );
+      const markdown = await request.get(path + ".md");
+      expect(markdown.status()).toBe(200);
+      expect(markdown.headers().link).toBe(
+        "<" + baseURL + path + '>; rel="canonical"',
+      );
+      expect(await markdown.text()).toContain(title);
+    },
+  );
+}
+
 test("social crawlers get the catalog card on list, provider and model pages", async ({
   request,
   baseURL,

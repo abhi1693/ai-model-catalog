@@ -1,3 +1,5 @@
+import { RateNotes } from "./evidence";
+import { CostCalculator } from "./calculator";
 import { Skeleton } from "../../ui/atoms/skeleton";
 import { RetryMessage } from "../../ui/molecules/retry-message";
 import {
@@ -26,10 +28,11 @@ function TextPricing({
   let writes = timeRates(input?.cache?.write);
   const rows = [rates, ...(rates.tiers ?? [])].map((row) => {
     if ("above_tokens" in row) {
-      const rule = input?.overrides?.find(
-        ({ when }) => contextThreshold(when) === row.above_tokens,
-      );
-      if (rule?.cache?.write != null) writes = timeRates(rule.cache.write);
+      for (const rule of input?.overrides ?? []) {
+        if (contextThreshold(rule.when) !== row.above_tokens) continue;
+        if (rule.replace_cache || rule.cache?.write != null)
+          writes = timeRates(rule.cache?.write);
+      }
     }
     return { row, writes };
   });
@@ -43,8 +46,6 @@ function TextPricing({
       "cache_read",
       "cache_write",
       "reasoning",
-      "input_audio",
-      "output_audio",
     ] as const satisfies readonly (keyof Prices)[]
   ).filter((k) => rows.some(({ row }) => row[k] != null));
   const wide = columns.length + durations.length + Number(rows.length > 1) > 4;
@@ -131,6 +132,84 @@ function TextPricing({
   );
 }
 
+function rateFees(rate: Rate) {
+  const fees = new Map<string, string>();
+  fees.set(
+    label(rate.direction),
+    (rate.require_match ? "From " : "") + price(rate.price),
+  );
+  const cache = rate.cache;
+  if (cache?.read != null) fees.set("Cache read", price(cache.read));
+  if (typeof cache?.write === "string")
+    fees.set("Cache write", price(cache.write));
+  for (const [ttl, amount] of Object.entries(timeRates(cache?.write)))
+    fees.set("Cache write · " + ttl, price(amount));
+  if (rate.reasoning != null) fees.set("Reasoning", price(rate.reasoning));
+  if (rate.included_daily != null)
+    fees.set(
+      "Included",
+      rate.included_daily.toLocaleString("en-US") + " per day",
+    );
+  if (rate.included_monthly != null)
+    fees.set(
+      "Included",
+      rate.included_monthly.toLocaleString("en-US") + " per month (shared)",
+    );
+  return fees;
+}
+
+function UnitTable({
+  title,
+  unit,
+  rates,
+}: {
+  title: string;
+  unit: string;
+  rates: Rate[];
+}) {
+  const rows = new Map<string, Map<string, string>>();
+  for (const rate of rates) {
+    const name = label(rate.modality);
+    const fees = rows.get(name) ?? new Map<string, string>();
+    for (const [key, value] of rateFees(rate)) fees.set(key, value);
+    rows.set(name, fees);
+  }
+  const columns = [
+    ...new Set([...rows.values()].flatMap((fees) => [...fees.keys()])),
+  ];
+  return (
+    <div className="pricing unit-table">
+      <table aria-label={title + " per " + unit}>
+        <thead>
+          <tr>
+            <th scope="col">Per {unit}</th>
+            {columns.map((c) => (
+              <th scope="col" key={c}>
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from(rows, ([name, fees]) => (
+            <tr key={name}>
+              <th scope="row">{name}</th>
+              {columns.map((c) => (
+                <td
+                  className={c === "Included" ? "allowance" : undefined}
+                  key={c}
+                >
+                  {fees.get(c) ?? "—"}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function MediaPricing({
   rates,
   additional,
@@ -140,77 +219,51 @@ function MediaPricing({
   rates: Rate[];
   additional: boolean;
 }) {
-  const units = new Set(rates.map(rateUnit));
   const title = additional ? "Additional rates" : "Pricing";
-  const groups = new Map<string, { name: string; value: string }[]>();
+  const groups = new Map<string, Rate[]>();
   const cells = rates.flatMap((rate) => {
     const unit = rateUnit(rate);
-    const modality = label(rate.modality);
-    const key = modality + (units.size > 1 ? " · per " + unit : "");
-    const fees = [{ name: label(rate.direction), value: rate.price }];
-    if (rate.cache?.read != null)
-      fees.push({ name: "Cache read", value: rate.cache.read });
-    if (typeof rate.cache?.write === "string")
-      fees.push({ name: "Cache write", value: rate.cache.write });
-    for (const [ttl, value] of Object.entries(timeRates(rate.cache?.write)))
-      fees.push({ name: "Cache write · " + ttl, value });
-    if (rate.reasoning != null)
-      fees.push({ name: "Reasoning", value: rate.reasoning });
-    groups.set(key, [...(groups.get(key) ?? []), ...fees]);
-    return fees.map((fee) => ({
-      ...fee,
-      name: modality + " " + fee.name.toLowerCase(),
+    groups.set(unit, [...(groups.get(unit) ?? []), rate]);
+    return Array.from(rateFees(rate), ([name, value]) => ({
+      name: label(rate.modality) + " " + name.toLowerCase(),
+      value,
     }));
   });
-  const compact = units.size === 1 && cells.length <= 3;
+  const compact =
+    groups.size === 1 &&
+    cells.length <= 3 &&
+    !rates.some((r) => r.included_daily != null || r.included_monthly != null);
   return (
     <>
       <Section>
-        {title}{" "}
-        <small>USD{units.size === 1 ? " per " + rateUnit(rates[0]) : ""}</small>
+        {title} <small>USD{compact ? " per " + rateUnit(rates[0]) : ""}</small>
       </Section>
-      <div className="pricing media-pricing">
-        <table aria-label={title}>
-          {compact ? (
-            <>
-              <thead>
-                <tr>
-                  {cells.map((cell, i) => (
-                    <th scope="col" key={i}>
-                      {cell.name}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  {cells.map((cell, i) => (
-                    <td key={i}>{price(cell.value)}</td>
-                  ))}
-                </tr>
-              </tbody>
-            </>
-          ) : (
+      {compact ? (
+        <div className="pricing media-pricing">
+          <table aria-label={title}>
+            <thead>
+              <tr>
+                {cells.map((cell, i) => (
+                  <th scope="col" key={i}>
+                    {cell.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
             <tbody>
-              {Array.from(groups, ([name, fees]) => (
-                <tr key={name}>
-                  <th scope="row">{name}</th>
-                  <td>
-                    <div className="media-fees">
-                      {fees.map((fee, i) => (
-                        <span key={i}>
-                          <small>{fee.name}</small>
-                          {price(fee.value)}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              <tr>
+                {cells.map((cell, i) => (
+                  <td key={i}>{cell.value}</td>
+                ))}
+              </tr>
             </tbody>
-          )}
-        </table>
-      </div>
+          </table>
+        </div>
+      ) : (
+        Array.from(groups, ([unit, rows]) => (
+          <UnitTable key={unit} title={title} unit={unit} rates={rows} />
+        ))
+      )}
     </>
   );
 }
@@ -223,18 +276,17 @@ export function ModelPricing({
   compact: boolean;
 }) {
   const Section = compact ? "h3" : "h2";
-  const needed =
-    compact && !model.prices && !!model.has_rates && !model.details;
+  const needed = compact && !!model.has_rates && !model.tariff;
   const { data, isError, refetch } = useGetModel(
     { provider: model.provider, upstream_id: model.upstream_id },
     { query: { enabled: needed } },
   );
   const item = needed && data ? data.models[0] : model;
-  const rates = item.details?.rates ?? [];
+  const rates = item.current_rates ?? item.tariff?.rates ?? [];
   const others = rates.filter(
     (r) => !item.prices || r.modality !== "text" || r.unit !== "token",
   );
-  if (needed && !data) {
+  if (needed && !data && !model.prices) {
     return isError ? (
       <RetryMessage inline retry={() => void refetch()}>
         Could not load pricing.
@@ -262,6 +314,16 @@ export function ModelPricing({
   }
   return (
     <>
+      {!item.prices && !others.length && item.access !== "oauth_plan" && (
+        <>
+          <Section>Pricing</Section>
+          <p className="listing-summary">
+            {item.routes?.length
+              ? "Select a route to estimate the price."
+              : "No verified rate is available for this listing."}
+          </p>
+        </>
+      )}
       {item.prices && (
         <TextPricing
           title={Section}
@@ -271,6 +333,7 @@ export function ModelPricing({
           )}
         />
       )}
+      {item.prices && <RateNotes model={item} compact={compact} />}
       {!!others.length && (
         <MediaPricing
           heading={Section}
@@ -278,6 +341,8 @@ export function ModelPricing({
           additional={!!item.prices}
         />
       )}
+      {!item.prices && <RateNotes model={item} compact={compact} />}
+      {compact && <CostCalculator models={[item]} />}
     </>
   );
 }

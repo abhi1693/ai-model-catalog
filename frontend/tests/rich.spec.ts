@@ -431,7 +431,7 @@ test("the model page presents request modes without raw JSON or duplicate price 
     .getByRole("heading", { name: "Pricing conditions" })
     .locator("+ div");
   await expect(conditions).toContainText("Batch");
-  await expect(conditions).toContainText("ultrafast");
+  await expect(conditions).toContainText("Ultrafast");
   await expect(conditions).not.toContainText("Context > 272,000");
 });
 
@@ -456,4 +456,169 @@ test("media pricing is consistent in link previews and structured search results
       .textContent())!,
   );
   expect(data.description).toEqual(description);
+});
+
+test("direct image listings show fixed prices and explain unavailable ones", async ({
+  page,
+}) => {
+  await page.goto("/providers/deepinfra");
+  const search = page.getByRole("searchbox");
+  await search.fill("remove_background_guided");
+  const opener = page.getByRole("button", {
+    name: "Bria/remove_background_guided",
+    exact: true,
+  });
+  await opener.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Remove a background with a prompt.");
+  await expect(dialog.getByRole("table", { name: "Pricing" })).toContainText(
+    "$0.03",
+  );
+  await expect(dialog).toContainText("USD per image");
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  await search.fill("sample/variable");
+  await page
+    .getByRole("button", { name: "sample/variable", exact: true })
+    .click();
+  await expect(dialog).toContainText("No verified rate");
+  await expect(dialog).not.toContainText("$0.00");
+});
+
+test("the listing source and check time sit quietly inside Model details", async ({
+  page,
+}) => {
+  await page.goto("/models/cerebras/gpt-oss-120b");
+  const details = page.getByRole("region", { name: "Full specifications" });
+  const source = details.getByRole("term").filter({ hasText: /^Source$/ });
+  await expect(source).toBeVisible();
+  const row = source.locator("..");
+  const link = row.getByRole("link");
+  await expect(link).toHaveAttribute("href", /^https:\/\//);
+  await expect(link).toHaveCSS(
+    "color",
+    await source.evaluate((el) => getComputedStyle(el).color),
+  );
+  const checked = row.locator("time");
+  await expect(checked).toHaveAttribute("datetime", /T/);
+  await expect(checked).toHaveText(/\d\d:\d\d UTC/);
+  await expect(
+    details.getByRole("button", { name: "Copy canonical ID" }),
+  ).toContainText("openai/gpt-oss-120b");
+  await expect(page.getByRole("article").locator("footer")).toHaveCount(0);
+  for (const width of [1440, 961, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 860 });
+    expect((await row.boundingBox())!.y).toBeLessThan(
+      (await details
+        .getByRole("heading", { name: "API protocols" })
+        .boundingBox())!.y,
+    );
+    expect(
+      await row.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+});
+
+test("capabilities and parameters stay visible in the sidebar between the facts and API protocols", async ({
+  page,
+}) => {
+  await page.goto("/models/cerebras/gpt-oss-120b");
+  const section = page.getByRole("region", { name: "Full specifications" });
+  const headings = section.getByRole("heading", { level: 2 });
+  await expect(headings.nth(1)).toHaveText("Capabilities");
+  await expect(headings.nth(2)).toHaveText("Parameters");
+  await expect(headings.nth(3)).toHaveText("API protocols");
+  const capabilities = section.getByRole("list", { name: "Capabilities" });
+  const parameters = section.getByRole("list", { name: "Parameters" });
+  await expect(capabilities.getByText("Tools", { exact: true })).toBeVisible();
+  await expect(capabilities.getByText("Vision", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(
+    parameters.getByText("temperature", { exact: true }),
+  ).toBeVisible();
+  const effort = section.getByRole("list", { name: "Reasoning effort" });
+  await expect(effort.getByText("Low", { exact: true })).toBeVisible();
+  for (const width of [1440, 961, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 890 });
+    expect((await capabilities.boundingBox())!.y).toBeLessThan(
+      (await effort.boundingBox())!.y,
+    );
+    expect((await effort.boundingBox())!.y).toBeLessThan(
+      (await parameters.boundingBox())!.y,
+    );
+    for (const list of [capabilities, effort, parameters]) {
+      expect(
+        await list.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        await list.evaluate((el) =>
+          Array.from(el.children).every(
+            (item) =>
+              item.getBoundingClientRect().bottom <=
+              el.getBoundingClientRect().bottom + 1,
+          ),
+        ),
+      ).toBe(true);
+    }
+  }
+  await expect(page.getByRole("heading", { name: "Capabilities" })).toHaveCount(
+    1,
+  );
+  await expect(page.getByRole("heading", { name: "Parameters" })).toHaveCount(
+    1,
+  );
+});
+
+test("support chips match and use the available width before wrapping", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 890 });
+  await page.goto("/models/gemini/gemini-2.5-flash-lite");
+  const sidebar = page.getByRole("region", { name: "Full specifications" });
+  const capabilities = sidebar.getByRole("list", { name: "Capabilities" });
+  const parameters = sidebar.getByRole("list", { name: "Parameters" });
+  const first = capabilities.getByRole("listitem").first();
+  const structured = capabilities.getByText("Structured outputs", {
+    exact: true,
+  });
+  await expect(structured).toBeVisible();
+  expect((await structured.boundingBox())!.y).toBeLessThan(
+    (await first.boundingBox())!.y + 5,
+  );
+  await expect(capabilities.locator("svg")).toHaveCount(0);
+  const param = parameters.getByRole("listitem").first();
+  for (const property of [
+    "background-color",
+    "border-radius",
+    "padding",
+    "height",
+    "font-family",
+    "font-size",
+    "color",
+  ]) {
+    await expect(first).toHaveCSS(
+      property,
+      await param.evaluate(
+        (el, property) => getComputedStyle(el).getPropertyValue(property),
+        property,
+      ),
+    );
+  }
+  for (const width of [1440, 1024, 768, 480, 390, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    for (const list of [capabilities, parameters]) {
+      const overflow = await list.evaluate(
+        (e) => e.scrollWidth - e.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(1);
+      expect(
+        await list.evaluate((el) =>
+          [...el.children].every(
+            (chip) => chip.clientHeight === el.firstElementChild!.clientHeight,
+          ),
+        ),
+      ).toBe(true);
+    }
+  }
 });

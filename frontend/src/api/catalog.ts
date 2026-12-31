@@ -36,6 +36,13 @@ export const BaseRateModality = {
   image: "image",
   video: "video",
   web_search: "web_search",
+  maps_search: "maps_search",
+  request: "request",
+  rerank: "rerank",
+  session: "session",
+  video_session: "video_session",
+  standby: "standby",
+  tool: "tool",
 } as const;
 
 export type BaseRateUnit = (typeof BaseRateUnit)[keyof typeof BaseRateUnit];
@@ -48,6 +55,11 @@ export const BaseRateUnit = {
   second: "second",
   minute: "minute",
   search: "search",
+  request: "request",
+  search_unit: "search_unit",
+  grounded_prompt: "grounded_prompt",
+  hour: "hour",
+  message: "message",
 } as const;
 
 /**
@@ -59,6 +71,7 @@ export interface BaseRate {
   price: string;
   /** @exclusiveMinimum 0 */
   quantity: number;
+  require_match?: boolean;
   unit?: BaseRateUnit;
 }
 
@@ -151,28 +164,36 @@ export const OfferingAccess = {
   oauth_plan: "oauth_plan",
 } as const;
 
-export type MultiplierFactor = string | { [key: string]: unknown };
-
-export type MultiplierWhen = { [key: string]: unknown };
-
-export interface Multiplier {
-  factor: MultiplierFactor;
-  when: MultiplierWhen;
+/**
+ * USD per million tokens. Missing values are unknown.
+ */
+export interface Rates {
+  cache_read?: string | null;
+  cache_write?: string | null;
+  input: string;
+  output: string;
+  reasoning?: string | null;
 }
 
-export type ProtocolCapabilities = { [key: string]: unknown };
+export type PriceEvidenceDifferencesItem =
+  (typeof PriceEvidenceDifferencesItem)[keyof typeof PriceEvidenceDifferencesItem];
 
-export type ProtocolCompatibility = { [key: string]: unknown };
+export const PriceEvidenceDifferencesItem = {
+  input: "input",
+  output: "output",
+  cache_read: "cache_read",
+} as const;
 
-export type ProtocolSdk = { [key: string]: string };
-
-export interface Protocol {
+/**
+ * Standard text charges per million tokens from a separate source.
+ */
+export interface PriceEvidence {
+  cache_read?: string | null;
+  differences: PriceEvidenceDifferencesItem[];
+  input: string;
+  output: string;
   /** @minLength 1 */
-  base_url: string;
-  capabilities?: ProtocolCapabilities;
-  compatibility?: ProtocolCompatibility;
-  path?: string | null;
-  sdk: ProtocolSdk;
+  source: string;
 }
 
 export type CacheRatesWrite = string | { [key: string]: string } | null;
@@ -208,14 +229,33 @@ export const RateModality = {
   image: "image",
   video: "video",
   web_search: "web_search",
+  maps_search: "maps_search",
+  request: "request",
+  rerank: "rerank",
+  session: "session",
+  video_session: "video_session",
+  standby: "standby",
+  tool: "tool",
 } as const;
+
+export type MultiplierFactor = string | { [key: string]: unknown };
+
+export type MultiplierWhen = { [key: string]: unknown };
+
+export interface Multiplier {
+  factor: MultiplierFactor;
+  when: MultiplierWhen;
+}
 
 export type RateOverrideWhen = { [key: string]: unknown };
 
 export interface RateOverride {
+  /** Surcharge per rate quantity after base price changes. */
+  add?: string | null;
   cache?: CacheCost | null;
   price?: string | null;
   reasoning?: string | null;
+  replace_cache?: boolean;
   when: RateOverrideWhen;
 }
 
@@ -229,6 +269,11 @@ export const RateUnit = {
   second: "second",
   minute: "minute",
   search: "search",
+  request: "request",
+  search_unit: "search_unit",
+  grounded_prompt: "grounded_prompt",
+  hour: "hour",
+  message: "message",
 } as const;
 
 /**
@@ -237,13 +282,34 @@ export const RateUnit = {
 export interface Rate {
   cache?: CacheCost | null;
   direction: RateDirection;
+  included_daily?: number | null;
+  included_monthly?: number | null;
+  minimum?: string | null;
   modality: RateModality;
+  multipliers?: Multiplier[];
   overrides?: RateOverride[];
   price: string;
   /** @exclusiveMinimum 0 */
   quantity: number;
   reasoning?: string | null;
+  require_match?: boolean;
+  source?: string | null;
   unit?: RateUnit;
+}
+
+export type ProtocolCapabilities = { [key: string]: unknown };
+
+export type ProtocolCompatibility = { [key: string]: unknown };
+
+export type ProtocolSdk = { [key: string]: string };
+
+export interface Protocol {
+  /** @minLength 1 */
+  base_url: string;
+  capabilities?: ProtocolCapabilities;
+  compatibility?: ProtocolCompatibility;
+  path?: string | null;
+  sdk: ProtocolSdk;
 }
 
 export type DetailsCache = boolean | { [key: string]: unknown } | null;
@@ -266,12 +332,10 @@ export interface Details {
   knowledge?: string | null;
   last_updated?: string | null;
   modes?: DetailsModes;
-  multipliers?: Multiplier[];
   /** @items.minLength 1 */
   output_formats: string[];
   phase?: string | null;
   protocols: DetailsProtocols;
-  rates?: Rate[];
   reasoning?: DetailsReasoning;
   /** @minLength 1 */
   recommended_api: string;
@@ -294,9 +358,7 @@ export interface ContextRate {
   cache_read?: string | null;
   cache_write?: string | null;
   input: string;
-  input_audio?: string | null;
   output: string;
-  output_audio?: string | null;
   reasoning?: string | null;
 }
 
@@ -304,11 +366,37 @@ export interface Prices {
   cache_read?: string | null;
   cache_write?: string | null;
   input: string;
-  input_audio?: string | null;
   output: string;
-  output_audio?: string | null;
   reasoning?: string | null;
   tiers?: ContextRate[];
+}
+
+/**
+ * One provider's published charges before any workload-specific adjustments.
+ */
+export interface Tariff {
+  currency?: "USD";
+  effective_from?: string | null;
+  effective_until?: string | null;
+  multipliers?: Multiplier[];
+  /** @items.minLength 1 */
+  notes?: string[];
+  /** @minItems 1 */
+  rates: Rate[];
+}
+
+export type RouteSkus = { [key: string]: string };
+
+export interface Route {
+  context?: number | null;
+  /** @minLength 1 */
+  id: string;
+  output_limit?: number | null;
+  region?: string | null;
+  skus?: RouteSkus;
+  /** @minLength 1 */
+  source: string;
+  tariff?: Tariff | null;
 }
 
 export type OfferingStatus =
@@ -323,18 +411,27 @@ export const OfferingStatus = {
   missing: "missing",
 } as const;
 
+export type OfferingAppliedRulesItem = { [key: string]: unknown };
+
 export type OfferingCapabilities = { [key: string]: boolean };
 
 export type OfferingParameters = { [key: string]: boolean };
 
 export interface Offering {
   access?: OfferingAccess;
-  /** Lightweight non-text-table rates for browse results. Full rules are in details.rates. */
+  applied_rules?: OfferingAppliedRulesItem[];
+  /** Lightweight non-text-table rates for browse results. Full rules are in tariff.rates. */
   base_rates?: BaseRate[];
+  cache_block_tokens?: number | null;
   canonical_id?: string | null;
   capabilities?: OfferingCapabilities;
+  /** Standard text rates used for source comparisons when live prices follow a schedule. */
+  comparison_basis?: Rates | null;
+  comparisons?: PriceEvidence[];
   context?: number | null;
+  current_rates?: Rate[] | null;
   details?: Details | null;
+  discount?: string | null;
   family?: string | null;
   has_rates?: boolean;
   input_limit?: number | null;
@@ -362,9 +459,12 @@ export interface Offering {
   /** @items.minLength 1 */
   replacements?: string[];
   retirement?: string | null;
+  routes?: Route[];
   /** @minLength 1 */
   source: string;
   status: OfferingStatus;
+  summary?: string | null;
+  tariff?: Tariff | null;
   /** @minLength 1 */
   upstream_id: string;
 }
@@ -445,6 +545,118 @@ export interface Catalog {
   sources: Source[];
 }
 
+export type ChangeKindsItem =
+  (typeof ChangeKindsItem)[keyof typeof ChangeKindsItem];
+
+export const ChangeKindsItem = {
+  listed: "listed",
+  price: "price",
+  schedule: "schedule",
+  limits: "limits",
+  lifecycle: "lifecycle",
+  capabilities: "capabilities",
+  evidence: "evidence",
+} as const;
+
+export type ChangeStateStatus =
+  (typeof ChangeStateStatus)[keyof typeof ChangeStateStatus];
+
+export const ChangeStateStatus = {
+  listed: "listed",
+  active: "active",
+  preview: "preview",
+  deprecated: "deprecated",
+  retired: "retired",
+  missing: "missing",
+} as const;
+
+export type ChangeStateCapabilities = { [key: string]: boolean };
+
+export interface ChangeState {
+  capabilities?: ChangeStateCapabilities;
+  comparisons?: PriceEvidence[];
+  context?: number | null;
+  input_limit?: number | null;
+  /** @items.minLength 1 */
+  inputs?: string[];
+  /** @minLength 1 */
+  name: string;
+  notice_source?: string | null;
+  output_limit?: number | null;
+  /** @items.minLength 1 */
+  outputs?: string[];
+  price_source?: string | null;
+  prices?: Prices | null;
+  /** @items.minLength 1 */
+  replacements?: string[];
+  retirement?: string | null;
+  routes?: Route[];
+  /** @minLength 1 */
+  source: string;
+  status: ChangeStateStatus;
+  tariff?: Tariff | null;
+}
+
+export type ChangeDetailKind =
+  (typeof ChangeDetailKind)[keyof typeof ChangeDetailKind];
+
+export const ChangeDetailKind = {
+  listed: "listed",
+  price: "price",
+  schedule: "schedule",
+  limits: "limits",
+  lifecycle: "lifecycle",
+  capabilities: "capabilities",
+  evidence: "evidence",
+} as const;
+
+export interface ChangeDetail {
+  after?: string | null;
+  before?: string | null;
+  kind: ChangeDetailKind;
+  /** @minLength 1 */
+  label: string;
+  unit?: string | null;
+}
+
+export interface Change {
+  after?: ChangeState | null;
+  before?: ChangeState | null;
+  details: ChangeDetail[];
+  id: number;
+  kinds: ChangeKindsItem[];
+  /** @minLength 1 */
+  name: string;
+  observed_at: string;
+  /** @minLength 1 */
+  provider: string;
+  /** @minLength 1 */
+  upstream_id: string;
+}
+
+export interface ChangePage {
+  first_observed_at: string | null;
+  has_more: boolean;
+  items: Change[];
+  last_price_change: string | null;
+  latest_id: number;
+  /** @items.minLength 1 */
+  providers: string[];
+}
+
+export interface Charge {
+  /** @minLength 1 */
+  component: string;
+  cost: string;
+  price: string;
+  quantity: number;
+  /** @minLength 1 */
+  source: string;
+  /** @minLength 1 */
+  unit: string;
+  units: string;
+}
+
 export interface Entry {
   bytes: number;
   doc?: string | null;
@@ -466,6 +678,24 @@ export interface Entry {
 
 export interface Error {
   detail: string;
+}
+
+export type EstimateAppliedItem = { [key: string]: unknown };
+
+export interface Estimate {
+  applied: EstimateAppliedItem[];
+  at: string;
+  currency?: "USD";
+  lines: Charge[];
+  /** @minLength 1 */
+  provider: string;
+  sources: Source[];
+  subtotal: string;
+  total: string | null;
+  /** @minLength 1 */
+  upstream_id: string;
+  /** @items.minLength 1 */
+  warnings: string[];
 }
 
 export type ValidationErrorCtx = { [key: string]: unknown };
@@ -625,12 +855,305 @@ export type GetCatalogParams = {
   type?: string[] | null;
 };
 
+export type ListChangesParams = {
+  /** Search model names and provider/model IDs. Exact ID filters remain case sensitive. */
+  q?: string | null;
+  provider?: string | null;
+  upstream_id?: string | null;
+  kind?: ListChangesKind;
+  /** Include changes observed on or after this instant. */
+  since?: string | null;
+  /** Omit full before and after records while retaining field changes. */
+  compact?: boolean;
+  /** Read older events with smaller IDs, newest first. */
+  before?: number | null;
+  /** Poll for events with larger IDs, oldest first. */
+  after?: number | null;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type ListChangesKind =
+  (typeof ListChangesKind)[keyof typeof ListChangesKind] | null;
+
+export const ListChangesKind = {
+  listed: "listed",
+  price: "price",
+  schedule: "schedule",
+  limits: "limits",
+  lifecycle: "lifecycle",
+  capabilities: "capabilities",
+  evidence: "evidence",
+} as const;
+
+export type GetChangesRssParams = {
+  /** Search model names and provider/model IDs. Exact ID filters remain case sensitive. */
+  q?: string | null;
+  provider?: string | null;
+  upstream_id?: string | null;
+  kind?: GetChangesRssKind;
+  /** Include changes observed on or after this instant. */
+  since?: string | null;
+};
+
+export type GetChangesRssKind =
+  (typeof GetChangesRssKind)[keyof typeof GetChangesRssKind] | null;
+
+export const GetChangesRssKind = {
+  listed: "listed",
+  price: "price",
+  schedule: "schedule",
+  limits: "limits",
+  lifecycle: "lifecycle",
+  capabilities: "capabilities",
+  evidence: "evidence",
+} as const;
+
 export type CompareModelsParams = {
   /**
    * @minItems 2
    * @maxItems 5
    */
   ids: string[];
+};
+
+export type EstimateCostParams = {
+  /** Execution instant with time zone. Defaults to now. */
+  at?: string | null;
+  /**
+   * Uncached text tokens, excluding cache writes.
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  input_tokens?: number;
+  /**
+   * Text tokens, excluding separately counted reasoning.
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  output_tokens?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  reasoning_tokens?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  cache_read_tokens?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  cache_write_tokens?: number;
+  cache_ttl?: string | null;
+  explicit_cache?: boolean;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  storage_token_hours?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  audio_input_tokens?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  audio_output_tokens?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  audio_cached_tokens?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  image_input_tokens?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  image_cached_tokens?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  image_output_tokens?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  input_characters?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  output_characters?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  input_images?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  images?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000
+   */
+  megapixels?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000
+   */
+  audio_input_seconds?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000
+   */
+  audio_output_seconds?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  video_input_tokens?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  video_output_tokens?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000
+   */
+  input_megapixels?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000
+   */
+  video_input_seconds?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000
+   */
+  video_seconds?: number;
+  /**
+   * Total billable video tokens after provider duration minimums, including input when applicable.
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  video_tokens?: number;
+  /**
+   * Session seconds, excluding separately billed video and standby intervals.
+   * @minimum 0
+   * @maximum 1000000000
+   */
+  session_seconds?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000
+   */
+  video_session_seconds?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000
+   */
+  standby_seconds?: number;
+  /** @maxLength 96 */
+  protocol?: string;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  client_messages?: number;
+  streaming?: boolean;
+  multilingual?: boolean;
+  diarize?: boolean;
+  keyterm?: boolean;
+  redact?: boolean;
+  detect_entities?: boolean;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  searches?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  maps_searches?: number;
+  /** Prior queries this month across the shared allowance. */
+  searches_used?: number | null;
+  /** Prior Maps queries this month. */
+  maps_searches_used?: number | null;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  grounded_prompts?: number;
+  /** Prior grounded prompts today across the shared daily allowance. */
+  grounded_prompts_used?: number | null;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  maps_grounded_prompts?: number;
+  /** Prior Maps grounded prompts today. */
+  maps_grounded_prompts_used?: number | null;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  search_units?: number;
+  /**
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  tool_calls?: number;
+  /**
+   * Number of identical requests. All other quantities are per request.
+   * @minimum 1
+   * @maximum 1000000
+   */
+  requests?: number;
+  /** Provider-reported total prompt size when media contribute tokens. */
+  context_tokens?: number | null;
+  /** @maxLength 96 */
+  region?: string;
+  route?: string | null;
+  /** @maxLength 96 */
+  service_tier?: string;
+  /** @maxLength 96 */
+  completion_window?: string;
+  batch?: boolean;
+  resolution?: string | null;
+  input_resolution?: string | null;
+  quality?: string | null;
+  style?: string | null;
+  mode?: string | null;
+  generate_audio?: boolean | null;
+  input_video?: boolean | null;
+  thinking?: boolean | null;
+  voice_control?: boolean | null;
+  speaker_labels?: boolean | null;
+  websocket?: boolean | null;
+  domain?: string | null;
+  search_context_size?: string | null;
+  keyterms_prompt?: number | null;
+  /** @maxLength 96 */
+  provider: string;
+  /** @maxLength 512 */
+  upstream_id: string;
 };
 
 export type GetIndexParams = {
@@ -1144,6 +1667,392 @@ export function useGetCatalog<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getListChangesUrl = (params?: ListChangesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/v1/changes?${stringifiedParams}`
+    : `/v1/changes`;
+};
+
+/**
+ * Read one update per model per refresh. Search names and IDs with q. Filter by kind to find updates containing that change. Use compact=true for field summaries. Use provider and upstream_id together for one model's first observation and last price change. Poll after the latest ID or page backward with before.
+ * @summary List Changes
+ */
+export const listChanges = async (
+  params?: ListChangesParams,
+  options?: Parameters<typeof request>[1],
+): Promise<ChangePage> => {
+  return request<ChangePage>(getListChangesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListChangesQueryKey = (params?: ListChangesParams) => {
+  const queryKey = [`/v1/changes`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listChanges>>,
+    HTTPValidationError | Error
+  >;
+};
+
+export const getListChangesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listChanges>>,
+  TError = HTTPValidationError | Error,
+>(
+  params?: ListChangesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listChanges>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof request>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListChangesQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listChanges>>> = ({
+    signal,
+  }) => listChanges(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listChanges>>,
+    TError,
+    TData
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listChanges>>,
+      TError
+    >;
+  };
+};
+
+export type ListChangesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listChanges>>
+>;
+export type ListChangesQueryError = HTTPValidationError | Error;
+
+/**
+ * Read one update per model per refresh. Search names and IDs with q. Filter by kind to find updates containing that change. Use compact=true for field summaries. Use provider and upstream_id together for one model's first observation and last price change. Poll after the latest ID or page backward with before.
+ * @summary List Changes
+ */
+export function useListChanges<
+  TData = Awaited<ReturnType<typeof listChanges>>,
+  TError = HTTPValidationError | Error,
+>(
+  params: undefined | ListChangesParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listChanges>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChanges>>,
+          TError,
+          Awaited<ReturnType<typeof listChanges>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof request>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listChanges>>, TError>;
+};
+/**
+ * Read one update per model per refresh. Search names and IDs with q. Filter by kind to find updates containing that change. Use compact=true for field summaries. Use provider and upstream_id together for one model's first observation and last price change. Poll after the latest ID or page backward with before.
+ * @summary List Changes
+ */
+export function useListChanges<
+  TData = Awaited<ReturnType<typeof listChanges>>,
+  TError = HTTPValidationError | Error,
+>(
+  params?: ListChangesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listChanges>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChanges>>,
+          TError,
+          Awaited<ReturnType<typeof listChanges>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof request>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listChanges>>, TError>;
+};
+/**
+ * Read one update per model per refresh. Search names and IDs with q. Filter by kind to find updates containing that change. Use compact=true for field summaries. Use provider and upstream_id together for one model's first observation and last price change. Poll after the latest ID or page backward with before.
+ * @summary List Changes
+ */
+export function useListChanges<
+  TData = Awaited<ReturnType<typeof listChanges>>,
+  TError = HTTPValidationError | Error,
+>(
+  params?: ListChangesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listChanges>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof request>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listChanges>>, TError>;
+};
+/**
+ * Read one update per model per refresh. Search names and IDs with q. Filter by kind to find updates containing that change. Use compact=true for field summaries. Use provider and upstream_id together for one model's first observation and last price change. Poll after the latest ID or page backward with before.
+ * @summary List Changes
+ */
+export function useListChanges<
+  TData = Awaited<ReturnType<typeof listChanges>>,
+  TError = HTTPValidationError | Error,
+>(
+  params?: ListChangesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listChanges>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof request>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listChanges>>, TError>;
+} {
+  const queryOptions = getListChangesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listChanges>>,
+      TError
+    >;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetChangesRssUrl = (params?: GetChangesRssParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/v1/changes.rss?${stringifiedParams}`
+    : `/v1/changes.rss`;
+};
+
+/**
+ * Subscribe to the 50 most recent model updates as RSS 2.0. Filters apply before selecting updates. Item dates record observation times.
+ * @summary Get Changes Rss
+ */
+export const getChangesRss = async (
+  params?: GetChangesRssParams,
+  options?: Parameters<typeof request>[1],
+): Promise<string> => {
+  return request<string>(getGetChangesRssUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetChangesRssQueryKey = (params?: GetChangesRssParams) => {
+  const queryKey = [`/v1/changes.rss`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getChangesRss>>,
+    void | HTTPValidationError | Error
+  >;
+};
+
+export const getGetChangesRssQueryOptions = <
+  TData = Awaited<ReturnType<typeof getChangesRss>>,
+  TError = void | HTTPValidationError | Error,
+>(
+  params?: GetChangesRssParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getChangesRss>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof request>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetChangesRssQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getChangesRss>>> = ({
+    signal,
+  }) => getChangesRss(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getChangesRss>>,
+    TError,
+    TData
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getChangesRss>>,
+      TError
+    >;
+  };
+};
+
+export type GetChangesRssQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getChangesRss>>
+>;
+export type GetChangesRssQueryError = void | HTTPValidationError | Error;
+
+/**
+ * Subscribe to the 50 most recent model updates as RSS 2.0. Filters apply before selecting updates. Item dates record observation times.
+ * @summary Get Changes Rss
+ */
+export function useGetChangesRss<
+  TData = Awaited<ReturnType<typeof getChangesRss>>,
+  TError = void | HTTPValidationError | Error,
+>(
+  params: undefined | GetChangesRssParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getChangesRss>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChangesRss>>,
+          TError,
+          Awaited<ReturnType<typeof getChangesRss>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof request>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getChangesRss>>,
+    TError
+  >;
+};
+/**
+ * Subscribe to the 50 most recent model updates as RSS 2.0. Filters apply before selecting updates. Item dates record observation times.
+ * @summary Get Changes Rss
+ */
+export function useGetChangesRss<
+  TData = Awaited<ReturnType<typeof getChangesRss>>,
+  TError = void | HTTPValidationError | Error,
+>(
+  params?: GetChangesRssParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getChangesRss>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChangesRss>>,
+          TError,
+          Awaited<ReturnType<typeof getChangesRss>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof request>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getChangesRss>>,
+    TError
+  >;
+};
+/**
+ * Subscribe to the 50 most recent model updates as RSS 2.0. Filters apply before selecting updates. Item dates record observation times.
+ * @summary Get Changes Rss
+ */
+export function useGetChangesRss<
+  TData = Awaited<ReturnType<typeof getChangesRss>>,
+  TError = void | HTTPValidationError | Error,
+>(
+  params?: GetChangesRssParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getChangesRss>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof request>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getChangesRss>>,
+    TError
+  >;
+};
+/**
+ * Subscribe to the 50 most recent model updates as RSS 2.0. Filters apply before selecting updates. Item dates record observation times.
+ * @summary Get Changes Rss
+ */
+export function useGetChangesRss<
+  TData = Awaited<ReturnType<typeof getChangesRss>>,
+  TError = void | HTTPValidationError | Error,
+>(
+  params?: GetChangesRssParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getChangesRss>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof request>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getChangesRss>>,
+    TError
+  >;
+} {
+  const queryOptions = getGetChangesRssQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getChangesRss>>,
+      TError
+    >;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getCompareModelsUrl = (params: CompareModelsParams) => {
   const normalizedParams = new URLSearchParams();
 
@@ -1527,6 +2436,191 @@ export function useGetDeprecations<
     queryKey: DataTag<
       QueryKey,
       Awaited<ReturnType<typeof getDeprecations>>,
+      TError
+    >;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getEstimateCostUrl = (params: EstimateCostParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/v1/estimate?${stringifiedParams}`
+    : `/v1/estimate`;
+};
+
+/**
+ * Estimate one exact listing in USD. Supply disjoint usage counts per request. A null total means that the subtotal is incomplete. No inference is performed.
+ * @summary Estimate Cost
+ */
+export const estimateCost = async (
+  params: EstimateCostParams,
+  options?: Parameters<typeof request>[1],
+): Promise<Estimate> => {
+  return request<Estimate>(getEstimateCostUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getEstimateCostQueryKey = (params?: EstimateCostParams) => {
+  const queryKey = [`/v1/estimate`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof estimateCost>>,
+    Error | HTTPValidationError
+  >;
+};
+
+export const getEstimateCostQueryOptions = <
+  TData = Awaited<ReturnType<typeof estimateCost>>,
+  TError = Error | HTTPValidationError,
+>(
+  params: EstimateCostParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof estimateCost>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof request>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getEstimateCostQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof estimateCost>>> = ({
+    signal,
+  }) => estimateCost(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof estimateCost>>,
+    TError,
+    TData
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof estimateCost>>,
+      TError
+    >;
+  };
+};
+
+export type EstimateCostQueryResult = NonNullable<
+  Awaited<ReturnType<typeof estimateCost>>
+>;
+export type EstimateCostQueryError = Error | HTTPValidationError;
+
+/**
+ * Estimate one exact listing in USD. Supply disjoint usage counts per request. A null total means that the subtotal is incomplete. No inference is performed.
+ * @summary Estimate Cost
+ */
+export function useEstimateCost<
+  TData = Awaited<ReturnType<typeof estimateCost>>,
+  TError = Error | HTTPValidationError,
+>(
+  params: EstimateCostParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof estimateCost>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof estimateCost>>,
+          TError,
+          Awaited<ReturnType<typeof estimateCost>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof request>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof estimateCost>>, TError>;
+};
+/**
+ * Estimate one exact listing in USD. Supply disjoint usage counts per request. A null total means that the subtotal is incomplete. No inference is performed.
+ * @summary Estimate Cost
+ */
+export function useEstimateCost<
+  TData = Awaited<ReturnType<typeof estimateCost>>,
+  TError = Error | HTTPValidationError,
+>(
+  params: EstimateCostParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof estimateCost>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof estimateCost>>,
+          TError,
+          Awaited<ReturnType<typeof estimateCost>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof request>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof estimateCost>>, TError>;
+};
+/**
+ * Estimate one exact listing in USD. Supply disjoint usage counts per request. A null total means that the subtotal is incomplete. No inference is performed.
+ * @summary Estimate Cost
+ */
+export function useEstimateCost<
+  TData = Awaited<ReturnType<typeof estimateCost>>,
+  TError = Error | HTTPValidationError,
+>(
+  params: EstimateCostParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof estimateCost>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof request>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof estimateCost>>, TError>;
+};
+/**
+ * Estimate one exact listing in USD. Supply disjoint usage counts per request. A null total means that the subtotal is incomplete. No inference is performed.
+ * @summary Estimate Cost
+ */
+export function useEstimateCost<
+  TData = Awaited<ReturnType<typeof estimateCost>>,
+  TError = Error | HTTPValidationError,
+>(
+  params: EstimateCostParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof estimateCost>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof request>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof estimateCost>>, TError>;
+} {
+  const queryOptions = getEstimateCostQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof estimateCost>>,
       TError
     >;
   };

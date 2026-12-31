@@ -13,10 +13,10 @@ export function contextThreshold(when: unknown) {
   const bounds = fields(entries[0][1]);
   if (
     bounds.length === 1 &&
-    bounds[0][0] === "gt" &&
+    (bounds[0][0] === "gt" || bounds[0][0] === "gte") &&
     typeof bounds[0][1] === "number"
   )
-    return bounds[0][1];
+    return bounds[0][1] - (bounds[0][0] === "gte" ? 1 : 0);
 }
 
 export function modeSettings(mode: unknown, path = ""): string[] {
@@ -46,16 +46,39 @@ const operators = new Map([
   ["gte", "≥"],
   ["lte", "≤"],
   ["in", "in"],
-  ["not_in", "outside"],
+  ["min_items", "≥"],
 ]);
+function clockBound(value: unknown, op: string) {
+  const [clock] = fields(value);
+  if (clock?.[0] !== "utc_hours") return;
+  const [bound] = fields(clock[1]);
+  if (bound?.[0] === op && typeof bound[1] === "string") return bound[1];
+}
+
 export function condition(when: unknown): string {
   return fields(when)
     .map(([key, value]) => {
-      if (key === "not") return "Except (" + valueText(value) + ")";
-      if (key === "or" && Array.isArray(value))
+      if (key === "not") return "excluding " + valueText(value);
+      if (key === "utc_days") {
+        const days = fields(value)[0]?.[1];
+        if (Array.isArray(days)) {
+          if (days.join(",") === "mon,tue,wed,thu,fri") return "Monday–Friday";
+          if (days.join(",") === "sat,sun") return "Weekends";
+          return days.map(valueText).map(label).join(", ");
+        }
+      }
+      if (key === "utc_hours") return "UTC " + valueText(value);
+      if (key === "holiday" && fields(value)[0]?.[1] === "CN")
+        return "Chinese public holidays";
+      if (key === "any" && Array.isArray(value))
         return "(" + value.map(valueText).join(" or ") + ")";
-      if (key === "and" && Array.isArray(value))
+      if (key === "all" && Array.isArray(value)) {
+        const start = clockBound(value[0], "gte"),
+          end = clockBound(value[1], "lt");
+        if (value.length === 2 && start && end)
+          return start + "–" + end + " UTC";
         return value.map(valueText).join(" and ");
+      }
       if (
         fields(value).length === 1 &&
         fields(value)[0][0] === "equals" &&
@@ -64,7 +87,7 @@ export function condition(when: unknown): string {
         return label(key);
       return (operators.get(key) ?? label(key)) + " " + valueText(value);
     })
-    .join(" and ");
+    .join(" · ");
 }
 
 export function factors(factor: Multiplier["factor"]): string {
@@ -84,7 +107,13 @@ export function factors(factor: Multiplier["factor"]): string {
 
 function factorsByKey(value: unknown): string {
   return fields(value)
-    .map(([key, item]) => label(key) + " ×" + valueText(item))
+    .map(
+      ([key, item]) =>
+        label(key) +
+        (typeof item === "object"
+          ? " " + factorsByKey(item)
+          : " ×" + valueText(item)),
+    )
     .join(", ");
 }
 
@@ -104,9 +133,10 @@ function cacheText(cache: CacheCost, prefix = ""): string[] {
 }
 
 export function charges(
-  rule: Pick<RateOverride, "price" | "reasoning" | "cache">,
+  rule: Pick<RateOverride, "price" | "reasoning" | "cache" | "add">,
 ) {
   return [
+    ...(rule.add != null ? ["+" + price(rule.add)] : []),
     ...(rule.price != null ? [price(rule.price)] : []),
     ...(rule.reasoning != null ? ["reasoning " + price(rule.reasoning)] : []),
     ...(rule.cache ? cacheText(rule.cache) : []),

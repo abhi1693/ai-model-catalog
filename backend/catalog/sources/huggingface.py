@@ -1,0 +1,65 @@
+"""Prices belong to a particular live route on the Hugging Face router."""
+
+from typing import Any
+
+from ..schemas.catalog import Offering, Route
+from ..schemas.pricing import CacheCost, Tariff
+from .feeds import ProviderFeed, json_models
+from .listings import decimal, listing, tokens
+
+URL = "https://router.huggingface.co/v1/models"
+
+
+def parse(data: dict[str, Any]) -> list[Offering]:
+    result = []
+    for item in data["data"]:
+        routes = []
+        for row in item["providers"]:
+            if row["status"] != "live":
+                continue
+            price = row.get("pricing") or {}
+            tariff = None
+            if "input" in price and "output" in price:
+                tariff = Tariff(
+                    rates=tokens(
+                        decimal(price["input"]),
+                        decimal(price["output"]),
+                        CacheCost(
+                            read=price.get("input_cache_read"),
+                            write=price.get("input_cache_write"),
+                        ),
+                    )
+                )
+            routes.append(
+                Route(
+                    id=row["provider"],
+                    context=row.get("context_length") or None,
+                    output_limit=row.get("max_completion_tokens") or None,
+                    tariff=tariff,
+                    source=URL,
+                )
+            )
+        if routes:
+            arch = item["architecture"]
+            result.append(
+                listing(
+                    "huggingface",
+                    "Hugging Face",
+                    URL,
+                    item["id"],
+                    [],
+                    routes=routes,
+                    inputs=arch["input_modalities"],
+                    outputs=arch["output_modalities"],
+                )
+            )
+    return result
+
+
+feed = ProviderFeed(
+    provider="huggingface",
+    name="Hugging Face",
+    url=URL,
+    parse=json_models(parse),
+    allow_directory_prices=False,
+)

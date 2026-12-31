@@ -52,6 +52,13 @@ export function key(model: Offering) {
   return model.provider + "/" + model.upstream_id;
 }
 
+export function sameModelId(model: Offering) {
+  return (
+    model.canonical_id === model.upstream_id ||
+    model.canonical_id === key(model)
+  );
+}
+
 export function modelPath(model: Pick<Offering, "provider" | "upstream_id">) {
   return (
     "/models/" +
@@ -72,13 +79,13 @@ export function describe(model: Offering) {
         price(model.prices.output) +
         " output per million tokens in USD.",
     );
-  else if (model.details?.rates?.length) {
-    const rates = model.details.rates;
+  else if (model.tariff?.rates?.length) {
+    const rates = model.tariff.rates;
     const sameUnit = new Set(rates.map(rateUnit)).size === 1;
     const fees = rates.map(
       (rate) =>
         [
-          price(rate.price),
+          (rate.require_match ? "From " : "") + price(rate.price),
           rate.modality.replaceAll("_", " "),
           rate.direction,
         ].join(" ") + (sameUnit ? "" : " per " + rateUnit(rate)),
@@ -105,7 +112,7 @@ export function describe(model: Offering) {
 }
 
 export function rateUnit(rate: BaseRate) {
-  const unit = rate.unit ?? "token";
+  const unit = (rate.unit ?? "token").replaceAll("_", " ");
   if (rate.quantity === 1) return unit;
   const count =
     rate.quantity === 1_000_000 ? "1M" : rate.quantity.toLocaleString("en-US");

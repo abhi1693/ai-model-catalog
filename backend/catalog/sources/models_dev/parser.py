@@ -4,8 +4,10 @@ import re
 from typing import Any
 
 from ...schemas.catalog import Details, Offering, ProviderInfo, Status
+from ...schemas.pricing import Tariff
+from ...services.tariffs import token_prices
 from .endpoints import ALIASES, CATALOG, PLANS
-from .pricing import rich_rates, token_prices
+from .pricing import rich_rates
 from .schemas import ProviderBlock
 
 
@@ -77,8 +79,6 @@ def offering(info: ProviderInfo, model: dict[str, Any]) -> Offering:
         protocols=model["api"],
         recommended_api=model["recommended_api"],
         modes=model.get("experimental", {}).get("modes", {}),
-        rates=rates,
-        multipliers=cost.get("multipliers", []),
     )
     return Offering(
         provider=info.id,
@@ -100,6 +100,9 @@ def offering(info: ProviderInfo, model: dict[str, Any]) -> Offering:
         inputs=inputs,
         outputs=outputs,
         open_weights=model.get("open_weights"),
+        tariff=Tariff(rates=rates, multipliers=cost.get("multipliers", []))
+        if rates
+        else None,
         prices=token_prices(rates),
         has_rates=bool(rates),
         source=CATALOG,

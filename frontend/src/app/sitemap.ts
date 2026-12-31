@@ -11,6 +11,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/",
     "/providers",
     "/deprecations",
+    "/changes",
     ...Array.from(providers, (id) => "/providers/" + encodeURIComponent(id)),
     ...providers.flatMap((provider) =>
       paths[provider].map((upstream_id) =>

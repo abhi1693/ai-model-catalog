@@ -1,5 +1,6 @@
 """Serve the real catalog for Playwright with fixed upstream HTTP responses."""
 
+import asyncio
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ from catalog.api import application
 from catalog.sources import cerebras, openrouter
 from catalog.sources.models_dev import endpoints
 from catalog.sources.notices import anthropic, gemini, openai
+from tests.market import market
 from tests.notice_fixtures import CLAUDE, GOOGLE
 
 CHAT = "chat-completions"
@@ -72,6 +74,19 @@ def directory():
             },
             "multipliers": [
                 BATCH,
+                {
+                    "when": {"not": {"region": {"equals": "global"}}},
+                    "factor": {"text": "1.10"},
+                },
+                {
+                    "when": {"service_tier": {"equals": "flex"}},
+                    "factor": {
+                        "text": {
+                            "input": {"price": "0.5", "cache": {"read": "0.5"}},
+                            "output": "0.5",
+                        }
+                    },
+                },
                 {"when": {"service_tier": {"equals": "ultrafast"}}, "factor": 2},
             ],
         },
@@ -119,6 +134,7 @@ def directory():
         "gpt-oss-120b",
         "OpenAI GPT OSS",
         canonical_id=GPT_OSS,
+        cost={"text": {"input": {"price": "0.35"}, "output": {"price": "0.75"}}},
         api={
             CHAT: {
                 "base_url": "https://api.cerebras.ai/v1",
@@ -181,7 +197,26 @@ def directory():
                 },
             ),
         ),
-        provider("google", "Google", model("gemini", "Gemini")),
+        provider(
+            "google",
+            "Google",
+            model("gemini", "Gemini"),
+            model(
+                "gemini-2.5-flash-lite",
+                "Gemini 2.5 Flash-Lite",
+                vision=True,
+                capabilities={
+                    "tools": {"supported": True},
+                    "reasoning": {"supported": True},
+                    "structured_output": True,
+                    "batch": True,
+                    "cache": True,
+                    "temperature": True,
+                    "top_k": True,
+                    "top_p": True,
+                },
+            ),
+        ),
         provider("typesafe", "TypeSafe", model("typed", "Typed")),
     ]
     return {item["id"]: item for item in providers}
@@ -199,7 +234,7 @@ def index_entry(item):
     }
 
 
-def upstreams():
+def upstreams(*, previous=False):
     providers = directory()
     entries = {key: index_entry(item) for key, item in providers.items()}
     feeds = {
@@ -242,10 +277,17 @@ def upstreams():
         # Keep more than a full page of results without storing a downloaded catalog.
         openrouter.URL: {
             "data": [
-                {"id": f"test/model-{i}", "name": f"Router {i}"} for i in range(20)
+                {"id": f"test/model-{i}", "name": f"Router {i}"} for i in range(18)
+            ]
+            + [
+                {"id": "test/model:batch", "name": "Router Batch"},
+                {"id": "test/model%3Abatch", "name": "Router Literal Percent"},
             ]
         },
     }
+
+    if previous:
+        feeds[cerebras.URL]["data"][1]["pricing"]["prompt"] = "0.0000005"
 
     def respond(request):
         url = str(request.url)
@@ -261,6 +303,8 @@ def upstreams():
 | Jan 6, 2027 | `gpt-4o` | Deprecated | `gpt-6-luna` | |
 """,
             )
+        if extra := market(url):
+            return extra
         if url not in feeds:
             raise AssertionError(f"Unexpected upstream request to {url}")
         return httpx.Response(200, json=feeds[url])
@@ -271,6 +315,8 @@ def upstreams():
 if __name__ == "__main__":
     with TemporaryDirectory() as snapshots:
         application.DATA = Path(snapshots)
+        application.transport = upstreams(previous=True)
+        asyncio.run(application.collect(application.app))
         application.transport = upstreams()
         uvicorn.run(
             application.app,

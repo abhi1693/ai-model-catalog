@@ -79,6 +79,8 @@ def test_agent_calls(client):
         "get_model",
         "find_replacements",
         "compare_models",
+        "estimate_cost",
+        "list_changes",
     }
     assert all(t["annotations"]["readOnlyHint"] for t in tools)
 

@@ -118,7 +118,7 @@ services:
         - action: rebuild
           path: ./docs/Dockerfile
         - action: rebuild
-          path: ./docs/Dockerfile.dockerignore
+          path: ./.dockerignore
 
 volumes:
   snapshots:

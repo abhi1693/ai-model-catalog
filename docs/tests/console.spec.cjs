@@ -20,6 +20,9 @@ test("Try it sends a direct read, shows a real failure and supports a new lookup
   await send.click();
   await expect(dialog).toContainText("HTTP 404");
   await expect(dialog).toContainText("No matching provider and upstream ID");
+  await dialog.getByRole("link", { name: "Open response" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(send).toBeFocused();
   await dialog.getByLabel(/^provider/).fill("fireworks");
   await model.fill("accounts/fireworks/models/glm-5p3");
   await send.click();
@@ -31,6 +34,14 @@ test("Try it sends a direct read, shows a real failure and supports a new lookup
     "http://127.0.0.1:8114/v1/model?provider=fireworks&upstream_id=accounts%2Ffireworks%2Fmodels%2Fglm-5p3",
   );
   await expect(dialog.locator("pre")).toContainText('"GLM 5.3"');
+  await dialog.getByRole("link", { name: "Open response" }).focus();
+  await page.keyboard.press("Tab");
+  const response = dialog.locator("pre");
+  await expect(response).toBeFocused();
+  await page.keyboard.press("End");
+  await expect
+    .poll(() => response.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Try it" })).toBeFocused();

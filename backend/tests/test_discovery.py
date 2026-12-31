@@ -261,6 +261,26 @@ def test_native_mcp_still_validates_the_host_and_browser_origin(client, monkeypa
         assert response.status_code == expected
 
 
+@pytest.mark.parametrize("port", [3000, 3100, 8100])
+def test_lan_origins_match_the_api_transport(client, port):
+    path = "https://192.168.42.16:8100/v1/search"
+    origin = f"https://192.168.42.16:{port}"
+    valid = client.get(path, headers={"origin": origin})
+    assert valid.status_code == 200
+    assert valid.headers["access-control-allow-origin"] == origin
+    for denied in (
+        origin.replace("https:", "http:"),
+        origin + "/",
+        origin + "?",
+        origin + "#",
+        origin + "@unrelated.example",
+        origin.replace("192.168.", "other@192.168."),
+    ):
+        response = client.get(path, headers={"origin": denied})
+        assert response.status_code == 403
+        assert "access-control-allow-origin" not in response.headers
+
+
 def test_docs_can_read_catalog_data_without_granting_mcp_access(client, monkeypatch):
     path = "/v1/search"
     local = {"host": "192.168.42.16:8100", "origin": "http://192.168.42.16:3100"}

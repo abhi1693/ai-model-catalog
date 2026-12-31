@@ -30,6 +30,8 @@ At these example rates, one request costs **$0.0049**. The amount can change whe
 
 Read `total` and `warnings` together. A **null total** means the catalog could not verify a complete estimate. The `subtotal` covers only the priced lines. Check each line’s source, the rules in `applied` and the execution time in `at`. An explicit zero is a valid price. Keep decimal precision when calculating a bill.
 
+The estimator checks the requested time in UTC. At 00:00 UTC on the [retirement date](./retirements.mdx), estimates stop. You’ll get a warning, no charge lines and a null total. An earlier `at` can still use the published tariff if it covers that time. This evaluates the current rules for that date. It cannot recover a tariff the source has since removed.
+
 ## Choose the right rate
 
 On a full model page, **Pricing** shows the current rates. **Additional rates** groups media and tool charges by billing unit. Check the **Included** column for daily or monthly allowances.
@@ -54,13 +56,25 @@ In this example, a prompt of exactly 272,000 tokens uses the smaller band. At 27
 
 [Get model](/api-reference/models/get-model/) returns one listing in `models`. Use `prices` for comparable text rates in USD per million tokens. A tier starts **above** `above_tokens`. Other billing units appear in `base_rates` on compact results. The price sort places listings without comparable text rates after those with them.
 
-Use `tariff.rates` and `tariff.multipliers` for the complete published rules. Each rate has a modality, direction, quantity and unit. A rate can carry its own source, overrides, cache schedule and multipliers. A matching override can replace the cache table, add a fee or change a rate. Multipliers affect only their named components. When present, `current_rates` and `applied_rules` show the current schedule. Separate `routes` have their own tariffs.
+Check `pricing_status` before using a listing for a quote. A model can have `has_rates: true` because it has a search charge or a priced route.
+
+| Status     | What you can rely on                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `complete` | The standard tariff covers the model type’s core charges. Specific options, tiers and cache operations may still need separate rates. |
+| `partial`  | Some rates are known. Check the available charges, conditions and routes before estimating.                                           |
+| `unknown`  | There are no verified rates for the current selection.                                                                                |
+
+For a chat model, look for `text_input` and `text_output` in `priced_components`. If only image input and web search have prices, both text charges appear in `missing_components`. These lists describe the base offering. An alternative route or price comparison cannot fill a gap.
+
+When `valid_until` is present, recheck the price **at or before** that UTC instant. For example, a quote valid until 01:00 UTC can be reused at 00:59:59 if its inputs still match. At 01:00, request a fresh quote. A source refresh can change a price sooner.
+
+Use `tariff.rates` and `tariff.multipliers` for the complete published rules. Each rate has a modality, direction, quantity and unit. A rate can carry its own source, overrides, cache schedule and multipliers. A matching override can replace the cache table, add a fee or change a rate. When `replace_cache` or `replace_reasoning` is true, discard the prior value for that component, even if the new tier omits it. A missing charge stays unknown. Multipliers affect only their named components. When present, `current_rates` and `applied_rules` show the current schedule. Separate `routes` have their own tariffs.
 
 Audio prices are separate charges in `tariff.rates`. Use the [estimate endpoint](/api-reference/models/estimate-cost/) if your application cannot evaluate every rule.
 
 ## Check sources and changes
 
-The **Source** row in **Model details** identifies the listing. Prices can come from a different source. Select **Sources** below the prices to compare published base prices. A difference signals a value to check. The selected rate and the other source’s rate remain separate. For a timed price, `comparison_basis` identifies the standard rates used for this comparison.
+The **Source** row in **Model details** identifies the listing. Prices can come from a different source. Select **Sources** below the prices to compare published base prices. The table names the reference source and highlights the other sources’ amounts where they disagree. A dash means the source gave no comparable amount. The estimator keeps the selected tariff. For a timed price, `comparison_basis` identifies the standard rates used for this comparison.
 
 Select **Price history** to see when the catalog first saw the listing and how its rates changed. Without JavaScript, the panel links to the listing’s RSS feed and price changes. You can [subscribe to changes](./freshness.mdx#follow-changes) for one listing or a wider selection.
 

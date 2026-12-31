@@ -43,7 +43,7 @@ target-version = ["py312", "py313"]
 
 [tool.isort]
 profile = "black"
-known_first_party = ["catalog", "examples", "tests"]
+known_first_party = ["catalog", "tests"]
 combine_as_imports = true
 
 [tool.ruff.lint]

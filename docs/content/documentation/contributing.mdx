@@ -57,13 +57,13 @@ Check whether readers need to do or understand anything differently. Update the 
 
 The frontend and docs both use Oxlint and Prettier. Run `npm --prefix frontend run lint:fix` for safe lint fixes and `npm --prefix frontend run format` to format files. Replace `frontend` with `docs` for guides, examples and site code. Each `lint` command checks formatting without changing files. The frontend also checks TypeScript rules against the generated client.
 
-For Python, run isort before Black. From `backend/`, use `uv run --locked isort catalog examples tests export_openapi.py ../scripts/sync-provider-icons.py`, then repeat with `black` in place of `isort`. Run all checks from the repository root.
+For Python, run isort before Black. From `backend/`, use `uv run --locked isort catalog tests export_openapi.py ../scripts/sync-provider-icons.py`, then repeat with `black` in place of `isort`. Run all checks from the repository root.
 
 ```bash
 docker compose config -q
 (
   cd backend
-  files=(catalog examples tests export_openapi.py ../scripts/sync-provider-icons.py)
+  files=(catalog tests export_openapi.py ../scripts/sync-provider-icons.py)
   uv run --locked isort --check-only --diff "${files[@]}"
   uv run --locked black --check "${files[@]}"
   uv run --locked flake8 "${files[@]}"

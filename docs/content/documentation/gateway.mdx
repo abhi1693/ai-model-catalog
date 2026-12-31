@@ -2,8 +2,8 @@
 title: "Sync a gateway without a release"
 slug: /gateway/
 sidebar_class_name: doc-gateway
-description: "Import provider files with conditional requests, validate a revision, and try the read-only AI Gateway pricing example."
-sidebar_label: AI Gateway and feeds
+description: "Download changed provider files, verify their checksums and keep serving the last valid prices if a refresh fails."
+sidebar_label: Sync a gateway
 ---
 
 import ServerCode from "@site/src/ServerCode";
@@ -54,43 +54,5 @@ Both the index and provider files also accept `HEAD`. Keep separate cache entrie
 1. Read `providers.cerebras` from the index. Resolve its expected path on the configured API origin. Restrict downloads to provider IDs your integration supports.
 2. Verify the byte count and SHA-256 of the downloaded JSON after HTTP decompression, **before** parsing or reformatting it. Compare them with `bytes` and `sha256`. A mismatch can mean the revision changed between requests. Retry from the index.
 3. Check `schema_version`, `provider.id`, `models.length` against `model_count` and the provider on every listing. Check [source freshness](./freshness.mdx) in the index. Provider files intentionally omit check times.
-4. Accept only tariffs your billing code understands. Keep the unit, modality, tier boundary and currency. Never substitute zero for unknown prices.
+4. Accept only tariffs your billing code understands. Keep the complete `tariff`, its unit, currency and selected route. Reevaluate [pricing conditions](./prices.mdx#choose-the-right-rate) for the time of each request. Never substitute zero for unknown prices.
 5. Swap the validated revision into use as one operation. If any required check fails, retain the last accepted version and report its age. Recheck time-limited corrections even when reusing cached data.
-
-## Try it with AI Gateway
-
-The [read-only Python example](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/examples/gateway_feed.py) fetches the local Cerebras file, validates its digest and pricing sources, then passes compatible prices through [AI Gateway’s parser](https://github.com/abhi1693/ai-gateway/tree/master/backend/price_feeds).
-
-[Start the local catalog](./self-hosting.mdx) on port 8100. With AI Gateway checked out beside this repository and its backend virtual environment installed, run this from the catalog root.
-
-```bash
-(
-  cd backend
-  GATEWAY="$(realpath ../../ai-gateway/backend)"
-  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$GATEWAY" "$GATEWAY/.venv/bin/python" -m examples.gateway_feed
-)
-```
-
-The example prints the Inkling 2 Small table. It translates complete chat token prices with text output and skips listings with additional detailed billing rules. It does not install a background sync job or change live gateway prices, routing or credentials.
-
-## Estimate from a downloaded tariff
-
-To keep conditional rates intact, use `estimate_from_feed` in the catalog backend. This example verifies the provider file, checks the relevant sources and applies the same workload rules as the estimate endpoint. Run it from `backend/` with `uv run --locked python`.
-
-```python
-import httpx
-
-from catalog.schemas.estimates import Workload
-from examples.gateway_feed import estimate_from_feed
-
-with httpx.Client(base_url="http://127.0.0.1:8100", timeout=30) as client:
-    result = estimate_from_feed(
-        client, "cerebras", "inkling-2-small",
-        Workload(input_tokens=10000, output_tokens=2000),
-    )
-if result.total is None:
-    raise ValueError(result.warnings)
-print(result.total, result.currency)
-```
-
-Keep the complete `tariff` and any selected route when importing rates. A saved text price can outlive its time window. Reevaluate [pricing conditions](./prices.mdx#choose-the-right-rate) for the execution time before using it.

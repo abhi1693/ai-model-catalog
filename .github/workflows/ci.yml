@@ -23,7 +23,7 @@ jobs:
       uv-version: '0.14.0'
       sync-command: uv sync --locked --no-build
       lint-command: |
-        files=(catalog examples tests export_openapi.py ../scripts/sync-provider-icons.py)
+        files=(catalog tests export_openapi.py ../scripts/sync-provider-icons.py)
         uv run --locked isort --check-only --diff "${files[@]}"
         uv run --locked black --check "${files[@]}"
         uv run --locked flake8 "${files[@]}"

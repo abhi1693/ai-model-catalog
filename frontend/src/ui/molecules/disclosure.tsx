@@ -2,7 +2,6 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-// The browser owns expansion, including clicks before React is ready.
 export function Disclosure({
   group,
   title,
@@ -15,8 +14,11 @@ export function Disclosure({
   const ref = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState<boolean>();
   useEffect(() => setOpen(ref.current?.open), []);
+  // An early click legitimately changes the native open attribute before
+  // hydration. Read it on mount and keep checking the summary and contents.
   return (
     <details
+      suppressHydrationWarning
       name={group}
       ref={ref}
       onToggle={(event) => setOpen(event.currentTarget.open)}

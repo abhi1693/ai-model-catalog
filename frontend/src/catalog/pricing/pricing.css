@@ -249,7 +249,11 @@
   gap: 4px;
   width: fit-content;
 }
+.source-check .publication time {
+  white-space: nowrap;
+}
 .source-check span {
+  display: block;
   font-size: 11.5px;
   color: var(--muted);
   font-weight: 420;

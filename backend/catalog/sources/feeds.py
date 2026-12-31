@@ -1,9 +1,9 @@
 """Source contracts. Each adapter owns its format and exact upstream identities."""
 
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import TypedDict
@@ -11,14 +11,17 @@ from typing import TypedDict
 import httpx
 
 from ..schemas.catalog import Catalog, Offering, Source
+from ..schemas.pricing import Tariff
 from ..schemas.snapshots import (
     Announcements,
     Notice,
+    RateSheet,
     ReferenceBook,
     ReferencePrice,
     Snapshot,
 )
-from .cache import download
+from .cache import REVISION, download
+from .lifecycle import NOTICE_REVISION, retain_notices
 
 type DirectoryLoader = Callable[
     [httpx.AsyncClient, Path, frozenset[str]], Awaitable[Catalog]
@@ -48,7 +51,12 @@ class ProviderFeed:
     allow_directory_prices: bool = True
     text_model_type: str | None = None
     pricing_only: bool = False
-    notices: Callable[[bytes], dict[str, Notice]] | None = None
+    inventory_only: bool = False
+    revision: int = REVISION
+    price_keys: Callable[[bytes], dict[str, str]] | None = None
+    notices: Callable[[bytes, list[Offering]], Mapping[str, Notice | None]] | None = (
+        None
+    )
 
     async def fetch(
         self, client: httpx.AsyncClient, path: Path
@@ -57,7 +65,19 @@ class ProviderFeed:
             return Snapshot(
                 checked_at=datetime.now(UTC),
                 models=self.parse(body),
-                notices=self.notices(body) if self.notices else {},
+                price_keys=self.price_keys(body) if self.price_keys else {},
+            )
+
+        def reconcile(
+            current: Snapshot, previous: Snapshot | None, body: bytes
+        ) -> None:
+            assert self.notices is not None
+            current.notices = retain_notices(
+                path,
+                self.provider,
+                self.url,
+                previous,
+                self.notices(body, current.models),
             )
 
         def validate(snapshot: Snapshot) -> None:
@@ -80,6 +100,35 @@ class ProviderFeed:
             parse,
             Snapshot,
             validate=validate,
+            reconcile=reconcile if self.notices else None,
+            revision=(
+                max(self.revision, NOTICE_REVISION) if self.notices else self.revision
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class RateFeed:
+    """A separate provider price list can fill missing tariffs for known API IDs."""
+
+    provider: str
+    name: str
+    url: str
+    parse: Callable[[bytes], dict[str, Tariff]]
+
+    async def fetch(
+        self, client: httpx.AsyncClient, path: Path
+    ) -> tuple[Source, RateSheet | None]:
+        def parse(body: bytes) -> RateSheet:
+            return RateSheet(checked_at=datetime.now(UTC), tariffs=self.parse(body))
+
+        return await download(
+            client,
+            path / "sheets",
+            self.name,
+            self.url,
+            parse,
+            RateSheet,
         )
 
 
@@ -88,16 +137,40 @@ class ComparisonFeed:
     name: str
     url: str
     parse: Callable[[bytes], list[ReferencePrice]]
+    published_on: Callable[[bytes], date] | None = None
 
     async def fetch(
         self, client: httpx.AsyncClient, path: Path
     ) -> tuple[Source, ReferenceBook | None]:
         def parse(body: bytes) -> ReferenceBook:
-            return ReferenceBook(checked_at=datetime.now(UTC), entries=self.parse(body))
+            return ReferenceBook(
+                checked_at=datetime.now(UTC),
+                entries=self.parse(body),
+                published_on=self.published_on(body) if self.published_on else None,
+            )
 
-        return await download(
-            client, path / "references", self.name, self.url, parse, ReferenceBook
+        def reconcile(
+            data: ReferenceBook, prior: ReferenceBook | None, _body: bytes
+        ) -> None:
+            published = data.published_on
+            if published and (
+                published > data.checked_at.date()
+                or (prior and prior.published_on and published < prior.published_on)
+            ):
+                raise ValueError("Unexpected price publication date")
+
+        source, book = await download(
+            client,
+            path / "references",
+            self.name,
+            self.url,
+            parse,
+            ReferenceBook,
+            reconcile=reconcile,
         )
+        if book:
+            source.published_on = book.published_on
+        return source, book
 
 
 @dataclass(frozen=True)
@@ -111,6 +184,13 @@ class NoticeFeed:
     async def fetch(
         self, client: httpx.AsyncClient, path: Path
     ) -> tuple[Source, Announcements | None]:
+        def reconcile(
+            current: Announcements, previous: Announcements | None, _body: bytes
+        ) -> None:
+            current.notices = retain_notices(
+                path, self.provider, self.url, previous, current.notices
+            )
+
         def parse(body: bytes) -> Announcements:
             return Announcements(
                 checked_at=datetime.now(UTC), notices=self.parse(body.decode())
@@ -124,4 +204,6 @@ class NoticeFeed:
             parse,
             Announcements,
             document_url=self.document_url,
+            revision=NOTICE_REVISION,
+            reconcile=reconcile,
         )

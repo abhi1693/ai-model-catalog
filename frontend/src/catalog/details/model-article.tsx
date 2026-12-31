@@ -84,7 +84,8 @@ export function ModelArticle({
             )}
             {m.notice_source && (
               <a href={m.notice_source} rel="noreferrer" target="_blank">
-                Deprecation notice <ExternalLink size={12} />
+                {m.notice_retained ? "Earlier notice" : "Deprecation notice"}{" "}
+                <ExternalLink size={12} />
               </a>
             )}
           </div>

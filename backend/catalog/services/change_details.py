@@ -1,15 +1,18 @@
 """Short, unit-aware descriptions shared by the change log and the RSS reader."""
 
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from urllib.parse import urlsplit
 
 from ..schemas.catalog import Route
 from ..schemas.changes import ChangeDetail, ChangeState, ChangeValue, Kind
 from ..schemas.pricing import (
     CacheRates,
+    ComparisonField,
     Condition,
     Multiplier,
+    PriceEvidence,
     Rate,
     RateOverride,
     Tariff,
@@ -22,10 +25,11 @@ def money(number: Decimal) -> str:
 
 
 def unit_label(rate: Rate) -> str:
+    unit = rate.unit.replace("megapixel_second", "megapixel-second").replace("_", " ")
     if rate.quantity == 1:
-        return "per " + rate.unit
+        return "per " + unit
     size = "1M" if rate.quantity == 1000000 else f"{rate.quantity:,}"
-    return f"per {size} {rate.unit}" + ("es" if rate.unit == "search" else "s")
+    return f"per {size} {unit}" + ("es" if rate.unit == "search" else "s")
 
 
 type Amounts = dict[tuple[str, str | None], str]
@@ -100,9 +104,15 @@ def amounts(table: Tariff | None) -> Amounts:
     for rate in table.rates:
         unit = unit_label(rate)
         prefix = (
-            "" if rate.modality == "text" else rate.modality.replace("_", " ") + " "
+            ""
+            if rate.modality in ("text", "request")
+            else rate.modality.replace("_", " ") + " "
         )
-        charge = (prefix + rate.direction).capitalize()
+        charge = (
+            "Song generation"
+            if rate.unit == "song"
+            else (prefix + rate.direction).capitalize()
+        )
         components: list[Rate | RateOverride] = [rate, *rate.overrides]
         for item in components:
             if isinstance(item, Rate):
@@ -196,6 +206,23 @@ def route_change(
     )
 
 
+def unit_change(before: Tariff | None, after: Tariff | None) -> ChangeDetail | None:
+    """Pair a single unchanged fee across units without comparing unlike quantities."""
+    if not before or not after or len(before.rates) != 1 or len(after.rates) != 1:
+        return None
+    old, new = before.rates[0], after.rates[0]
+    if old.require_match or old.unit == new.unit:
+        return None
+    if old.model_copy(update={"unit": new.unit}) != new:
+        return None
+    return ChangeDetail(
+        kind="price",
+        label="Billing unit",
+        before=f"{money(old.price)} {unit_label(old)}",
+        after=f"{money(new.price)} {unit_label(new)}",
+    )
+
+
 def rate_changes(
     before: ChangeState, after: ChangeState, kind: Kind
 ) -> list[ChangeDetail]:
@@ -216,6 +243,12 @@ def rate_changes(
         ChangeDetail(kind=kind, **value.model_dump())
         for value in changed_values(prices(before), prices(after))
     ]
+    if (
+        kind == "price"
+        and len(results) == 2
+        and (change := unit_change(before.tariff, after.tariff))
+    ):
+        results = [change]
     routes = {r.id: r for r in before.routes}
     latest = {r.id: r for r in after.routes}
     for route in sorted(routes.keys() | latest.keys()):
@@ -234,15 +267,85 @@ def source_host(url: str | None) -> str | None:
     return urlsplit(url).hostname
 
 
+type Conflict = dict[ComparisonField, Decimal | None]
+
+
+def disagreement(previous: Conflict | None, current: Conflict | None) -> str | None:
+    """Only report new, changed or resolved disagreements."""
+    if not current:
+        if not previous:
+            return None
+        return "Disagreement resolved" if current is not None else "Removed"
+    # A recorded verdict can lack amounts. Adding them is not a new conflict.
+    if (
+        previous
+        and previous.keys() == current.keys()
+        and all(
+            previous[key] is None or value is None or previous[key] == value
+            for key, value in current.items()
+        )
+    ):
+        return None
+    labels = [
+        key.replace("_", " ") + (f" {money(value)}" if value is not None else "")
+        for key, value in current.items()
+    ]
+    unit = " per 1M tokens" if any(v is not None for v in current.values()) else ""
+    return "Different " + ", ".join(labels) + unit
+
+
+def comparison_index(state: ChangeState) -> dict[str, Conflict]:
+    """Ignore binary conversion noise in archived comparison amounts."""
+    result: dict[str, Conflict] = {}
+    with localcontext(prec=15) as context:
+        for row in state.comparisons:
+            fields: Conflict = {}
+            for key in row.differences:
+                value: Decimal | None = (
+                    getattr(row, key) if isinstance(row, PriceEvidence) else None
+                )
+                if value is None:
+                    fields[key] = None
+                    continue
+                amount = context.plus(value)
+                base: Decimal | None = getattr(state.prices, key, None)
+                # A scheduled rate can match a reference despite a different base.
+                if base is None or value == base or amount != context.plus(base):
+                    fields[key] = amount
+            result[row.source] = fields
+    return result
+
+
+def comparison_changes(
+    before: ChangeState, after: ChangeState
+) -> Iterator[tuple[str, str]]:
+    previous = comparison_index(before)
+    current = comparison_index(after)
+    for url in sorted(previous.keys() | current.keys()):
+        message = disagreement(previous.get(url), current.get(url))
+        if message:
+            yield url, message
+
+
 def describe(
-    kinds: list[Kind], before: ChangeState | None, after: ChangeState
+    kinds: Sequence[Kind],
+    before: ChangeState | None,
+    after: ChangeState,
+    sources: Mapping[str, str],
 ) -> list[ChangeDetail]:
     if not before:
-        return [
-            ChangeDetail(
-                kind="listed", label="New model", after=after.status.capitalize()
-            )
+        initial = [
+            ChangeDetail(kind="listed", label="Status", after=after.status.capitalize())
         ]
+        if after.retirement:
+            initial.append(
+                ChangeDetail(
+                    kind="listed",
+                    label="Retirement",
+                    after=after.retirement.isoformat(),
+                )
+            )
+        return initial
     result = []
     for kind in kinds:
 
@@ -306,26 +409,8 @@ def describe(
             ):
                 a, b = source_host(left), source_host(right)
                 add(name, a if a != b else left, b if a != b else right)
-            refs = {c.source: c for c in before.comparisons}
-            other = {c.source: c for c in after.comparisons}
-            for url in sorted(refs.keys() | other.keys()):
-                if refs.get(url) != other.get(url):
-                    result.append(
-                        ChangeDetail(
-                            kind=kind,
-                            label=(urlsplit(url).hostname or url) + " comparison",
-                            after=(
-                                "Removed"
-                                if url not in other
-                                else (
-                                    "Different "
-                                    + ", ".join(other[url].differences).replace(
-                                        "_", " "
-                                    )
-                                    if other[url].differences
-                                    else "Base prices match"
-                                )
-                            ),
-                        )
-                    )
+            for url, message in comparison_changes(before, after):
+                host = (source_host(url) or url).removeprefix("www.")
+                feed_label = sources.get(url, host) + " comparison"
+                result.append(ChangeDetail(kind=kind, label=feed_label, after=message))
     return result

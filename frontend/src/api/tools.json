@@ -370,6 +370,14 @@
           "title": "Output Tokens",
           "type": "integer"
         },
+        "pages": {
+          "default": 0,
+          "description": "Document pages processed per request.",
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Pages",
+          "type": "integer"
+        },
         "protocol": {
           "default": "default",
           "maxLength": 96,
@@ -413,7 +421,7 @@
         },
         "requests": {
           "default": 1,
-          "description": "Number of identical requests. All other quantities are per request.",
+          "description": "Number of identical requests. For per-song pricing, count one request per song. All other quantities are per request.",
           "maximum": 1000000,
           "minimum": 1,
           "title": "Requests",
@@ -576,6 +584,14 @@
           "title": "Video Input Tokens",
           "type": "integer"
         },
+        "video_megapixel_seconds": {
+          "default": 0,
+          "description": "Billable output megapixels multiplied by video duration in seconds, per generation.",
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Video Megapixel Seconds",
+          "type": "number"
+        },
         "video_output_tokens": {
           "default": 0,
           "maximum": 1000000000000,
@@ -637,7 +653,7 @@
     "name": "estimate_cost"
   },
   "findReplacements": {
-    "description": "Check an exact offering's retirement date, documented replacements and source notice.",
+    "description": "Look up an exact ID\u2019s retirement date and replacements, including documented removals.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

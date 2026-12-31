@@ -8,6 +8,7 @@ from ..schemas.catalog import Offering, Source
 from ..schemas.estimates import Charge, Estimate, Workload
 from ..schemas.pricing import Condition, Direction, Modality, Rate, Unit
 from .conditions import attributes, dimensions, matched_dimensions
+from .schedule import price_window
 from .tariffs import resolve
 
 
@@ -19,7 +20,7 @@ class Component(NamedTuple):
     prior: int | None = None
 
 
-def components(work: Workload) -> dict[str, Component]:
+def components(work: Workload, *, per_song: bool) -> dict[str, Component]:
     """Keep cached, reasoning and regular tokens disjoint and quotas per meter."""
     return {
         "input_tokens": Component("text", "input", "token", work.input_tokens),
@@ -58,6 +59,7 @@ def components(work: Workload) -> dict[str, Component]:
         "output_characters": Component(
             "text", "output", "character", work.output_characters
         ),
+        "pages": Component("document", "input", "page", work.pages),
         "input_images": Component("image", "input", "image", work.input_images),
         "images": Component("image", "output", "image", work.images),
         "megapixels": Component("image", "output", "megapixel", work.megapixels),
@@ -93,6 +95,9 @@ def components(work: Workload) -> dict[str, Component]:
         "video_input_seconds": Component(
             "video", "input", "second", work.video_input_seconds
         ),
+        "video_megapixel_seconds": Component(
+            "video", "output", "megapixel_second", work.video_megapixel_seconds
+        ),
         "video_seconds": Component("video", "output", "second", work.video_seconds),
         "video_tokens": Component("video", "request", "token", work.video_tokens),
         "video_session_seconds": Component(
@@ -121,7 +126,9 @@ def components(work: Workload) -> dict[str, Component]:
             "rerank", "request", "search_unit", work.search_units
         ),
         "tool_calls": Component("tool", "request", "request", work.tool_calls),
-        "requests": Component("request", "request", "request", work.requests),
+        "requests": Component(
+            "request", "request", "song" if per_song else "request", work.requests
+        ),
     }
 
 
@@ -149,6 +156,26 @@ def component_price(component: str, rate: Rate, work: Workload) -> Decimal | Non
 
 def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate:
     instant = (work.at or datetime.now(UTC)).astimezone(UTC)
+    retirement = model.retirement
+    if (retirement and instant.date() >= retirement) or (
+        retirement is None and model.status == "retired"
+    ):
+        reason = (
+            f"No estimate is available from the retirement date, {retirement} at 00:00 UTC."
+            if retirement
+            else "This offering is retired. Its retirement date is unknown."
+        )
+        return Estimate(
+            provider=model.provider,
+            upstream_id=model.upstream_id,
+            at=instant,
+            sources=sources,
+            applied=[],
+            lines=[],
+            subtotal=Decimal(0),
+            total=None,
+            warnings=[reason],
+        )
     attrs = attributes(work, instant)
     lines: list[Charge] = []
     applied: list[Condition] = []
@@ -192,7 +219,9 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     tariff = model.tariff
     rules = tariff.multipliers if tariff else []
     rates = tariff.rates if tariff else []
-    if model.access != "api" or model.status in {"retired", "missing"}:
+    if model.pricing_status == "variable":
+        warnings.append("Variable pricing depends on the model selected by the router.")
+    if model.access != "api" or model.status == "missing":
         warnings.append("No billable API offering.")
     if tariff:
         if (tariff.effective_from and instant.date() < tariff.effective_from) or (
@@ -232,9 +261,8 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     selectors = {key for r in rates for o in r.overrides for key in dimensions(o.when)}
     selectors.update(key for rule in rules for key in dimensions(rule.when))
     used: set[str] = set()
-    for component, (modality, direction, unit, quantity_used, prior) in components(
-        work
-    ).items():
+    usage = components(work, per_song=("request", "request", "song") in by_key)
+    for component, (modality, direction, unit, quantity_used, prior) in usage.items():
         if not quantity_used:
             continue
         units = Decimal(str(quantity_used))
@@ -356,5 +384,6 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
         lines=lines,
         subtotal=subtotal,
         total=None if warnings else subtotal,
+        valid_until=None if warnings else price_window(model, instant)[1],
         warnings=warnings,
     )

@@ -16,6 +16,7 @@
           },
           "modality": {
             "enum": [
+              "document",
               "text",
               "audio",
               "image",
@@ -49,6 +50,8 @@
           "unit": {
             "default": "token",
             "enum": [
+              "page",
+              "megapixel_second",
               "token",
               "character",
               "image",
@@ -57,6 +60,7 @@
               "minute",
               "search",
               "request",
+              "song",
               "search_unit",
               "grounded_prompt",
               "hour",
@@ -533,6 +537,7 @@
               ],
               "type": "string"
             },
+            "minItems": 1,
             "title": "Kinds",
             "type": "array"
           },
@@ -719,7 +724,14 @@
           },
           "comparisons": {
             "items": {
-              "$ref": "#/components/schemas/PriceEvidence"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PriceEvidence"
+                },
+                {
+                  "$ref": "#/components/schemas/ComparisonSummary"
+                }
+              ]
             },
             "title": "Comparisons",
             "type": "array"
@@ -970,6 +982,48 @@
           "source"
         ],
         "title": "Charge",
+        "type": "object"
+      },
+      "ComparisonSummary": {
+        "additionalProperties": false,
+        "description": "Historic comparisons can record the outcome without publishing the amounts.",
+        "properties": {
+          "compared": {
+            "items": {
+              "enum": [
+                "input",
+                "output",
+                "cache_read"
+              ],
+              "type": "string"
+            },
+            "title": "Compared",
+            "type": "array"
+          },
+          "differences": {
+            "items": {
+              "enum": [
+                "input",
+                "output",
+                "cache_read"
+              ],
+              "type": "string"
+            },
+            "title": "Differences",
+            "type": "array"
+          },
+          "source": {
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "compared",
+          "differences"
+        ],
+        "title": "ComparisonSummary",
         "type": "object"
       },
       "ContextRate": {
@@ -1364,6 +1418,19 @@
             "minLength": 1,
             "title": "Upstream Id",
             "type": "string"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner.",
+            "title": "Valid Until"
           },
           "warnings": {
             "items": {
@@ -1854,6 +1921,15 @@
             ],
             "title": "Metadata Source"
           },
+          "missing_components": {
+            "description": "Core charges without a known applicable rate.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Missing Components",
+            "type": "array"
+          },
           "model_type": {
             "anyOf": [
               {
@@ -1870,6 +1946,25 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "notice_last_seen": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last verified time of a retained notice, when known.",
+            "title": "Notice Last Seen"
+          },
+          "notice_retained": {
+            "default": false,
+            "description": "The last official notice is absent or incomplete in the latest source.",
+            "title": "Notice Retained",
+            "type": "boolean"
           },
           "notice_source": {
             "anyOf": [
@@ -1946,6 +2041,15 @@
             ],
             "title": "Price Source"
           },
+          "priced_components": {
+            "description": "Base charges on this offering, excluding alternative routes and comparison sources.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Priced Components",
+            "type": "array"
+          },
           "prices": {
             "anyOf": [
               {
@@ -1955,6 +2059,18 @@
                 "type": "null"
               }
             ]
+          },
+          "pricing_status": {
+            "default": "unknown",
+            "description": "Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.",
+            "enum": [
+              "complete",
+              "partial",
+              "unknown",
+              "variable"
+            ],
+            "title": "Pricing Status",
+            "type": "string"
           },
           "provider": {
             "minLength": 1,
@@ -2043,6 +2159,19 @@
             "minLength": 1,
             "title": "Upstream Id",
             "type": "string"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner.",
+            "title": "Valid Until"
           }
         },
         "required": [
@@ -2181,7 +2310,7 @@
       },
       "PriceEvidence": {
         "additionalProperties": false,
-        "description": "Standard text charges per million tokens from a separate source.",
+        "description": "A comparison against a separate source's standard USD text charges.",
         "properties": {
           "cache_read": {
             "anyOf": [
@@ -2521,6 +2650,7 @@
           },
           "modality": {
             "enum": [
+              "document",
               "text",
               "audio",
               "image",
@@ -2591,6 +2721,8 @@
           "unit": {
             "default": "token",
             "enum": [
+              "page",
+              "megapixel_second",
               "token",
               "character",
               "image",
@@ -2599,6 +2731,7 @@
               "minute",
               "search",
               "request",
+              "song",
               "search_unit",
               "grounded_prompt",
               "hour",
@@ -2667,6 +2800,12 @@
           "replace_cache": {
             "default": false,
             "title": "Replace Cache",
+            "type": "boolean"
+          },
+          "replace_reasoning": {
+            "default": false,
+            "description": "When true, a missing reasoning price clears the previous rate.",
+            "title": "Replace Reasoning",
             "type": "boolean"
           },
           "when": {
@@ -2803,6 +2942,25 @@
       "ReplacementInfo": {
         "additionalProperties": false,
         "properties": {
+          "notice_last_seen": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last verified time of a retained notice, when known.",
+            "title": "Notice Last Seen"
+          },
+          "notice_retained": {
+            "default": false,
+            "description": "The last official notice is absent or incomplete in the latest source.",
+            "title": "Notice Retained",
+            "type": "boolean"
+          },
           "notice_source": {
             "anyOf": [
               {
@@ -3001,6 +3159,19 @@
             "title": "Name",
             "type": "string"
           },
+          "published_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upstream publication date when the source declares one.",
+            "title": "Published On"
+          },
           "stale": {
             "title": "Stale",
             "type": "boolean"
@@ -3065,6 +3236,15 @@
             ],
             "title": "Input Usd Per Million"
           },
+          "missing_components": {
+            "description": "Core charges without a known applicable rate.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Missing Components",
+            "type": "array"
+          },
           "model_type": {
             "anyOf": [
               {
@@ -3094,10 +3274,44 @@
             ],
             "title": "Output Usd Per Million"
           },
+          "priced_components": {
+            "description": "Base charges on this offering, excluding alternative routes and comparison sources.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Priced Components",
+            "type": "array"
+          },
+          "pricing_status": {
+            "default": "unknown",
+            "description": "Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.",
+            "enum": [
+              "complete",
+              "partial",
+              "unknown",
+              "variable"
+            ],
+            "title": "Pricing Status",
+            "type": "string"
+          },
           "provider": {
             "minLength": 1,
             "title": "Provider",
             "type": "string"
+          },
+          "retirement": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Provider retirement date, effective from 00:00 UTC when known.",
+            "title": "Retirement"
           },
           "source": {
             "minLength": 1,
@@ -3119,6 +3333,19 @@
             "minLength": 1,
             "title": "Upstream Id",
             "type": "string"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner.",
+            "title": "Valid Until"
           }
         },
         "required": [
@@ -4296,6 +4523,20 @@
             }
           },
           {
+            "description": "Document pages processed per request.",
+            "in": "query",
+            "name": "pages",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Document pages processed per request.",
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Pages",
+              "type": "integer"
+            }
+          },
+          {
             "in": "query",
             "name": "input_images",
             "required": false,
@@ -4412,6 +4653,20 @@
               "maximum": 1000000000,
               "minimum": 0,
               "title": "Video Seconds",
+              "type": "number"
+            }
+          },
+          {
+            "description": "Billable output megapixels multiplied by video duration in seconds, per generation.",
+            "in": "query",
+            "name": "video_megapixel_seconds",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Billable output megapixels multiplied by video duration in seconds, per generation.",
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Video Megapixel Seconds",
               "type": "number"
             }
           },
@@ -4703,13 +4958,13 @@
             }
           },
           {
-            "description": "Number of identical requests. All other quantities are per request.",
+            "description": "Number of identical requests. For per-song pricing, count one request per song. All other quantities are per request.",
             "in": "query",
             "name": "requests",
             "required": false,
             "schema": {
               "default": 1,
-              "description": "Number of identical requests. All other quantities are per request.",
+              "description": "Number of identical requests. For per-song pricing, count one request per song. All other quantities are per request.",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Requests",
@@ -5489,7 +5744,7 @@
     },
     "/v1/replacements": {
       "get": {
-        "description": "Check an exact offering's retirement date, documented replacements and source notice.",
+        "description": "Look up an exact ID\u2019s retirement date and replacements, including documented removals.",
         "operationId": "findReplacements",
         "parameters": [
           {

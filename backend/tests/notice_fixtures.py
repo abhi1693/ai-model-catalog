@@ -30,3 +30,47 @@ GOOGLE = """
 <table><tr><th>Agent</th><th>Release date</th><th>Shutdown date</th><th>Recommended replacement</th></tr>
 <tr><td>`agent`</td><td></td><td>June 6, 2028</td><td>`next`</td></tr></table>
 """
+
+MISTRAL = """
+## Featured models
+- [Feature](/models/other.md) (`unverified`)
+## Generalist models
+- [Example](/models/current.md) (v1 · `current`, `current-latest` · 2K context): Try `not-an-id`.
+- [Local weights](/models/local.md) (v1): no hosted API
+## OCR models
+- [Document](/models/doc.md) (`mistral-ocr-test`): extractor
+## Audio models
+- [Transcribe](/models/transcribe.md) (`voxtral-mini-transcribe-3`): Speech
+- [Synthesize](/models/speak.md) (`voxtral-mini-tts-3`): Voice
+## Deprecated & retired models
+| Model | Version | API | Deprecation | Retirement | Alternative |
+| --- | --- | --- | --- | --- | --- |
+| [Old](/models/old.md) | v0 | `mistral-medium-3-5`, `older-latest` | 2025-01-01 | 2099-06-01 | [Example](/models/current.md) |
+| [Speech](/models/stt.md) | v0 | `voxtral-mini-2602` | 2025-01-01 | 2099-06-01 | - |
+| [Voice](/models/tts.md) | v0 | `voxtral-mini-tts-2603` | 2025-01-01 | 2099-06-01 | - |
+| [Expired](/models/gone.md) | v0 | `gone` | 2024-01-01 | 2025-06-01 | - |
+| [Offline](/models/offline.md) | v0 | - | - | - | - |
+"""
+GROQ = """
+| Deprecated Model | Shutdown Date | Recommended Replacement Model ID |
+| --- | --- | --- |
+| org/old | 08/16/25 | org/new or alt/model |
+| legacy | 1/6/25 | — |
+"""
+TOGETHER = """
+## Scheduled deprecations
+| Removal date | Model | Recommended replacement | Supported by on-demand dedicated endpoints |
+| --- | --- | --- | --- |
+| 2025-09-14 | `Lab/Old` | | No |
+| 2099-09-10 | `Lab/Next` | `Lab/Current` | Yes |
+## Deprecation history
+### Inference
+| Removal date | Model | Supported by on-demand dedicated endpoints |
+| --- | --- | --- |
+| 2025-09-15 | `Lab/Old` | No |
+| **Notes on model support:** | | |
+### Fine-tuning
+| Removal date | Model | Suggested replacement |
+| --- | --- | --- |
+| 2025-08-12 | `Lab/Next` | None |
+"""

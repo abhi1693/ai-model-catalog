@@ -8,8 +8,8 @@ from mcp import types
 
 from catalog.api import application as api
 from catalog.api.origins import local_address
-from catalog.schemas.catalog import Catalog
-from catalog.schemas.discovery import Page, ReplacementInfo
+from catalog.schemas.catalog import Catalog, ReplacementInfo
+from catalog.schemas.discovery import Page
 
 
 @pytest.fixture
@@ -402,3 +402,69 @@ def test_allow_exact_lan_network_boundaries(host: str) -> None:
 )
 def test_reject_addresses_outside_the_lan_ranges(host: str) -> None:
     assert local_address(host + ":3000") is None
+
+
+def test_removed_offerings_keep_their_exact_replacement_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from catalog.sources.documents import mistral
+    from catalog.sources.notices import groq, together
+    from tests.notice_fixtures import GROQ, MISTRAL, TOGETHER
+
+    documents = {
+        groq.feed.document_url: GROQ,
+        together.feed.document_url: TOGETHER,
+        mistral.URL: MISTRAL,
+    }
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        content = documents.get(str(request.url))
+        return httpx.Response(200, text=content) if content else httpx.Response(503)
+
+    monkeypatch.setattr(api, "DATA", tmp_path)
+    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
+    with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        records: list[tuple[str, str, str, list[str], str]] = [
+            ("groq", "org/old", "2025-08-16", ["org/new", "alt/model"], groq.URL),
+            ("mistral", "gone", "2025-06-01", [], mistral.URL),
+            ("together", "Lab/Old", "2025-09-15", [], together.URL),
+            ("together", "Lab/Next", "2099-09-10", ["Lab/Current"], together.URL),
+        ]
+        for provider, key, retired, alternatives, source in records:
+            params = {"provider": provider, "upstream_id": key}
+            lookup = client.get("/v1/replacements", params=params)
+            assert lookup.status_code == 200, lookup.text
+            body = lookup.json()
+            assert body["retirement"] == retired
+            assert body["status"] == ("deprecated" if key == "Lab/Next" else "retired")
+            assert body["replacements"] == alternatives
+            assert body["notice_source"] == source
+            assert [s["url"] for s in body["sources"]] == [source]
+            assert (
+                rpc(
+                    client,
+                    "tools/call",
+                    {"name": "find_replacements", "arguments": params},
+                )["structuredContent"]
+                == body
+            )
+            assert client.get("/v1/model", params=params).status_code == 404
+            assert (
+                client.get(
+                    "/v1/search", params={"provider": provider, "q": key}
+                ).json()["total"]
+                == 0
+            )
+        for provider, key in (("groq", "org/OLD"), ("together", "org/old")):
+            assert (
+                client.get(
+                    "/v1/replacements",
+                    params={"provider": provider, "upstream_id": key},
+                ).status_code
+                == 404
+            )
+        assert "removed_notices" not in client.get("/v1/catalog.json").json()
+        assert (
+            "removed_notices" not in client.get("/v1/schema.json").json()["properties"]
+        )

@@ -1,5 +1,6 @@
 import { RateNotes } from "./evidence";
 import { CostCalculator } from "./calculator";
+import { nextPriceCheck } from "./expiry";
 import { Skeleton } from "../../ui/atoms/skeleton";
 import { RetryMessage } from "../../ui/molecules/retry-message";
 import {
@@ -9,7 +10,7 @@ import {
   type Rate,
   useGetModel,
 } from "../../api/catalog";
-import { label, price, rateUnit } from "../format";
+import { label, missingRates, price, rateLabel, rateUnit } from "../format";
 import { contextThreshold } from "../rules";
 
 function timeRates(write?: CacheRatesWrite) {
@@ -225,7 +226,7 @@ function MediaPricing({
     const unit = rateUnit(rate);
     groups.set(unit, [...(groups.get(unit) ?? []), rate]);
     return Array.from(rateFees(rate), ([name, value]) => ({
-      name: label(rate.modality) + " " + name.toLowerCase(),
+      name: rateLabel(rate, name),
       value,
     }));
   });
@@ -279,7 +280,12 @@ export function ModelPricing({
   const needed = compact && !!model.has_rates && !model.tariff;
   const { data, isError, refetch } = useGetModel(
     { provider: model.provider, upstream_id: model.upstream_id },
-    { query: { enabled: needed } },
+    {
+      query: {
+        enabled: needed,
+        refetchInterval: ({ state }) => nextPriceCheck(state.data?.models),
+      },
+    },
   );
   const item = needed && data ? data.models[0] : model;
   const rates = item.current_rates ?? item.tariff?.rates ?? [];
@@ -320,7 +326,8 @@ export function ModelPricing({
           <p className="listing-summary">
             {item.routes?.length
               ? "Select a route to estimate the price."
-              : "No verified rate is available for this listing."}
+              : (missingRates(item) ??
+                "No verified rate is available for this listing.")}
           </p>
         </>
       )}

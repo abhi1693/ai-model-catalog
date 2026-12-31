@@ -3,6 +3,7 @@ import type {
   Offering,
   OfferingCapabilities,
   OfferingParameters,
+  Rate,
 } from "../api/catalog";
 
 export const capabilities = {
@@ -48,6 +49,25 @@ export function label(name: string) {
   );
 }
 
+export function rateLabel(rate: BaseRate, field: string = rate.direction) {
+  const charge = field.toLowerCase();
+  if (rate.modality === charge)
+    return rate.unit === "song" ? "Song generation" : label(charge);
+  return label(rate.modality) + " " + charge;
+}
+
+export function missingRates(model: Offering) {
+  if (model.pricing_status === "variable")
+    return "Pricing depends on which models handle the request.";
+  if (
+    model.pricing_status !== "partial" ||
+    !model.missing_components?.length ||
+    !model.priced_components?.length
+  )
+    return;
+  return "Missing rates · " + label(model.missing_components.join(", "));
+}
+
 export function key(model: Offering) {
   return model.provider + "/" + model.upstream_id;
 }
@@ -82,14 +102,12 @@ export function describe(model: Offering) {
   else if (model.tariff?.rates?.length) {
     const rates = model.tariff.rates;
     const sameUnit = new Set(rates.map(rateUnit)).size === 1;
-    const fees = rates.map(
-      (rate) =>
-        [
-          (rate.require_match ? "From " : "") + price(rate.price),
-          rate.modality.replaceAll("_", " "),
-          rate.direction,
-        ].join(" ") + (sameUnit ? "" : " per " + rateUnit(rate)),
-    );
+    const fees = rates.map((rate) => {
+      const amount = (rate.require_match ? "From " : "") + price(rate.price);
+      const charge =
+        rate.modality === "request" ? "" : " " + rateLabel(rate).toLowerCase();
+      return amount + charge + (sameUnit ? "" : " per " + rateUnit(rate));
+    });
     parts.push(
       new Intl.ListFormat("en").format(fees) +
         (sameUnit ? " per " + rateUnit(rates[0]) : "") +
@@ -111,10 +129,29 @@ export function describe(model: Offering) {
   return parts.join(" ");
 }
 
+export function billingUnit(unit: string, quantity: number) {
+  const name =
+    unit === "megapixel_second"
+      ? "megapixel-second"
+      : unit.replaceAll("_", " ");
+  if (quantity === 1) return name;
+  return name + (name === "search" ? "es" : "s");
+}
+
+// Durations and their minimums are supplied in seconds, including when
+// a provider quotes a rate per minute or hour.
+export function usageUnit({ unit = "token" }: Rate) {
+  return unit === "hour" || unit === "minute" ? "second" : unit;
+}
+
+export function minimumUnit(rate: Rate) {
+  return billingUnit(usageUnit(rate), Number(rate.minimum));
+}
+
 export function rateUnit(rate: BaseRate) {
-  const unit = (rate.unit ?? "token").replaceAll("_", " ");
+  const unit = billingUnit(rate.unit ?? "token", rate.quantity);
   if (rate.quantity === 1) return unit;
   const count =
     rate.quantity === 1_000_000 ? "1M" : rate.quantity.toLocaleString("en-US");
-  return count + " " + unit + (unit === "search" ? "es" : "s");
+  return count + " " + unit;
 }

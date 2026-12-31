@@ -60,9 +60,9 @@ A 404 means at least one listing could not be found. [Look up its ID](#open-the-
   title="Models with image input and tools"
 >{`curl -fsS '{server}/v1/search?capability=tools&capability=vision&input=image&min_context=64000&limit=5'`}</ServerCode>
 
-Read `results` for compact matches. If `has_more` is true, add `offset=5` to read the next five. [Search models](/api-reference/models/search-models/) returns five matches by default. [Browse catalog](/api-reference/models/browse-catalog/) returns twenty with the available filters. Both accept a limit of 1 to 50.
+Read `results` for compact matches. When a provider gives a retirement date, each affected match includes `retirement` alongside `status`. If `has_more` is true, add `offset=5` to read the next five. [Search models](/api-reference/models/search-models/) returns five matches by default. [Browse catalog](/api-reference/models/browse-catalog/) returns twenty with the available filters. Both accept a limit of 1 to 50.
 
-Repeat `capability` or `parameter` to require every selection. Use `type=chat,image` to include either model type. Sort on `Model`, `Provider`, `Input`, `Output`, `Context` or `Status` with optional `descending=true`.
+Repeat `capability` or `parameter` to require every selection. Use `type=chat,image` to include either model type. Filter with `type=moderation` for moderation and `type=extraction` for document OCR. Use `output=embedding` to find models that return vectors, including those that accept text. The catalog uses singular `embedding` and `decision` for both model types and modalities. Decision models can charge for completion tokens. Use `priced=true` to find listings with any rate. Check [pricing coverage](./prices.mdx#read-a-price-table-in-json) for the components you need. Sort on `Model`, `Provider`, `Input`, `Output`, `Context` or `Status` with optional `descending=true`.
 
 Select **Active** in the status filter or add `status=active` to a search or browse request. Check the [model status](./retirements.mdx#check-a-notice) before choosing a provider.
 

@@ -9,14 +9,13 @@ from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field, PositiveInt, TypeAdapter
 from starlette.applications import Starlette
 
-from ..schemas.catalog import Catalog, Status
+from ..schemas.catalog import Catalog, ReplacementInfo, Status
 from ..schemas.changes import ChangePage, ChangeQuery, Cursor, Kind
 from ..schemas.discovery import (
     Offset,
     Page,
     PageSize,
     Provider,
-    ReplacementInfo,
     SearchFilters,
     SortColumn,
 )
@@ -103,7 +102,7 @@ def agent_app(
 
     @server.tool(annotations=READ_ONLY)
     def find_replacements(provider: str, upstream_id: str) -> ReplacementInfo:
-        """Check an exact model's shutdown date, official replacements and notice. Empty replacements mean no verified recommendation."""
+        """Check the shutdown date and replacements for an exact ID, including removed listings. Empty replacements mean no verified recommendation."""
         return replacements(read().view([provider]).catalog, provider, upstream_id)
 
     @server.tool(annotations=READ_ONLY)

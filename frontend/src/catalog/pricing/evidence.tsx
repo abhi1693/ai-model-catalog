@@ -19,7 +19,7 @@ import {
 import { Disclosure } from "../../ui/molecules/disclosure";
 import { PriceHistory } from "./price-history";
 import { timestamp } from "../changes/activity";
-import { label, price } from "../format";
+import { label, minimumUnit, missingRates, price } from "../format";
 import { ruleLabel, weeklySchedule } from "./condition-labels";
 import { charges } from "../rules";
 import { WorkloadEditor } from "./calculator";
@@ -33,6 +33,12 @@ function SourceLink({ url, sources }: { url: string; sources: Source[] }) {
         <ExternalLink size={12} aria-hidden />
       </a>
       {source?.stale && <strong>Stale</strong>}
+      {source?.published_on && (
+        <span className="publication">
+          Published{" "}
+          <time dateTime={source.published_on}>{source.published_on}</time>
+        </span>
+      )}
       {source?.checked_at && (
         <span>Checked {timestamp(source.checked_at)}</span>
       )}
@@ -53,7 +59,10 @@ export function RateNotes({
   const input = rates.find(
     (r) => r.direction === "input" && r.modality === "text",
   );
+  const missing = missingRates(model);
+  const deadline = model.current_rates?.length && model.valid_until;
   const details = [
+    ...(missing ? [missing] : []),
     ...(tariff.notes ?? []),
     ...(model.applied_rules ?? []).flatMap((r) => {
       const hours = weeklySchedule(r);
@@ -96,22 +105,17 @@ export function RateNotes({
       : []),
     ...rates.flatMap((r) => [
       ...(r.minimum
-        ? [
-            label(r.modality) +
-              " minimum " +
-              r.minimum +
-              " " +
-              (r.unit === "hour" || r.unit === "minute" ? "seconds" : r.unit),
-          ]
+        ? [label(r.modality) + " minimum " + r.minimum + " " + minimumUnit(r)]
         : []),
       ...(r.require_match
         ? ["Select a " + r.modality + " variant to confirm the rate"]
         : []),
     ]),
   ];
-  if (!details.length) return null;
+  if (!details.length && !deadline) return null;
   return (
     <div className="rate-notes">
+      {!!deadline && <p>Recheck prices by {timestamp(deadline)}</p>}
       {[...new Set(details)].map((text) => (
         <p key={text}>{text}</p>
       ))}
@@ -127,6 +131,7 @@ function Comparison({
   additional,
 }: OfferingSources & { additional: string[] }) {
   const url = model.price_source;
+  const reference = sources.find((source) => source.url === url);
   const rows = model.comparisons ?? [];
   const base = model.comparison_basis ?? model.prices;
   return (
@@ -137,6 +142,7 @@ function Comparison({
             <caption>
               USD per 1M tokens · Standard rates
               {model.comparison_basis && " before scheduled changes"}
+              {reference && " · Compared with " + reference.name}
             </caption>
             <thead>
               <tr>
@@ -193,6 +199,22 @@ function Comparison({
   );
 }
 
+function conflictingSources(model: Offering, sources: Source[]) {
+  const conflicts = new Map<string, string[]>();
+  for (const row of model.comparisons ?? []) {
+    if (!row.differences.length) continue;
+    const name =
+      sources.find((item) => item.url === row.source)?.name ?? "Another source";
+    const fields = row.differences.join(", ").replaceAll("_", " ");
+    const summary =
+      "Different " + fields + (row.differences.length > 1 ? " rates" : " rate");
+    conflicts.set(summary, [...(conflicts.get(summary) ?? []), name]);
+  }
+  return conflicts;
+}
+
+const names = new Intl.ListFormat("en");
+
 export function PriceSources({
   model: m,
   sources,
@@ -207,7 +229,7 @@ export function PriceSources({
   const primary = sources.find((s) => s.url === m.price_source);
   const count =
     Number(!!m.price_source) + additional.length + comparisons.length;
-  const conflicts = comparisons.filter((row) => row.differences.length);
+  const conflicts = conflictingSources(m, sources);
   const filters = { provider: m.provider, upstream_id: m.upstream_id };
   return (
     <section className="price-evidence" aria-label="Price sources">
@@ -232,7 +254,7 @@ export function PriceSources({
             group={group}
             title={
               <>
-                {conflicts.length ? (
+                {conflicts.size ? (
                   <AlertTriangle
                     size={15}
                     className="price-conflict"
@@ -318,12 +340,9 @@ export function PriceSources({
         {primary?.stale && (
           <div className="price-conflict">Stale prices from {primary.name}</div>
         )}
-        {conflicts.map((row) => (
-          <div className="price-conflict" key={row.source}>
-            {sources.find((s) => s.url === row.source)?.name ??
-              "Another source"}{" "}
-            · Different {row.differences.join(", ").replaceAll("_", " ")}{" "}
-            {row.differences.length > 1 ? "rates" : "rate"}
+        {Array.from(conflicts, ([summary, group]) => (
+          <div className="price-conflict" key={summary}>
+            {names.format(group)} · {summary}
           </div>
         ))}
       </div>

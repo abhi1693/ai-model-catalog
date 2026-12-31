@@ -1,5 +1,5 @@
 import re
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal, Self
 
@@ -17,6 +17,29 @@ from .base import Record, bounds
 Amount = Annotated[Decimal, bounds(0), Field(allow_inf_nan=False)]
 
 
+class PriceValidity(Record):
+    valid_until: datetime | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner.",
+    )
+
+
+class PricingInfo(PriceValidity):
+    pricing_status: Literal["complete", "partial", "unknown", "variable"] = Field(
+        default="unknown",
+        description="Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.",
+    )
+    priced_components: list[str] = Field(
+        default_factory=list,
+        description="Base charges on this offering, excluding alternative routes and comparison sources.",
+    )
+    missing_components: list[str] = Field(
+        default_factory=list,
+        description="Core charges without a known applicable rate.",
+    )
+
+
 class Rates(Record):
     """USD per million tokens. Missing values are unknown."""
 
@@ -27,14 +50,17 @@ class Rates(Record):
     reasoning: Amount | None = None
 
 
+ComparisonField = Literal["input", "output", "cache_read"]
+
+
 class PriceEvidence(Record):
-    """Standard text charges per million tokens from a separate source."""
+    """A comparison against a separate source's standard USD text charges."""
 
     source: str
     input: Amount
     output: Amount
     cache_read: Amount | None = None
-    differences: list[Literal["input", "output", "cache_read"]]
+    differences: list[ComparisonField]
 
 
 class ContextRate(Rates):
@@ -143,6 +169,7 @@ def validate_condition(value: dict[str, object]) -> dict[str, object]:
 
 Condition = Annotated[dict[str, object], AfterValidator(validate_condition)]
 Modality = Literal[
+    "document",
     "text",
     "audio",
     "image",
@@ -158,6 +185,8 @@ Modality = Literal[
 ]
 Direction = Literal["input", "output", "request"]
 Unit = Literal[
+    "page",
+    "megapixel_second",
     "token",
     "character",
     "image",
@@ -166,6 +195,7 @@ Unit = Literal[
     "minute",
     "search",
     "request",
+    "song",
     "search_unit",
     "grounded_prompt",
     "hour",
@@ -175,6 +205,11 @@ Unit = Literal[
 
 class RateOverride(Record):
     replace_cache: bool = Field(default=False, exclude_if=lambda v: not v)
+    replace_reasoning: bool = Field(
+        default=False,
+        exclude_if=lambda v: not v,
+        description="When true, a missing reasoning price clears the previous rate.",
+    )
     when: Condition
     price: Amount | None = None
     add: Amount | None = Field(

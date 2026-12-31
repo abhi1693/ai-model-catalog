@@ -22,7 +22,13 @@ module.exports = {
       inputs: inkling,
       excerpt: {
         models: [
-          { ...inkling, prices: { input: "0.19000000", output: "1.50000000" } },
+          {
+            ...inkling,
+            prices: { input: "0.19000000", output: "1.50000000" },
+            pricing_status: "complete",
+            priced_components: ["text_input", "text_output"],
+            missing_components: [],
+          },
         ],
       },
     },

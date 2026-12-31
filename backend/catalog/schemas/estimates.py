@@ -7,7 +7,7 @@ from pydantic import AwareDatetime, Field
 
 from .base import Record, bounds
 from .catalog import Source
-from .pricing import Amount, Condition
+from .pricing import Amount, Condition, PriceValidity
 
 Count = Annotated[int, bounds(0, 1_000_000_000_000)]
 Measure = Annotated[float, bounds(0, 1_000_000_000), Field(allow_inf_nan=False)]
@@ -38,6 +38,7 @@ class Workload(Record):
     image_output_tokens: Count = 0
     input_characters: Count = 0
     output_characters: Count = 0
+    pages: Count = Field(default=0, description="Document pages processed per request.")
     input_images: Count = 0
     images: Count = 0
     megapixels: Measure = 0
@@ -48,6 +49,10 @@ class Workload(Record):
     input_megapixels: Measure = 0
     video_input_seconds: Measure = 0
     video_seconds: Measure = 0
+    video_megapixel_seconds: Measure = Field(
+        default=0,
+        description="Billable output megapixels multiplied by video duration in seconds, per generation.",
+    )
     video_tokens: Count = Field(
         default=0,
         description="Total billable video tokens after provider duration minimums, including input when applicable.",
@@ -88,7 +93,7 @@ class Workload(Record):
     tool_calls: Count = 0
     requests: Annotated[int, bounds(1, 1_000_000)] = Field(
         default=1,
-        description="Number of identical requests. All other quantities are per request.",
+        description="Number of identical requests. For per-song pricing, count one request per song. All other quantities are per request.",
     )
     context_tokens: Count | None = Field(
         default=None,
@@ -152,7 +157,7 @@ class Charge(Record):
     source: str
 
 
-class Estimate(Record):
+class Estimate(PriceValidity):
     provider: str
     upstream_id: str
     at: datetime

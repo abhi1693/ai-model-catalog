@@ -20,7 +20,13 @@ Open <CatalogLink path="/deprecations">Deprecations</CatalogLink> and select you
 
 Read `status`, `retirement` and `replacements` together. Follow `notice_source` for the announcement and check `sources` for freshness. A missing retirement date means no date was supplied. An empty replacement list means no successor is recorded.
 
+If the listing has disappeared, use the same provider and exact upstream ID with `/v1/replacements` or the `find_replacements` tool. A documented notice remains available after removal. This lookup does not add the model back to search. A `404` means the catalog has neither a listing nor a matching notice.
+
 **Active** means a source lists the model and the catalog has no indication that it is in preview, deprecated or retired. Check the provider for current availability and access on your account. **Deprecated** means you should plan a migration.
+
+**Retired** means the provider reports retirement or the announced date has arrived in UTC. Estimates stop at the start of that date. If a provider confirms retirement without a date, the estimator cannot establish which earlier requests were eligible.
+
+An **Earlier notice** link means the latest provider response omitted some or all of a previous announcement. The API marks it with `notice_retained: true` and returns `notice_last_seen` when the last observation time is known. A listing can move to a directory while its original provider notice remains in force. A new official date or an explicit withdrawal can supersede that notice.
 
 To follow announcements, open <CatalogLink path="/changes?kind=lifecycle">availability changes</CatalogLink>, choose your provider and copy the [RSS feed](./freshness.mdx#follow-changes).
 

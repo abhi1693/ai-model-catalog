@@ -38,11 +38,13 @@ Save the `ETag` response header along with this index. Send the same value on th
 >{`tag=$(awk 'tolower($1) == "etag:" {print $2}' headers.txt | tr -d '\\r')
 curl -sS -i -H "If-None-Match: $tag" '{server}/v1/index.json'`}</ServerCode>
 
-- **304 Not Modified** means you can reuse that index. Still check the age of the saved data and any correction expiry.
+- **304 Not Modified** means the index is unchanged. Check the age of your data, the listing’s `valid_until` deadline and any correction expiry before reusing a cached price.
 - **200 OK** gives you a new index. Compare the `sha256` of each provider you use. The index can change because a source was checked even if every provider file stayed identical.
 - **503 Service Unavailable** means you should keep your prior revision and investigate. Avoid replacing the local table with an empty result.
 
 Both the index and provider files also accept `HEAD`. Keep separate cache entries for different subscription selections.
+
+When caching resolved prices, poll by the earliest `valid_until` among the listings you use. Once that instant arrives, refresh or reevaluate the saved tariff. Also check `retirement` at the requested time. A complete tariff can remain visible after a model retires so you can estimate earlier usage.
 
 ## Verify a provider file
 

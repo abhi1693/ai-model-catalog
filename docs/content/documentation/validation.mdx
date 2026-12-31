@@ -14,15 +14,17 @@ Before replacing a source snapshot, the collector checks its shape, identifiers 
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | Direct provider feed | Empty list, duplicate provider and model pairs, or a listing belonging to another provider                                                    |
 | Prices and limits    | Negative or non-finite monetary amounts, non-positive billing quantities, or invalid tier thresholds                                          |
+| Supplemental rates   | Empty price sheet, duplicate billing keys or incompatible units in a supported price row                                                      |
 | Directory            | Conflicting provider aliases, mismatched provider or model IDs, an empty provider, or a recommended protocol absent from the model’s API list |
 | Lab metadata         | A model key that differs from the record’s ID                                                                                                 |
+| Comparison feeds     | Duplicate JSON keys, unexpected units or currency, or a price list with a future or regressing publication date                               |
 | Retirement notices   | An empty set of notices or an invalid date where a date is required                                                                           |
 
 The parsers handle some gaps without rejecting the feed. For example, a missing completion price can leave the text table blank. A documented zero remains zero. Unsupported parameters and unknown ones have different meanings in the [model response](./prices.mdx#interpret-limits-and-support).
 
 ## Recheck a saved feed
 
-When a feed supplies an ETag or a Last-Modified date, the catalog can send it on the next request. Reuse requires a valid snapshot for the same source URL, document URL and collector revision. A successful HTTP 304 advances the check time. A corrupt snapshot cannot be restored by a 304.
+When a feed supplies an ETag or a Last-Modified date, the catalog can send it on the next request. Reuse requires a valid snapshot for the same source URL, document URL and collector revision. A successful HTTP 304 advances the check time. After a collector upgrade, the first check requests a full response. A readable older snapshot can serve as stale data while that request fails. A corrupt snapshot cannot be restored by a 304.
 
 ## Verify directory updates
 

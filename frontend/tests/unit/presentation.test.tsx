@@ -14,6 +14,7 @@ import { Changes } from "../../src/catalog/changes/changes";
 import { ModelArticle } from "../../src/catalog/details/model-article";
 import { ModelSupport } from "../../src/catalog/details/model-support";
 import { Specifications } from "../../src/catalog/details/specifications";
+import { describe } from "../../src/catalog/format";
 import { modelText } from "../../src/catalog/markdown";
 import {
   CostCalculator,
@@ -21,6 +22,7 @@ import {
 } from "../../src/catalog/pricing/calculator";
 import { PricingConditions } from "../../src/catalog/pricing/conditions";
 import { PriceSources, RateNotes } from "../../src/catalog/pricing/evidence";
+import { RateCell } from "../../src/catalog/pricing/rate-cell";
 import { ModelPricing } from "../../src/catalog/pricing/model-pricing";
 import { model, provider, rate } from "./models";
 
@@ -87,7 +89,7 @@ void test("list the effective dates, active rates, minima and explicit cache ter
     "Ends before 2027-04-01",
     "Explicit cache blocks of 128 tokens",
     "Explicit cache uses the same read and write rates.",
-    "Image minimum 2 image",
+    "Image minimum 2 images",
     "Audio minimum 15 seconds",
     "Video minimum 30 seconds",
   ])
@@ -170,7 +172,7 @@ void test("Markdown reports time limits, comparison prices, routes and nested ra
     "Effective until 2027-04-01 (exclusive)",
     "Minimum billable quantity 15 seconds",
     "Minimum billable quantity 30 seconds",
-    "Minimum billable quantity 2",
+    "Minimum billable quantity 2 images",
     "[Rate source](https://example.org/images)",
     "×1.1",
     "Text ×0.5",
@@ -421,4 +423,179 @@ void test("only a billable selection exposes the comparison calculator", () => {
     render(<CostCalculator models={[model({ has_rates: true })]} />),
     /Estimate cost/,
   );
+});
+
+void test("an incomplete change keeps its model link and cannot break other updates", () => {
+  const event: Change = {
+    id: 1,
+    provider: "openrouter",
+    upstream_id: "lab/embedding",
+    name: "Embedding",
+    observed_at: "2027-01-01T00:00:00Z",
+    kinds: [],
+    details: [],
+  };
+  const row = render(
+    <Activity
+      items={[event, { ...event, id: 2, kinds: ["price"], name: "Other" }]}
+    />,
+  );
+  assert.match(row, /openrouter\/lab\/embedding/);
+  assert.match(row, /Update/);
+  assert.doesNotMatch(row, /tag-undefined/);
+  assert.match(row, /Pricing/);
+  const tagged = render(
+    <Activity
+      items={[
+        {
+          ...event,
+          details: [
+            { label: "Output", kind: "capabilities", after: "embedding" },
+          ],
+        },
+      ]}
+    />,
+  );
+  assert.match(tagged, /Capabilities/);
+});
+
+void test("show actual comparison amounts and their publication date", () => {
+  const source = {
+    ...provider,
+    url: site + "/check",
+    name: "Check",
+    published_on: "2027-01-02",
+  };
+  const second = { ...source, url: site + "/secondary", name: "Secondary" };
+  const row = model({
+    price_source: provider.url,
+    prices: { input: "1", output: "2" },
+    comparisons: [
+      { source: second.url, input: "1", output: "5", differences: ["output"] },
+      {
+        source: source.url,
+        input: "1",
+        output: "5",
+        differences: ["output"],
+      },
+    ],
+  });
+  const html = render(
+    <PriceSources model={row} sources={[provider, source, second]} api={api} />,
+  );
+  assert.match(
+    html,
+    /Published <time dateTime="2027-01-02">2027-01-02<\/time>/i,
+  );
+  for (const expected of ["$1.00", "$2.00", "$5.00"]) {
+    assert.ok(html.includes(expected), expected);
+  }
+  const text = modelText(site, row);
+  assert.match(text, /Different output/);
+  assert.match(text, /Output \$5/);
+  assert.doesNotMatch(html, /Differs|Matches/);
+  assert.equal(html.match(/Different output rate/g)?.length, 1);
+  assert.match(html, /Compared with Example/);
+  assert.match(html, /Secondary and Check/);
+  assert.doesNotMatch(text, /undefined|\$null/);
+});
+
+void test("show the price deadline, missing charges and retained notice in model views", () => {
+  const row = model({
+    notice_source: site + "/notice",
+    notice_retained: true,
+    retirement: "2027-01-09",
+    pricing_status: "partial",
+    missing_components: ["text_input", "text_output"],
+    priced_components: ["image_input"],
+    tariff: { rates: [rate({ modality: "image" })] },
+    current_rates: [rate({ modality: "image" })],
+    valid_until: "2027-01-04T01:00:00Z",
+  });
+  const html = render(
+    <ModelArticle model={row} sources={[provider]} apiOrigin={api} />,
+  );
+  assert.match(html, /Earlier notice/);
+  assert.match(html, /Missing rates · Text input, text output/);
+  assert.match(html, /Recheck prices by/);
+  assert.match(html, /01:00 UTC/);
+  const text = modelText(site, row);
+  assert.match(text, /2027-01-04T01:00:00Z/);
+  assert.match(text, /Missing rates · Text input, text output/);
+  assert.match(text, /Earlier notice/);
+});
+
+void test("discovery is a catalog event even for a deprecated provider listing", () => {
+  const row = render(
+    <Activity
+      items={[
+        {
+          id: 6,
+          provider: "mistral",
+          upstream_id: "mistral-medium-3-5",
+          name: "Medium",
+          observed_at: "2026-12-31T00:00:00Z",
+          kinds: ["listed"],
+          details: [{ kind: "listed", label: "Status", after: "Deprecated" }],
+        },
+      ]}
+    />,
+  );
+  assert.match(row, /First seen/);
+  assert.match(row, /Deprecated/);
+  assert.doesNotMatch(row, /New model/);
+});
+
+void test("flat request charges use the published unit and a single label", () => {
+  const image = model({
+    tariff: {
+      rates: [
+        rate({
+          modality: "image",
+          direction: "request",
+          unit: "image",
+          quantity: 1,
+        }),
+      ],
+    },
+  });
+  assert.match(
+    render(<RateCell model={image} direction="output" />),
+    /Image \/ image/,
+  );
+  const row = model({
+    tariff: {
+      rates: [
+        rate({
+          modality: "request",
+          direction: "request",
+          unit: "request",
+          quantity: 1,
+          price: "0.05",
+        }),
+      ],
+    },
+  });
+  assert.match(describe(row), /\$0\.05 per request in USD/);
+  assert.match(modelText(site, row), /Request · \$0\.05 per request/);
+  for (const result of [
+    render(<RateCell model={row} direction="output" />),
+    render(<ModelPricing model={row} compact={false} />),
+  ]) {
+    assert.match(result, /Request/);
+    assert.doesNotMatch(result, /Request request/);
+  }
+});
+
+void test("routing explains why the final charge is variable in HTML and Markdown", () => {
+  const row = model({ pricing_status: "variable", has_rates: false });
+  assert.match(render(<RateCell model={row} direction="input" />), /Variable/);
+  assert.equal(render(<RateCell model={row} direction="output" />), "");
+  for (const content of [
+    render(<ModelPricing model={row} compact={false} />),
+    modelText(site, row),
+  ]) {
+    assert.match(content, /Pricing depends on which models handle the request/);
+    assert.doesNotMatch(content, /Price unknown|No verified rate/);
+  }
 });

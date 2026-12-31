@@ -1,3 +1,4 @@
+import { nextPriceCheck } from "../pricing/expiry";
 import { CostCalculator } from "../pricing/calculator";
 import { Skeleton } from "../../ui/atoms/skeleton";
 import { IconButton } from "../../ui/molecules/icon-button";
@@ -37,9 +38,16 @@ export function CompareDialog({
   selection: Offering[];
   close: () => void;
 }) {
-  const { data, isError, refetch } = useCompareModels({
-    ids: selection.map(key),
-  });
+  const { data, isError, refetch } = useCompareModels(
+    {
+      ids: selection.map(key),
+    },
+    {
+      query: {
+        refetchInterval: ({ state }) => nextPriceCheck(state.data?.models),
+      },
+    },
+  );
   const models = data?.models ?? selection;
   return (
     <Dialog titleId="compare-title" className="comparison" onClose={close}>

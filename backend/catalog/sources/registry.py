@@ -4,18 +4,39 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from . import bedrock, cerebras, deepinfra, huggingface, litellm, openrouter, vercel
+from . import (
+    bedrock,
+    cerebras,
+    deepinfra,
+    genai_prices,
+    huggingface,
+    litellm,
+    llm_prices,
+    openrouter,
+    openrouter_video,
+    portkey,
+    vercel,
+)
 from .documents import (
     anthropic as claude_prices,
     deepseek,
     gemini as gemini_prices,
     groq,
+    mistral,
+    mistral_prices,
     openai as openai_prices,
     together,
+    xai,
 )
-from .feeds import ComparisonFeed, DirectoryLoader, NoticeFeed, ProviderFeed
+from .feeds import ComparisonFeed, DirectoryLoader, NoticeFeed, ProviderFeed, RateFeed
 from .models_dev import source as models_dev
-from .notices import anthropic, gemini, openai
+from .notices import (
+    anthropic,
+    gemini,
+    groq as groq_notices,
+    openai,
+    together as together_notices,
+)
 
 
 @dataclass(frozen=True)
@@ -24,13 +45,16 @@ class SourceRegistry:
     directories: tuple[DirectoryLoader, ...] = ()
     notices: tuple[NoticeFeed, ...] = ()
     regions: tuple[ProviderFeed, ...] = ()
+    supplements: tuple[RateFeed, ...] = ()
     comparisons: tuple[ComparisonFeed, ...] = ()
     provider_order: tuple[str, ...] = ()
 
     @property
     def provider_ids(self) -> frozenset[str]:
         return frozenset(
-            feed.provider for feed in self.providers if not feed.pricing_only
+            feed.provider
+            for feed in self.providers
+            if not feed.pricing_only and not feed.inventory_only
         )
 
     def __post_init__(self) -> None:
@@ -39,10 +63,11 @@ class SourceRegistry:
         ) != len({feed.provider for feed in self.notices}):
             raise ValueError("A provider can have one direct feed and one notice feed")
         names: set[str] = set()
-        feeds: tuple[ProviderFeed | NoticeFeed | ComparisonFeed, ...] = (
+        feeds: tuple[ProviderFeed | NoticeFeed | ComparisonFeed | RateFeed, ...] = (
             *self.providers,
             *self.notices,
             *self.comparisons,
+            *self.supplements,
             *self.regions,
         )
         for feed in feeds:
@@ -84,10 +109,19 @@ DEFAULT_SOURCES = SourceRegistry(
         claude_prices.feed,
         together.feed,
         groq.feed,
+        mistral.feed,
+        xai.feed,
     ),
     directories=(models_dev.fetch,),
-    comparisons=(litellm.feed,),
+    supplements=(mistral_prices.feed, openrouter_video.feed),
+    comparisons=(litellm.feed, genai_prices.feed, llm_prices.feed, *portkey.feeds),
     regions=bedrock.feeds,
-    notices=(openai.feed, anthropic.feed, gemini.feed),
+    notices=(
+        openai.feed,
+        anthropic.feed,
+        gemini.feed,
+        groq_notices.feed,
+        together_notices.feed,
+    ),
     provider_order=("cerebras", "openai", "anthropic", "gemini", "fireworks"),
 )

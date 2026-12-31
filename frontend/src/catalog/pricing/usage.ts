@@ -1,4 +1,5 @@
 import type { EstimateCostParams, Offering, Rate } from "../../api/catalog";
+import { usageUnit } from "../format";
 import { fields } from "../rules";
 import { single } from "./condition-labels";
 
@@ -15,6 +16,7 @@ const quantities = [
   ["output_tokens", "Output tokens", "text/output/token"],
   ["input_characters", "Input characters", "text/input/character"],
   ["output_characters", "Output characters", "text/output/character"],
+  ["pages", "Document pages", "document/input/page"],
   ["input_megapixels", "Input megapixels", "image/input/megapixel"],
   ["input_images", "Input images", "image/input/image"],
   ["images", "Images", "image/output/image"],
@@ -28,6 +30,11 @@ const quantities = [
   ["video_input_tokens", "Video input tokens", "video/input/token"],
   ["video_output_tokens", "Video output tokens", "video/output/token"],
   ["video_input_seconds", "Input video seconds", "video/input/second"],
+  [
+    "video_megapixel_seconds",
+    "Video megapixel-seconds",
+    "video/output/megapixel_second",
+  ],
   ["video_seconds", "Video seconds", "video/output/second"],
   ["video_tokens", "Billable video tokens", "video/request/token"],
   ["session_seconds", "Session seconds", "session/request/second"],
@@ -108,12 +115,7 @@ function collect(tree: unknown, dimensions: Map<string, Set<string>>) {
 }
 
 function chargeKey(rate: Rate) {
-  const unit = rate.unit ?? "token";
-  return [
-    rate.modality,
-    rate.direction,
-    unit === "minute" || unit === "hour" ? "second" : unit,
-  ].join("/");
+  return [rate.modality, rate.direction, usageUnit(rate)].join("/");
 }
 
 export function usageFields(models: Offering[]) {
@@ -204,6 +206,7 @@ export function usageFields(models: Offering[]) {
     ]);
   return {
     inputs,
+    perSong: keys.size === 1 && keys.has("request/request/song"),
     defaults,
     extra,
     durations,

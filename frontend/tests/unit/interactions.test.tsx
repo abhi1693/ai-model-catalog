@@ -1,6 +1,8 @@
 import "./dom";
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
+import { renderToString } from "react-dom/server";
+import { Disclosure } from "../../src/ui/molecules/disclosure";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
@@ -454,6 +456,7 @@ void test("a routed estimate keeps a negative answer distinct from a cleared cho
   fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
   assert.ok(screen.getByText("$0.40 USD"));
   assert.ok(screen.getByText("2 × $0.20 / 1 second"));
+  assert.ok(!screen.queryByText(/Count cached/));
   fireEvent.change(audio, { target: { value: "" } });
   assert.equal(screen.queryByRole("region", { name: "Cost breakdown" }), null);
   assert.ok(screen.getByRole("option", { name: "Choose", selected: true }));
@@ -474,4 +477,29 @@ void test("expand and collapse a schedule with more than six variants", () => {
   assert.equal(screen.getAllByRole("rowheader").length, 7);
   fireEvent.click(screen.getByRole("button", { name: "Show fewer rates" }));
   assert.equal(screen.getAllByRole("rowheader").length, 6);
+});
+
+void test("a price panel opened before hydration stays open and interactive", (context) => {
+  const warnings = context.mock.method(console, "error", () => {});
+  const panel = (
+    <Disclosure group="prices" title="Estimate cost">
+      {(open) => (open ? "Enter usage" : "Closed")}
+    </Disclosure>
+  );
+  const container = document.createElement("div");
+  document.body.append(container);
+  container.innerHTML = renderToString(panel);
+  const native = container.querySelector("details");
+  assert.ok(native);
+  native.open = true;
+  render(panel, { container, hydrate: true });
+  const toggle = screen.getByRole("button", {
+    name: "Estimate cost",
+    expanded: true,
+  });
+  assert.ok(native.open && screen.getByText("Enter usage"));
+  native.open = false;
+  fireEvent(native, new window.Event("toggle"));
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(warnings.mock.callCount(), 0);
 });

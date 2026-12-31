@@ -5,14 +5,20 @@ from decimal import Decimal
 from functools import cached_property
 from typing import Literal
 
-from ..schemas.catalog import Catalog, ModelMetadata, Offering, ProviderInfo, Status
+from ..schemas.catalog import (
+    Catalog,
+    ModelMetadata,
+    Offering,
+    ProviderInfo,
+    ReplacementInfo,
+    Status,
+)
 from ..schemas.discovery import (
     BrowseFilters,
     BrowsePage,
     Overview,
     Page,
     Provider,
-    ReplacementInfo,
     SearchFilters,
     SortColumn,
     Summary,
@@ -149,6 +155,8 @@ def exact(catalog: Catalog, provider: str, upstream_id: str) -> Offering:
 
 
 def replacements(catalog: Catalog, provider: str, upstream_id: str) -> ReplacementInfo:
+    if notice := catalog.removed_notices.get((provider, upstream_id)):
+        return notice
     m = exact(catalog, provider, upstream_id)
     return ReplacementInfo(
         provider=m.provider,
@@ -157,6 +165,8 @@ def replacements(catalog: Catalog, provider: str, upstream_id: str) -> Replaceme
         retirement=m.retirement,
         replacements=m.replacements,
         notice_source=m.notice_source,
+        notice_retained=m.notice_retained,
+        notice_last_seen=m.notice_last_seen,
         sources=select(catalog, [m]).sources,
     )
 
@@ -404,11 +414,16 @@ def search(index: BrowseIndex, filters: SearchFilters) -> Page:
                 upstream_id=m.upstream_id,
                 name=m.name,
                 status=m.status,
+                retirement=m.retirement,
                 context=m.context,
                 model_type=m.model_type,
                 access=m.access,
                 has_rates=m.has_rates or m.prices is not None,
                 base_rates=base_rates(m),
+                valid_until=m.valid_until,
+                pricing_status=m.pricing_status,
+                priced_components=m.priced_components,
+                missing_components=m.missing_components,
                 input_usd_per_million=str(m.prices.input) if m.prices else None,
                 output_usd_per_million=str(m.prices.output) if m.prices else None,
                 source=m.price_source or m.source,

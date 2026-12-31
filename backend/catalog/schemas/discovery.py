@@ -4,8 +4,15 @@ from typing import Annotated, Literal
 from pydantic import Field, NonNegativeInt
 
 from .base import Record, bounds
-from .catalog import Access, Catalog, Offering, ProviderInfo, Source, Status
-from .pricing import BaseRate
+from .catalog import (
+    Access,
+    Catalog,
+    Offering,
+    ProviderInfo,
+    Source,
+    Status,
+)
+from .pricing import BaseRate, PricingInfo
 
 PageSize = Annotated[int, bounds(1, 50)]
 Offset = NonNegativeInt
@@ -14,11 +21,16 @@ Offset = NonNegativeInt
 SortColumn = Literal["Model", "Provider", "Input", "Output", "Context", "Status"]
 
 
-class Summary(Record):
+class Summary(PricingInfo):
     provider: str
     upstream_id: str
     name: str
     status: Status
+    retirement: date | None = Field(
+        default=None,
+        exclude_if=lambda day: day is None,
+        description="Provider retirement date, effective from 00:00 UTC when known.",
+    )
     context: int | None
     model_type: str | None
     access: Access
@@ -35,16 +47,6 @@ class Page(Record):
     total: int
     has_more: bool
     results: list[Summary]
-    sources: list[Source]
-
-
-class ReplacementInfo(Record):
-    provider: str
-    upstream_id: str
-    status: Status
-    retirement: date | None
-    replacements: list[str]
-    notice_source: str | None
     sources: list[Source]
 
 

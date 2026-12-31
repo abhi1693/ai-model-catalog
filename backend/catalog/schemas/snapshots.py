@@ -7,13 +7,15 @@ from pydantic import Field, model_validator
 
 from .base import Record
 from .catalog import Offering
-from .pricing import Rates
+from .pricing import Rates, Tariff
 
 
 class Notice(Record):
     status: Literal["deprecated", "retired"] = "deprecated"
     retirement: date | None = None
-    replacements: list[str]
+    replacements: list[str] = Field(default_factory=list)
+    retained: bool = Field(default=False, exclude_if=lambda value: not value)
+    last_seen: datetime | None = None
 
 
 class Receipt(Record):
@@ -32,7 +34,14 @@ class Downloaded(Checked):
     receipt: Receipt | None = None
 
 
+class RateSheet(Downloaded):
+    tariffs: dict[str, Tariff] = Field(min_length=1)
+
+
 class Snapshot(Downloaded):
+    price_keys: dict[str, str] = Field(
+        default_factory=dict, exclude_if=lambda value: not value
+    )
     notices: dict[str, Notice] = Field(default_factory=dict)
     models: list[Offering] = Field(min_length=1)
 
@@ -50,6 +59,7 @@ class ReferencePrice(Record):
 
 
 class ReferenceBook(Downloaded):
+    published_on: date | None = None
     entries: list[ReferencePrice] = Field(min_length=1)
 
 

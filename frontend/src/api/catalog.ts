@@ -31,6 +31,7 @@ export type BaseRateModality =
   (typeof BaseRateModality)[keyof typeof BaseRateModality];
 
 export const BaseRateModality = {
+  document: "document",
   text: "text",
   audio: "audio",
   image: "image",
@@ -48,6 +49,8 @@ export const BaseRateModality = {
 export type BaseRateUnit = (typeof BaseRateUnit)[keyof typeof BaseRateUnit];
 
 export const BaseRateUnit = {
+  page: "page",
+  megapixel_second: "megapixel_second",
   token: "token",
   character: "character",
   image: "image",
@@ -56,6 +59,7 @@ export const BaseRateUnit = {
   minute: "minute",
   search: "search",
   request: "request",
+  song: "song",
   search_unit: "search_unit",
   grounded_prompt: "grounded_prompt",
   hour: "hour",
@@ -184,7 +188,7 @@ export const PriceEvidenceDifferencesItem = {
 } as const;
 
 /**
- * Standard text charges per million tokens from a separate source.
+ * A comparison against a separate source's standard USD text charges.
  */
 export interface PriceEvidence {
   cache_read?: string | null;
@@ -223,6 +227,7 @@ export const RateDirection = {
 export type RateModality = (typeof RateModality)[keyof typeof RateModality];
 
 export const RateModality = {
+  document: "document",
   text: "text",
   audio: "audio",
   image: "image",
@@ -255,12 +260,16 @@ export interface RateOverride {
   price?: string | null;
   reasoning?: string | null;
   replace_cache?: boolean;
+  /** When true, a missing reasoning price clears the previous rate. */
+  replace_reasoning?: boolean;
   when: RateOverrideWhen;
 }
 
 export type RateUnit = (typeof RateUnit)[keyof typeof RateUnit];
 
 export const RateUnit = {
+  page: "page",
+  megapixel_second: "megapixel_second",
   token: "token",
   character: "character",
   image: "image",
@@ -269,6 +278,7 @@ export const RateUnit = {
   minute: "minute",
   search: "search",
   request: "request",
+  song: "song",
   search_unit: "search_unit",
   grounded_prompt: "grounded_prompt",
   hour: "hour",
@@ -371,6 +381,19 @@ export interface Prices {
 }
 
 /**
+ * Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.
+ */
+export type OfferingPricingStatus =
+  (typeof OfferingPricingStatus)[keyof typeof OfferingPricingStatus];
+
+export const OfferingPricingStatus = {
+  complete: "complete",
+  partial: "partial",
+  unknown: "unknown",
+  variable: "variable",
+} as const;
+
+/**
  * One provider's published charges before any workload-specific adjustments.
  */
 export interface Tariff {
@@ -436,9 +459,18 @@ export interface Offering {
   /** @items.minLength 1 */
   inputs?: string[];
   metadata_source?: string | null;
+  /**
+   * Core charges without a known applicable rate.
+   * @items.minLength 1
+   */
+  missing_components?: string[];
   model_type?: string | null;
   /** @minLength 1 */
   name: string;
+  /** Last verified time of a retained notice, when known. */
+  notice_last_seen?: string | null;
+  /** The last official notice is absent or incomplete in the latest source. */
+  notice_retained?: boolean;
   notice_source?: string | null;
   open_weights?: boolean | null;
   output_limit?: number | null;
@@ -447,7 +479,14 @@ export interface Offering {
   parameters?: OfferingParameters;
   price_review?: PriceReview | null;
   price_source?: string | null;
+  /**
+   * Base charges on this offering, excluding alternative routes and comparison sources.
+   * @items.minLength 1
+   */
+  priced_components?: string[];
   prices?: Prices | null;
+  /** Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage. */
+  pricing_status?: OfferingPricingStatus;
   /** @minLength 1 */
   provider: string;
   /** @minLength 1 */
@@ -465,6 +504,8 @@ export interface Offering {
   tariff?: Tariff | null;
   /** @minLength 1 */
   upstream_id: string;
+  /** Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner. */
+  valid_until?: string | null;
 }
 
 export type OverviewTypes = { [key: string]: number };
@@ -499,6 +540,8 @@ export interface Source {
   checked_at: string | null;
   /** @minLength 1 */
   name: string;
+  /** Upstream publication date when the source declares one. */
+  published_on?: string | null;
   stale: boolean;
   /** @minLength 1 */
   url: string;
@@ -556,6 +599,34 @@ export const ChangeKindsItem = {
   evidence: "evidence",
 } as const;
 
+export type ComparisonSummaryComparedItem =
+  (typeof ComparisonSummaryComparedItem)[keyof typeof ComparisonSummaryComparedItem];
+
+export const ComparisonSummaryComparedItem = {
+  input: "input",
+  output: "output",
+  cache_read: "cache_read",
+} as const;
+
+export type ComparisonSummaryDifferencesItem =
+  (typeof ComparisonSummaryDifferencesItem)[keyof typeof ComparisonSummaryDifferencesItem];
+
+export const ComparisonSummaryDifferencesItem = {
+  input: "input",
+  output: "output",
+  cache_read: "cache_read",
+} as const;
+
+/**
+ * Historic comparisons can record the outcome without publishing the amounts.
+ */
+export interface ComparisonSummary {
+  compared: ComparisonSummaryComparedItem[];
+  differences: ComparisonSummaryDifferencesItem[];
+  /** @minLength 1 */
+  source: string;
+}
+
 export type ChangeStateStatus =
   (typeof ChangeStateStatus)[keyof typeof ChangeStateStatus];
 
@@ -571,7 +642,7 @@ export type ChangeStateCapabilities = { [key: string]: boolean };
 
 export interface ChangeState {
   capabilities?: ChangeStateCapabilities;
-  comparisons?: PriceEvidence[];
+  comparisons?: (PriceEvidence | ComparisonSummary)[];
   context?: number | null;
   input_limit?: number | null;
   /** @items.minLength 1 */
@@ -631,6 +702,7 @@ export interface Change {
   before?: ChangeState | null;
   details: ChangeDetail[];
   id: number;
+  /** @minItems 1 */
   kinds: ChangeKindsItem[];
   /** @minLength 1 */
   name: string;
@@ -701,6 +773,8 @@ export interface Estimate {
   total: string | null;
   /** @minLength 1 */
   upstream_id: string;
+  /** Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner. */
+  valid_until?: string | null;
   /** @items.minLength 1 */
   warnings: string[];
 }
@@ -734,6 +808,19 @@ export const SummaryAccess = {
   oauth_plan: "oauth_plan",
 } as const;
 
+/**
+ * Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.
+ */
+export type SummaryPricingStatus =
+  (typeof SummaryPricingStatus)[keyof typeof SummaryPricingStatus];
+
+export const SummaryPricingStatus = {
+  complete: "complete",
+  partial: "partial",
+  unknown: "unknown",
+  variable: "variable",
+} as const;
+
 export type SummaryStatus = (typeof SummaryStatus)[keyof typeof SummaryStatus];
 
 export const SummaryStatus = {
@@ -750,17 +837,33 @@ export interface Summary {
   context: number | null;
   has_rates: boolean;
   input_usd_per_million: string | null;
+  /**
+   * Core charges without a known applicable rate.
+   * @items.minLength 1
+   */
+  missing_components?: string[];
   model_type: string | null;
   /** @minLength 1 */
   name: string;
   output_usd_per_million: string | null;
+  /**
+   * Base charges on this offering, excluding alternative routes and comparison sources.
+   * @items.minLength 1
+   */
+  priced_components?: string[];
+  /** Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage. */
+  pricing_status?: SummaryPricingStatus;
   /** @minLength 1 */
   provider: string;
+  /** Provider retirement date, effective from 00:00 UTC when known. */
+  retirement?: string | null;
   /** @minLength 1 */
   source: string;
   status: SummaryStatus;
   /** @minLength 1 */
   upstream_id: string;
+  /** Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner. */
+  valid_until?: string | null;
 }
 
 export interface Page {
@@ -782,6 +885,10 @@ export const ReplacementInfoStatus = {
 } as const;
 
 export interface ReplacementInfo {
+  /** Last verified time of a retained notice, when known. */
+  notice_last_seen?: string | null;
+  /** The last official notice is absent or incomplete in the latest source. */
+  notice_retained?: boolean;
   notice_source: string | null;
   /** @minLength 1 */
   provider: string;
@@ -1002,6 +1109,12 @@ export type EstimateCostParams = {
    */
   output_characters?: number;
   /**
+   * Document pages processed per request.
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  pages?: number;
+  /**
    * @minimum 0
    * @maximum 1000000000000
    */
@@ -1051,6 +1164,12 @@ export type EstimateCostParams = {
    * @maximum 1000000000
    */
   video_seconds?: number;
+  /**
+   * Billable output megapixels multiplied by video duration in seconds, per generation.
+   * @minimum 0
+   * @maximum 1000000000
+   */
+  video_megapixel_seconds?: number;
   /**
    * Total billable video tokens after provider duration minimums, including input when applicable.
    * @minimum 0
@@ -1125,7 +1244,7 @@ export type EstimateCostParams = {
    */
   tool_calls?: number;
   /**
-   * Number of identical requests. All other quantities are per request.
+   * Number of identical requests. For per-song pricing, count one request per song. All other quantities are per request.
    * @minimum 1
    * @maximum 1000000
    */
@@ -3745,7 +3864,7 @@ export const getFindReplacementsUrl = (params: FindReplacementsParams) => {
 };
 
 /**
- * Check an exact offering's retirement date, documented replacements and source notice.
+ * Look up an exact ID’s retirement date and replacements, including documented removals.
  * @summary Find Replacements
  */
 export const findReplacements = async (
@@ -3813,7 +3932,7 @@ export type FindReplacementsQueryResult = NonNullable<
 export type FindReplacementsQueryError = Error | HTTPValidationError;
 
 /**
- * Check an exact offering's retirement date, documented replacements and source notice.
+ * Look up an exact ID’s retirement date and replacements, including documented removals.
  * @summary Find Replacements
  */
 export function useFindReplacements<
@@ -3848,7 +3967,7 @@ export function useFindReplacements<
   >;
 };
 /**
- * Check an exact offering's retirement date, documented replacements and source notice.
+ * Look up an exact ID’s retirement date and replacements, including documented removals.
  * @summary Find Replacements
  */
 export function useFindReplacements<
@@ -3883,7 +4002,7 @@ export function useFindReplacements<
   >;
 };
 /**
- * Check an exact offering's retirement date, documented replacements and source notice.
+ * Look up an exact ID’s retirement date and replacements, including documented removals.
  * @summary Find Replacements
  */
 export function useFindReplacements<
@@ -3910,7 +4029,7 @@ export function useFindReplacements<
   >;
 };
 /**
- * Check an exact offering's retirement date, documented replacements and source notice.
+ * Look up an exact ID’s retirement date and replacements, including documented removals.
  * @summary Find Replacements
  */
 export function useFindReplacements<

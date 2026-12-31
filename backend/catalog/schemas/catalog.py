@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import Field, PositiveInt, PrivateAttr
+from pydantic import AfterValidator, Field, PositiveInt, PrivateAttr
 
 from .base import Record, bounds
 from .pricing import (
@@ -11,6 +11,7 @@ from .pricing import (
     PriceEvidence,
     PriceReview,
     Prices,
+    PricingInfo,
     Rate,
     Rates,
     Tariff,
@@ -18,6 +19,18 @@ from .pricing import (
 
 Access = Literal["api", "oauth_plan"]
 Status = Literal["active", "preview", "deprecated", "retired", "missing"]
+
+
+def singular(value: str) -> str:
+    return {"embeddings": "embedding", "decisions": "decision"}.get(value, value)
+
+
+def modalities(values: list[str]) -> list[str]:
+    return list(dict.fromkeys(map(singular, values)))
+
+
+Modalities = Annotated[list[str], AfterValidator(modalities)]
+ModelType = Annotated[str, AfterValidator(singular)]
 
 
 class Protocol(Record):
@@ -77,7 +90,7 @@ class ModelMetadata(Record):
     name: str
     description: str | None = None
     family: str | None = None
-    type: str | None = None
+    type: ModelType | None = None
     knowledge: str | None = None
     release_date: str | None = None
     last_updated: str | None = None
@@ -86,7 +99,7 @@ class ModelMetadata(Record):
     weights: list[Reference] = Field(default_factory=list)
     links: list[Reference] = Field(default_factory=list)
     benchmarks: list[Benchmark] = Field(default_factory=list)
-    modalities: dict[str, list[str]] = Field(default_factory=dict)
+    modalities: dict[str, Modalities] = Field(default_factory=dict)
     limit: dict[str, int] = Field(default_factory=dict)
     attachment: bool | None = None
     reasoning: bool | None = None
@@ -112,7 +125,20 @@ class Route(Record):
     tariff: Tariff | None = None
 
 
-class Offering(Record):
+class NoticeEvidence(Record):
+    notice_retained: bool = Field(
+        default=False,
+        exclude_if=lambda value: not value,
+        description="The last official notice is absent or incomplete in the latest source.",
+    )
+    notice_last_seen: datetime | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Last verified time of a retained notice, when known.",
+    )
+
+
+class Offering(NoticeEvidence, PricingInfo):
     comparison_basis: Rates | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
@@ -147,8 +173,8 @@ class Offering(Record):
     canonical_id: str | None = None
     name: str
     status: Status
-    inputs: list[str] = Field(default_factory=list)
-    outputs: list[str] = Field(default_factory=list)
+    inputs: Modalities = Field(default_factory=list)
+    outputs: Modalities = Field(default_factory=list)
     capabilities: dict[str, bool] = Field(default_factory=dict)
     parameters: dict[str, bool] = Field(default_factory=dict)
     reasoning_efforts: list[str] = Field(default_factory=list)
@@ -172,13 +198,32 @@ class Offering(Record):
 
 
 class Source(Record):
+    published_on: date | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Upstream publication date when the source declares one.",
+    )
     name: str
     url: str
     checked_at: datetime | None
     stale: bool
 
 
+class ReplacementInfo(NoticeEvidence):
+    provider: str
+    upstream_id: str
+    status: Status
+    retirement: date | None
+    replacements: list[str]
+    notice_source: str | None
+    sources: list[Source]
+
+
 class Catalog(Record):
+    # Searchable by exact ID through /replacements, never included in listing exports.
+    removed_notices: dict[tuple[str, str], ReplacementInfo] = Field(
+        default_factory=dict, exclude=True, repr=False
+    )
     schema_version: Literal[1] = 1
     sources: list[Source]
     models: list[Offering]

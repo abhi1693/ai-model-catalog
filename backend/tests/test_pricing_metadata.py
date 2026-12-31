@@ -246,3 +246,11 @@ def test_expired_tariff_clears_cached_deadline() -> None:
     prior.tariff.effective_until = AT.date()
     prior.valid_until = AT
     assert project(prior).valid_until is None
+
+
+def test_no_price_has_no_cache_deadline() -> None:
+    from catalog.services.schedule import price_window
+
+    item = listing("example", "Example", URL, "unknown", [])
+    assert price_window(item, AT) == (False, None)
+    assert quote(item, at=AT, input_tokens=10).valid_until is None

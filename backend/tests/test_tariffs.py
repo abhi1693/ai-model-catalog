@@ -349,3 +349,50 @@ def test_decision_models_charge_for_completion_tokens(output: str) -> None:
     assert quote(model, input_tokens=10000, output_tokens=1000).total == Decimal(
         "0.002"
     )
+
+
+def test_incomplete_override_keeps_verified_charges_without_guessing_the_missing_side() -> (
+    None
+):
+    from catalog.services.pricing_info import describe_prices
+    from tests.test_estimates import quote
+
+    row = describe_prices(
+        listing(
+            {
+                "prompt": "0.000001",
+                "completion": "0.000002",
+                "overrides": [{"min_prompt_tokens": 200001, "prompt": "0.000003"}],
+                "image": "0.04",
+                "web_search": "0.01",
+            }
+        )
+    )
+    assert row.prices is None
+    assert row.priced_components == ["image_input", "text_input", "web_search"]
+    assert row.pricing_status == "partial" and row.missing_components == ["text_output"]
+    assert quote(row, input_tokens=10, input_images=1).total == Decimal("0.04001")
+    partial = quote(row, input_tokens=200001, output_tokens=1000)
+    assert partial.total is None and partial.subtotal == Decimal("0.600003")
+    assert partial.warnings
+
+
+def test_non_token_charges_survive_missing_or_variable_token_amounts() -> None:
+    from tests.test_estimates import quote
+
+    for data in (
+        openrouter.Pricing(image_output="0.07"),
+        openrouter.Pricing(prompt="-1", completion="-1", image_output="0.07"),
+    ):
+        row = listing(data, "image")
+        assert row.prices is None
+        assert quote(row, images=2).total == Decimal("0.14")
+    assert quote(
+        listing({"prompt": "0.000001"}, "embedding"), input_tokens=250
+    ).total == Decimal("0.00025")
+
+
+def test_new_openrouter_selectors_never_turn_into_unconditional_charges() -> None:
+    raw = b'{"data":[{"id":"test","name":"test","architecture":{"output_modalities":["text"]},"pricing":{"prompt":"1","completion":"2","overrides":[{"unsupported_rule":"unknown","prompt":"0","completion":"0"}]}}]}'
+    (row,) = openrouter.feed.parse(raw)
+    assert row.prices is None and row.tariff is None

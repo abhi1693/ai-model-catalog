@@ -185,3 +185,19 @@ def test_new_undated_notice_preserves_confirmed_date_and_updates_replacement(
         later.replacements == ["current"]
         and later.notice_last_seen == first.sources[-1].checked_at
     )
+
+
+def test_unreadable_history_cannot_prevent_a_verified_notice_refresh(
+    tmp_path: Path,
+) -> None:
+    history = History(tmp_path)
+    damaged = b"invalid history"
+    history.file.write_bytes(damaged)
+    model_after = router(
+        refresh_router(
+            tmp_path,
+            {"id": "org/shared", "name": "Example", "expiration_date": END.isoformat()},
+        )
+    )
+    assert model_after.retirement == END
+    assert history.file.read_bytes() == damaged

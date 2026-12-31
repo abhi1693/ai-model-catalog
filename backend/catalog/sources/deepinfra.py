@@ -174,11 +174,11 @@ def video_rates(p: Pricing, factor: Decimal) -> list[Rate]:
 
 def notices(body: bytes, _models: list[Offering]) -> dict[str, Notice | None]:
     return {
-        row["model_name"]: Notice(
-            replacements=[row["replaced_by"]] if row.get("replaced_by") else []
+        row["model_name"]: (
+            Notice(replacements=[row["replaced_by"]] if row.get("replaced_by") else [])
+            if row["deprecated"]
+            else None
         )
-        if row["deprecated"]
-        else None
         for row in json.loads(body)
         if row.get("deprecated") is not None and not row.get("private")
     }

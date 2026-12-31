@@ -102,42 +102,15 @@ def cache(row: Override) -> CacheCost | None:
     )
 
 
-def router_tariff(price: Pricing, outputs: list[str]) -> Tariff | None:
-    if (
-        "prompt" not in price
-        or "completion" not in price
-        or str(price["prompt"]) == "-1"
-        or str(price["completion"]) == "-1"
-    ):
-        return None
+def text_rates(
+    price: Pricing, outputs: list[str], overrides: list[Override]
+) -> list[Rate]:
+    """Only project a side when every tier confirms the corresponding amount."""
     rates: list[Rate] = []
-    overrides = price.get("overrides", [])
-    text_fields = {
-        "prompt",
-        "completion",
-        "input_cache_read",
-        "input_cache_write",
-        "input_cache_write_1h",
-        "internal_reasoning",
-    }
-    for row in overrides:
-        if "prompt" not in row or "completion" not in row:
-            return None
-        if (
-            set(row)
-            - text_fields
-            - {
-                "min_prompt_tokens",
-                "utc_start",
-                "utc_end",
-                "utc_days",
-                "audio",
-                "input_audio_cache",
-            }
-        ):
-            return None
     completion = bool({"text", "decision"}.intersection(outputs))
-    if completion or outputs == ["embedding"]:
+    if not completion and outputs != ["embedding"]:
+        return rates
+    if "prompt" in price and all("prompt" in row for row in overrides):
         rates.append(
             Rate(
                 modality="text",
@@ -156,33 +129,51 @@ def router_tariff(price: Pricing, outputs: list[str]) -> Tariff | None:
                 ],
             )
         )
-        if completion:
-            rates.append(
-                Rate(
-                    modality="text",
-                    direction="output",
-                    quantity=1_000_000,
-                    price=per_million(price["completion"]),
-                    reasoning=(
-                        per_million(price["internal_reasoning"])
-                        if "internal_reasoning" in price
-                        else None
-                    ),
-                    overrides=[
-                        RateOverride(
-                            when=condition(row),
-                            price=per_million(row["completion"]),
-                            replace_reasoning=True,
-                            reasoning=(
-                                per_million(row["internal_reasoning"])
-                                if "internal_reasoning" in row
-                                else None
-                            ),
-                        )
-                        for row in overrides
-                    ],
-                )
+    if (
+        completion
+        and "completion" in price
+        and all("completion" in row for row in overrides)
+    ):
+        rates.append(
+            Rate(
+                modality="text",
+                direction="output",
+                quantity=1_000_000,
+                price=per_million(price["completion"]),
+                reasoning=(
+                    per_million(price["internal_reasoning"])
+                    if "internal_reasoning" in price
+                    else None
+                ),
+                overrides=[
+                    RateOverride(
+                        when=condition(row),
+                        price=per_million(row["completion"]),
+                        replace_reasoning=True,
+                        reasoning=(
+                            per_million(row["internal_reasoning"])
+                            if "internal_reasoning" in row
+                            else None
+                        ),
+                    )
+                    for row in overrides
+                ],
             )
+        )
+    return rates
+
+
+def router_tariff(price: Pricing, outputs: list[str]) -> Tariff | None:
+    overrides = price.get("overrides", [])
+    if any(set(row) - Override.__annotations__.keys() for row in overrides):
+        # An unknown selector could change which rate applies.
+        return None
+    variable = any(
+        str(value) == "-1"
+        for entry in (price, *overrides)
+        for value in (entry.get("prompt"), entry.get("completion"))
+    )
+    rates = [] if variable else text_rates(price, outputs, overrides)
     if "request" in price:
         rerank = outputs == ["rerank"]
         rates.append(
@@ -311,9 +302,9 @@ def parse(data: ModelList[Model]) -> list[Offering]:
 def notices(_body: bytes, models: list[Offering]) -> dict[str, Notice | None]:
     # Only an explicit null on a re-listed model withdraws a previous date.
     return {
-        item.upstream_id: Notice(retirement=item.retirement)
-        if item.retirement
-        else None
+        item.upstream_id: (
+            Notice(retirement=item.retirement) if item.retirement else None
+        )
         for item in models
         if "retirement" in item.model_fields_set
     }

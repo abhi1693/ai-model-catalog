@@ -64,9 +64,11 @@ def price_window(item: Offering, now: datetime) -> tuple[bool, datetime | None]:
         for day in (
             tariff.effective_until,
             item.price_review.expires if item.price_review else None,
-            item.retirement
-            if item.retirement and item.retirement > now.date()
-            else None,
+            (
+                item.retirement
+                if item.retirement and item.retirement > now.date()
+                else None
+            ),
         )
         if day
     ]
@@ -125,6 +127,8 @@ def schedule(models: list[Offering], now: datetime) -> tuple[list[Offering], dat
     until = midnight_after(now)
     result = []
     for item in models:
+        if item.retirement and now.date() >= item.retirement:
+            item = item.model_copy(update={"status": "retired"})
         tariff = item.tariff
         if not tariff:
             result.append(item)

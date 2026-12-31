@@ -23,7 +23,9 @@ def day(text: str) -> str:
     return datetime.strptime(text, "%B %d, %Y").date().isoformat()
 
 
-def paid_table(html: str) -> dict[str, str]:
+def paid_table(
+    html: str, column: str = "Paid Tier, per 1M tokens in USD"
+) -> dict[str, str]:
     rows = [
         [
             " ".join(c.split())
@@ -31,7 +33,7 @@ def paid_table(html: str) -> dict[str, str]:
         ]
         for row in re.findall(r"<tr>(.*?)</tr>", html, re.DOTALL)
     ]
-    if not rows or not rows[0] or rows[0][-1] != "Paid Tier, per 1M tokens in USD":
+    if not rows or not rows[0] or rows[0][-1] != column:
         return {}
     return {
         r[0]: r[-1]
@@ -200,6 +202,35 @@ def search_fees(table: dict[str, str]) -> list[Rate]:
     return result
 
 
+def songs(section: str) -> list[Offering]:
+    refs = re.findall(r"\[`(lyria-[a-z0-9.-]+)`\]\(/docs/models/\1\)", section)
+    if len(refs) != 1:
+        return []
+    table = re.search(r"<table>(.*?)</table>", section, re.DOTALL)
+    if not table:
+        return []
+    cells = paid_table(table[1], "Paid Tier, per request in USD")
+    fees = [
+        m[1]
+        for value in cells.values()
+        if (m := re.fullmatch(MONEY + r" per song\*?", value))
+    ]
+    if len(fees) != 1:
+        return []
+    rate = Rate(
+        modality="request",
+        direction="request",
+        unit="request",
+        quantity=1,
+        price=usd(fees[0]),
+    )
+    return [
+        listing(
+            "gemini", "Google", URL, refs[0], [rate], kind="audio", outputs=["audio"]
+        )
+    ]
+
+
 def parse(body: bytes) -> list[Offering]:
     text = body.decode()
     change = re.search(
@@ -214,6 +245,7 @@ def parse(body: bytes) -> list[Offering]:
             r"^\*\[`(gemini-[a-z0-9.-]+)`]\(/docs/models/\1\)", section, re.MULTILINE
         )
         if not ref:
+            result.extend(songs(section))
             continue
         key = ref[1]
         surcharge = (
@@ -258,4 +290,6 @@ def parse(body: bytes) -> list[Offering]:
     return result
 
 
-feed = ProviderFeed("gemini", "Gemini pricing", URL, parse, pricing_only=True)
+feed = ProviderFeed(
+    "gemini", "Gemini pricing", URL, parse, pricing_only=True, revision=2
+)

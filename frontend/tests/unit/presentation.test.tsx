@@ -21,6 +21,7 @@ import {
 } from "../../src/catalog/pricing/calculator";
 import { PricingConditions } from "../../src/catalog/pricing/conditions";
 import { PriceSources, RateNotes } from "../../src/catalog/pricing/evidence";
+import { RateCell } from "../../src/catalog/pricing/rate-cell";
 import { ModelPricing } from "../../src/catalog/pricing/model-pricing";
 import { model, provider, rate } from "./models";
 
@@ -87,7 +88,7 @@ void test("list the effective dates, active rates, minima and explicit cache ter
     "Ends before 2027-04-01",
     "Explicit cache blocks of 128 tokens",
     "Explicit cache uses the same read and write rates.",
-    "Image minimum 2 image",
+    "Image minimum 2 images",
     "Audio minimum 15 seconds",
     "Video minimum 30 seconds",
   ])
@@ -170,7 +171,7 @@ void test("Markdown reports time limits, comparison prices, routes and nested ra
     "Effective until 2027-04-01 (exclusive)",
     "Minimum billable quantity 15 seconds",
     "Minimum billable quantity 30 seconds",
-    "Minimum billable quantity 2",
+    "Minimum billable quantity 2 images",
     "[Rate source](https://example.org/images)",
     "×1.1",
     "Text ×0.5",
@@ -542,4 +543,17 @@ void test("discovery is a catalog event even for a deprecated provider listing",
   assert.match(row, /First seen/);
   assert.match(row, /Deprecated/);
   assert.doesNotMatch(row, /New model/);
+});
+
+void test("routing explains why the final charge is variable in HTML and Markdown", () => {
+  const row = model({ pricing_status: "variable", has_rates: false });
+  assert.match(render(<RateCell model={row} direction="input" />), /Variable/);
+  assert.equal(render(<RateCell model={row} direction="output" />), "");
+  for (const content of [
+    render(<ModelPricing model={row} compact={false} />),
+    modelText(site, row),
+  ]) {
+    assert.match(content, /Pricing depends on which models handle the request/);
+    assert.doesNotMatch(content, /Price unknown|No verified rate/);
+  }
 });

@@ -59,6 +59,7 @@ def components(work: Workload) -> dict[str, Component]:
         "output_characters": Component(
             "text", "output", "character", work.output_characters
         ),
+        "pages": Component("document", "input", "page", work.pages),
         "input_images": Component("image", "input", "image", work.input_images),
         "images": Component("image", "output", "image", work.images),
         "megapixels": Component("image", "output", "megapixel", work.megapixels),
@@ -93,6 +94,9 @@ def components(work: Workload) -> dict[str, Component]:
         ),
         "video_input_seconds": Component(
             "video", "input", "second", work.video_input_seconds
+        ),
+        "video_megapixel_seconds": Component(
+            "video", "output", "megapixel_second", work.video_megapixel_seconds
         ),
         "video_seconds": Component("video", "output", "second", work.video_seconds),
         "video_tokens": Component("video", "request", "token", work.video_tokens),
@@ -213,6 +217,8 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     tariff = model.tariff
     rules = tariff.multipliers if tariff else []
     rates = tariff.rates if tariff else []
+    if model.pricing_status == "variable":
+        warnings.append("Variable pricing depends on the model selected by the router.")
     if model.access != "api" or model.status == "missing":
         warnings.append("No billable API offering.")
     if tariff:

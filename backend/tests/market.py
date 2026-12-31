@@ -2,18 +2,27 @@
 
 import httpx
 
-from catalog.sources import bedrock, deepinfra, huggingface, litellm, vercel
+from catalog.sources import (
+    bedrock,
+    deepinfra,
+    huggingface,
+    litellm,
+    openrouter_video,
+    vercel,
+)
 from catalog.sources.documents import (
     anthropic,
     deepseek,
     gemini,
     groq,
     mistral,
+    mistral_prices,
     openai,
     together,
+    xai,
 )
 from catalog.sources.notices import groq as groq_notices, together as together_notices
-from tests import documents, notice_fixtures
+from tests import documents, notice_fixtures, rate_fixtures
 from tests.bedrock import pricelist
 from tests.references import reference
 
@@ -30,6 +39,8 @@ def market(url: str) -> httpx.Response | None:
         gemini.URL: documents.GEMINI + documents.DATED + documents.multimodal(),
         groq.URL: documents.GROQ,
         mistral.URL: notice_fixtures.MISTRAL,
+        mistral_prices.URL: rate_fixtures.PRICES,
+        xai.URL: rate_fixtures.VOICE,
         groq_notices.URL + ".md": notice_fixtures.GROQ,
         together_notices.URL + ".md": notice_fixtures.TOGETHER,
         # Long prompts lose both cache write durations on the standard tier.
@@ -42,6 +53,7 @@ def market(url: str) -> httpx.Response | None:
     if url in docs:
         return httpx.Response(200, text=docs[url])
     records = {
+        openrouter_video.URL: rate_fixtures.SKUS,
         litellm.URL: {
             "example-a": {
                 "litellm_provider": "openai",

@@ -24,10 +24,11 @@ def money(number: Decimal) -> str:
 
 
 def unit_label(rate: Rate) -> str:
+    unit = rate.unit.replace("megapixel_second", "megapixel-second").replace("_", " ")
     if rate.quantity == 1:
-        return "per " + rate.unit
+        return "per " + unit
     size = "1M" if rate.quantity == 1000000 else f"{rate.quantity:,}"
-    return f"per {size} {rate.unit}" + ("es" if rate.unit == "search" else "s")
+    return f"per {size} {unit}" + ("es" if rate.unit == "search" else "s")
 
 
 type Amounts = dict[tuple[str, str | None], str]

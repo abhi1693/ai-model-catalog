@@ -13,6 +13,7 @@ from . import (
     litellm,
     llm_prices,
     openrouter,
+    openrouter_video,
     portkey,
     vercel,
 )
@@ -22,10 +23,12 @@ from .documents import (
     gemini as gemini_prices,
     groq,
     mistral,
+    mistral_prices,
     openai as openai_prices,
     together,
+    xai,
 )
-from .feeds import ComparisonFeed, DirectoryLoader, NoticeFeed, ProviderFeed
+from .feeds import ComparisonFeed, DirectoryLoader, NoticeFeed, ProviderFeed, RateFeed
 from .models_dev import source as models_dev
 from .notices import (
     anthropic,
@@ -42,6 +45,7 @@ class SourceRegistry:
     directories: tuple[DirectoryLoader, ...] = ()
     notices: tuple[NoticeFeed, ...] = ()
     regions: tuple[ProviderFeed, ...] = ()
+    supplements: tuple[RateFeed, ...] = ()
     comparisons: tuple[ComparisonFeed, ...] = ()
     provider_order: tuple[str, ...] = ()
 
@@ -59,10 +63,11 @@ class SourceRegistry:
         ) != len({feed.provider for feed in self.notices}):
             raise ValueError("A provider can have one direct feed and one notice feed")
         names: set[str] = set()
-        feeds: tuple[ProviderFeed | NoticeFeed | ComparisonFeed, ...] = (
+        feeds: tuple[ProviderFeed | NoticeFeed | ComparisonFeed | RateFeed, ...] = (
             *self.providers,
             *self.notices,
             *self.comparisons,
+            *self.supplements,
             *self.regions,
         )
         for feed in feeds:
@@ -105,8 +110,10 @@ DEFAULT_SOURCES = SourceRegistry(
         together.feed,
         groq.feed,
         mistral.feed,
+        xai.feed,
     ),
     directories=(models_dev.fetch,),
+    supplements=(mistral_prices.feed, openrouter_video.feed),
     comparisons=(litellm.feed, genai_prices.feed, llm_prices.feed, *portkey.feeds),
     regions=bedrock.feeds,
     notices=(

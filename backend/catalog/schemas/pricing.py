@@ -26,9 +26,9 @@ class PriceValidity(Record):
 
 
 class PricingInfo(PriceValidity):
-    pricing_status: Literal["complete", "partial", "unknown"] = Field(
+    pricing_status: Literal["complete", "partial", "unknown", "variable"] = Field(
         default="unknown",
-        description="Coverage of the operation's core charges at standard rates. Use an estimate for specific usage.",
+        description="Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.",
     )
     priced_components: list[str] = Field(
         default_factory=list,
@@ -169,6 +169,7 @@ def validate_condition(value: dict[str, object]) -> dict[str, object]:
 
 Condition = Annotated[dict[str, object], AfterValidator(validate_condition)]
 Modality = Literal[
+    "document",
     "text",
     "audio",
     "image",
@@ -184,6 +185,8 @@ Modality = Literal[
 ]
 Direction = Literal["input", "output", "request"]
 Unit = Literal[
+    "page",
+    "megapixel_second",
     "token",
     "character",
     "image",

@@ -18,7 +18,13 @@ import {
   type Tariff,
 } from "../api/catalog";
 import { charges, condition, factors } from "./rules";
-import { label, missingRates, modelPath, rateUnit } from "./format";
+import {
+  label,
+  minimumUnit,
+  missingRates,
+  modelPath,
+  rateUnit,
+} from "./format";
 import { docsUrl } from "./site";
 
 function inline(value: string) {
@@ -190,7 +196,8 @@ function tariffText(tariff: Tariff, full: boolean, summary: boolean) {
       lines.push(
         "  - Minimum billable quantity " +
           rate.minimum +
-          (rate.unit === "hour" || rate.unit === "minute" ? " seconds" : ""),
+          " " +
+          minimumUnit(rate),
       );
     for (const rule of rate.overrides ?? [])
       lines.push(
@@ -247,14 +254,15 @@ export function modelText(
   if (m.model_type) lines.push("- Model type · " + inline(m.model_type));
   if (m.access === "oauth_plan")
     lines.push("- Subscription plan. Usage limits depend on your plan.");
+  const missing = missingRates(m);
   if (m.prices) lines.push(...rates(m.prices));
   else if (
+    !missing &&
     !m.tariff?.rates?.length &&
     !m.routes?.length &&
     m.access !== "oauth_plan"
   )
     lines.push("- Price unknown");
-  const missing = missingRates(m);
   if (missing) lines.push("- " + missing);
   if (m.valid_until) lines.push("- Recheck prices by " + m.valid_until);
   const full = heading === "#";

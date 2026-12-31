@@ -126,7 +126,13 @@ def media(text: str, url: str, text_models: dict[str, list[Rate]]) -> list[Offer
                 models[key] = live_rates(cells)
                 kinds[key] = "realtime"
             elif header == TRANSCRIPTION:
-                _, audio, first, last, _ = cells
+                task, audio, first, last, duration = cells
+                # This product bills by elapsed minutes. Estimated examples
+                # beside token charges must never become additional rates.
+                if task == "Live translation" and audio == first == last == "-":
+                    models[key] = live_rates([duration, "-", "-"])
+                    kinds[key] = "realtime"
+                    continue
                 if "-" in {audio, first, last}:
                     continue
                 models[key] = [

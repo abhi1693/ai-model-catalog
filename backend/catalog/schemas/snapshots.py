@@ -7,7 +7,7 @@ from pydantic import Field, model_validator
 
 from .base import Record
 from .catalog import Offering
-from .pricing import Rates
+from .pricing import Rates, Tariff
 
 
 class Notice(Record):
@@ -34,7 +34,14 @@ class Downloaded(Checked):
     receipt: Receipt | None = None
 
 
+class RateSheet(Downloaded):
+    tariffs: dict[str, Tariff] = Field(min_length=1)
+
+
 class Snapshot(Downloaded):
+    price_keys: dict[str, str] = Field(
+        default_factory=dict, exclude_if=lambda value: not value
+    )
     notices: dict[str, Notice] = Field(default_factory=dict)
     models: list[Offering] = Field(min_length=1)
 

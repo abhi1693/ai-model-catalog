@@ -163,12 +163,73 @@ def text_rates(
     return rates
 
 
-def router_tariff(price: Pricing, outputs: list[str]) -> Tariff | None:
+# These public model pages document the units behind the otherwise ambiguous
+# prompt/completion fields. A new model needs its own verified billing basis.
+TRANSCRIPTION_SECONDS = {
+    "stepfun/stepaudio-3-asr-max",
+    *(
+        f"mistralai/voxtral-{size}-transcribe-{version}:batch"
+        for size in ("mini", "small")
+        for version in ("3-0", "3-1")
+    ),
+}
+IMAGE_TOKENS = {
+    "google/gemini-3.1-flash-lite-image",
+    "google/gemini-nano-banana-2.1",
+    "google/gemini-nano-banana-3",
+    "google/gemini-3.1-flash-image",
+    "google/gemini-3-pro-image",
+    "google/gemini-2.5-flash-image",
+}
+SONGS = {"google/lyria-3-clip-preview", "google/lyria-3-pro-preview", "google/lyria-4"}
+
+
+def metered_audio(key: str, price: Pricing, outputs: list[str]) -> Rate | None:
+    if outputs not in (["speech"], ["transcription"]) or set(price) != {
+        "prompt",
+        "completion",
+    }:
+        return None
+    prompt = Decimal(str(price["prompt"]))
+    completion = Decimal(str(price["completion"]))
+    if (
+        outputs == ["transcription"]
+        and key in TRANSCRIPTION_SECONDS
+        and prompt > 0
+        and not completion
+    ):
+        return Rate(
+            modality="audio", direction="input", unit="second", quantity=1, price=prompt
+        )
+    if outputs == ["speech"]:
+        if key == "stepfun/stepaudio-3-tts" and prompt > 0 and not completion:
+            return Rate(
+                modality="text",
+                direction="input",
+                unit="character",
+                quantity=1_000_000,
+                price=per_million(prompt),
+            )
+        if key == "bytedance-seed/seed-audio-1-5" and completion > 0 and not prompt:
+            return Rate(
+                modality="audio",
+                direction="output",
+                unit="second",
+                quantity=1,
+                price=completion,
+            )
+    return None
+
+
+def router_tariff(model_id: str, price: Pricing, outputs: list[str]) -> Tariff | None:
     overrides = price.get("overrides", [])
     if any(set(row) - Override.__annotations__.keys() for row in overrides):
         # An unknown selector could change which rate applies.
         return None
-    rates = text_rates(price, outputs, overrides)
+    if charge := metered_audio(model_id, price, outputs):
+        return Tariff(rates=[charge])
+    song = model_id in SONGS and "audio" in outputs and "request" in price
+    rates = [] if song else text_rates(price, outputs, overrides)
     if "request" in price:
         rerank = outputs == ["rerank"]
         rates.append(
@@ -223,15 +284,19 @@ def router_tariff(price: Pricing, outputs: list[str]) -> Tariff | None:
     image_key: Literal["image", "image_output", "image_token"]
     for image_key in ("image", "image_output", "image_token"):
         if image_key in price:
+            token_unit = image_key == "image_token" or (
+                image_key == "image_output"
+                and model_id.removesuffix(":batch") in IMAGE_TOKENS
+            )
             rates.append(
                 Rate(
                     modality="image",
                     direction="output" if image_key == "image_output" else "input",
-                    unit="token" if image_key == "image_token" else "image",
-                    quantity=1_000_000 if image_key == "image_token" else 1,
+                    unit="token" if token_unit else "image",
+                    quantity=1_000_000 if token_unit else 1,
                     price=(
                         per_million(price[image_key])
-                        if image_key == "image_token"
+                        if token_unit
                         else Decimal(price[image_key])
                     ),
                 )
@@ -260,7 +325,17 @@ def parse(data: ModelList[Model]) -> list[Offering]:
         if inputs:
             caps["vision"] = "image" in inputs
         pricing = row.get("pricing") or Pricing()
-        tariff = router_tariff(pricing, outputs)
+        key = row["id"]
+        tariff = router_tariff(key, pricing, outputs)
+        kind = TYPES.get(outputs[0]) if len(outputs) == 1 else None
+        if key.removesuffix(":batch") in IMAGE_TOKENS and "image" in outputs:
+            kind = "image"
+        elif key in SONGS and "audio" in outputs:
+            kind = "audio"
+        routed = (
+            tariff is None
+            and str(pricing.get("prompt")) == str(pricing.get("completion")) == "-1"
+        )
         retirement = row.get("expiration_date")
         model = Offering(
             provider="openrouter",
@@ -268,7 +343,8 @@ def parse(data: ModelList[Model]) -> list[Offering]:
             upstream_id=row["id"],
             name=row["name"],
             summary=(row.get("description") or "").strip()[:1000] or None,
-            model_type=TYPES.get(outputs[0]) if len(outputs) == 1 else None,
+            model_type=kind,
+            pricing_status="variable" if routed else "unknown",
             inputs=inputs,
             outputs=outputs,
             capabilities=caps,
@@ -313,4 +389,5 @@ feed = ProviderFeed(
     parse=json_models(parse),
     allow_directory_prices=False,
     notices=notices,
+    revision=3,
 )

@@ -38,6 +38,7 @@ class Workload(Record):
     image_output_tokens: Count = 0
     input_characters: Count = 0
     output_characters: Count = 0
+    pages: Count = Field(default=0, description="Document pages processed per request.")
     input_images: Count = 0
     images: Count = 0
     megapixels: Measure = 0
@@ -48,6 +49,10 @@ class Workload(Record):
     input_megapixels: Measure = 0
     video_input_seconds: Measure = 0
     video_seconds: Measure = 0
+    video_megapixel_seconds: Measure = Field(
+        default=0,
+        description="Billable output megapixels multiplied by video duration in seconds, per generation.",
+    )
     video_tokens: Count = Field(
         default=0,
         description="Total billable video tokens after provider duration minimums, including input when applicable.",

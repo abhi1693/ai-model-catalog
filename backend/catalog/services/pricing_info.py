@@ -26,8 +26,8 @@ CORE = {
         ("audio_input", "text_input", "session"),
         ("audio_output", "text_output", "session"),
     ),
-    "extraction": (("request", "image_input", "text_input"),),
-    "audio": (("audio_output", "audio_input"),),
+    "extraction": (("document_input", "request", "image_input", "text_input"),),
+    "audio": (("audio_output", "audio_input", "request"),),
 }
 
 
@@ -48,7 +48,7 @@ def describe_prices(model: Offering) -> Offering:
     requirements = CORE.get(kind or "", ())
     missing = [group[0] for group in requirements if components.isdisjoint(group)]
     available = bool(components) or any(route.tariff for route in model.routes)
-    status = "unknown"
+    status = "variable" if model.pricing_status == "variable" else "unknown"
     if available:
         variable = model.tariff and model.tariff.notes
         status = (
@@ -57,6 +57,11 @@ def describe_prices(model: Offering) -> Offering:
     return model.model_copy(
         update={
             "model_type": kind,
+            "outputs": (
+                ["embedding"]
+                if kind == "embedding" and model.outputs == ["text"]
+                else model.outputs
+            ),
             "has_rates": available,
             "pricing_status": status,
             "priced_components": sorted(components),

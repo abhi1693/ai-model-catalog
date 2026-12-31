@@ -363,3 +363,63 @@ test("clearing a required video variant explains why an estimate is unavailable"
     page.getByRole("region", { name: "Cost breakdown" }),
   ).toContainText("Estimate unavailable");
 });
+
+test("document pages are billed per request", async ({ page }) => {
+  await page.goto("/models/mistral/mistral-ocr-test");
+  await page.getByRole("button", { name: "Estimate cost" }).click();
+  await page.getByLabel("Document pages").fill("12");
+  await page.getByLabel("Requests", { exact: true }).fill("2");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(
+    page.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("$0.096");
+});
+
+test("video estimates use the selected mode and fractional megapixel-seconds", async ({
+  page,
+}) => {
+  await page.goto("/models/openrouter/lab/scale");
+  await page.getByRole("button", { name: "Estimate cost" }).click();
+  await page.getByLabel("Video megapixel-seconds").fill("2.5");
+  await page
+    .getByRole("combobox", { name: "Mode", exact: true })
+    .selectOption("creative");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(
+    page.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("$0.125");
+  await expect(
+    page.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("2.5 × $0.05 / 1 megapixel-second");
+});
+
+test("a router explains variable pricing without offering a fixed quote", async ({
+  page,
+}) => {
+  await page.goto("/models/openrouter/lab/auto");
+  await expect(
+    page.getByText("Pricing depends on which models handle the request."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Estimate cost" })).toHaveCount(
+    0,
+  );
+});
+
+test("separate image and search prices leave chat token charges unresolved", async ({
+  page,
+  request,
+}) => {
+  const path = "/models/openrouter/lab/partial";
+  await page.goto(path);
+  const notice = "Missing rates · Text input, text output";
+  await expect(page.getByText(notice)).toBeVisible();
+  const markdown = await request.get(path + ".md");
+  expect(await markdown.text()).toContain(notice);
+  await page.getByRole("button", { name: "Estimate cost" }).click();
+  await expect(page.getByLabel("Uncached input tokens")).toHaveCount(0);
+  await page.getByLabel("Input images").fill("2");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(
+    page.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("$0.04");
+});

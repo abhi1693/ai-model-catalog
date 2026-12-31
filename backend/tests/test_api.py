@@ -152,6 +152,7 @@ def test_public_snapshots_and_provider_isolation(
                 "voxtral-mini-tts-2603",
             ],
             "together": ["lab/Case-Sensitive"],
+            "xai": ["grok-voice-3.0"],
         }
         assert sorted(
             (m["provider"], m["upstream_id"]) for m in payload["models"]

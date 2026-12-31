@@ -269,3 +269,60 @@ def test_validity_stops_at_first_of_review_retirement_and_tariff_end() -> None:
     assert price_window(row, AT) == (False, datetime(2027, 1, 6, tzinfo=UTC))
     row.retirement = date(2027, 1, 5)
     assert price_window(row, AT) == (False, datetime(2027, 1, 5, tzinfo=UTC))
+
+
+def test_text_placeholder_does_not_override_embedding_output_in_search_or_shards() -> (
+    None
+):
+    ids = [
+        "text-embedding-3-large",
+        "text-embedding-3-small",
+        "text-embedding-ada-002",
+        "mistral-embed",
+    ]
+    models = [
+        listing(
+            "openai" if key.startswith("text-") else "mistral",
+            "Provider",
+            URL,
+            key,
+            [],
+            kind="embedding",
+            inputs=["text"],
+            outputs=["text"],
+        )
+        for key in ids
+    ]
+    models.append(
+        listing(
+            "other",
+            "Other",
+            URL,
+            "text-embedding-3-large",
+            [],
+            kind="chat",
+            outputs=["text"],
+        )
+    )
+    read = Publication(Catalog(models=models, sources=[]), b"[]", AT)
+    assert {
+        m.upstream_id
+        for m in search(read.view(), SearchFilters(output=["embedding"])).results
+    } == set(ids)
+    assert [
+        m.provider for m in search(read.view(), SearchFilters(output=["text"])).results
+    ] == ["other"]
+    for provider in ("openai", "mistral"):
+        shard = Shard.model_validate_json(read.shard(provider)[1].body)
+        assert all(row.outputs == ["embedding"] for row in shard.models)
+
+
+def test_search_returns_the_retirement_date_on_both_sides_of_shutdown() -> None:
+    row = offering()
+    row.retirement = AT.date()
+    row.status = "deprecated"
+    for instant, status in ((AT.replace(day=3), "deprecated"), (AT, "retired")):
+        current = Publication(Catalog(models=[row], sources=[]), b"[]", instant)
+        (summary,) = search(current.view(), SearchFilters()).results
+        assert summary.status == status
+        assert summary.model_dump(mode="json")["retirement"] == "2027-01-04"

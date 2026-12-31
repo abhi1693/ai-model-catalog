@@ -157,4 +157,6 @@ def parse(body: bytes) -> list[Offering]:
     ] + media(text, URL, models)
 
 
-feed = ProviderFeed("openai", "OpenAI pricing", URL, parse, pricing_only=True)
+feed = ProviderFeed(
+    "openai", "OpenAI pricing", URL, parse, pricing_only=True, revision=2
+)

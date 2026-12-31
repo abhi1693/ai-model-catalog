@@ -5,14 +5,20 @@ from decimal import Decimal
 from functools import cached_property
 from typing import Literal
 
-from ..schemas.catalog import Catalog, ModelMetadata, Offering, ProviderInfo, Status
+from ..schemas.catalog import (
+    Catalog,
+    ModelMetadata,
+    Offering,
+    ProviderInfo,
+    ReplacementInfo,
+    Status,
+)
 from ..schemas.discovery import (
     BrowseFilters,
     BrowsePage,
     Overview,
     Page,
     Provider,
-    ReplacementInfo,
     SearchFilters,
     SortColumn,
     Summary,
@@ -149,6 +155,8 @@ def exact(catalog: Catalog, provider: str, upstream_id: str) -> Offering:
 
 
 def replacements(catalog: Catalog, provider: str, upstream_id: str) -> ReplacementInfo:
+    if notice := catalog.removed_notices.get((provider, upstream_id)):
+        return notice
     m = exact(catalog, provider, upstream_id)
     return ReplacementInfo(
         provider=m.provider,
@@ -406,6 +414,7 @@ def search(index: BrowseIndex, filters: SearchFilters) -> Page:
                 upstream_id=m.upstream_id,
                 name=m.name,
                 status=m.status,
+                retirement=m.retirement,
                 context=m.context,
                 model_type=m.model_type,
                 access=m.access,

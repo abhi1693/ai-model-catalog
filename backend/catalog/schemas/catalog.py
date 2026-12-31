@@ -209,7 +209,21 @@ class Source(Record):
     stale: bool
 
 
+class ReplacementInfo(NoticeEvidence):
+    provider: str
+    upstream_id: str
+    status: Status
+    retirement: date | None
+    replacements: list[str]
+    notice_source: str | None
+    sources: list[Source]
+
+
 class Catalog(Record):
+    # Searchable by exact ID through /replacements, never included in listing exports.
+    removed_notices: dict[tuple[str, str], ReplacementInfo] = Field(
+        default_factory=dict, exclude=True, repr=False
+    )
     schema_version: Literal[1] = 1
     sources: list[Source]
     models: list[Offering]

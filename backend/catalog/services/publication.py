@@ -1,7 +1,7 @@
 """One consistent catalog revision, including a conditional index and provider files."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from hashlib import sha256
 from threading import RLock
 from urllib.parse import quote
@@ -31,7 +31,18 @@ class Publication:
         self.rules = rules
         self.started = now
         models, self.until = schedule(corrected(raw.models, rules, now.date()), now)
-        self.catalog = raw.model_copy(update={"models": models})
+        today = now.astimezone(UTC).date()
+        removed = {
+            identity: (
+                info.model_copy(update={"status": "retired"})
+                if info.retirement and info.retirement <= today
+                else info
+            )
+            for identity, info in raw.removed_notices.items()
+        }
+        self.catalog = raw.model_copy(
+            update={"models": models, "removed_notices": removed}
+        )
         self.plans = sorted(
             {m.provider for m in self.catalog.models if m.access == "oauth_plan"}
         )

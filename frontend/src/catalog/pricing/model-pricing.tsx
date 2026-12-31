@@ -10,7 +10,7 @@ import {
   type Rate,
   useGetModel,
 } from "../../api/catalog";
-import { label, price, rateUnit } from "../format";
+import { label, missingRates, price, rateUnit } from "../format";
 import { contextThreshold } from "../rules";
 
 function timeRates(write?: CacheRatesWrite) {
@@ -326,7 +326,8 @@ export function ModelPricing({
           <p className="listing-summary">
             {item.routes?.length
               ? "Select a route to estimate the price."
-              : "No verified rate is available for this listing."}
+              : (missingRates(item) ??
+                "No verified rate is available for this listing.")}
           </p>
         </>
       )}

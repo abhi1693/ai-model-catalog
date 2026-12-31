@@ -64,7 +64,16 @@ def test_mistral_index_supplements_the_directory_without_inventing_rates(
     assert rows["mistral-ocr-test"].model_type == "extraction"
     old = rows["mistral-medium-3-5"]
     assert old.status == "deprecated" and old.retirement == date(2099, 6, 1)
-    assert old.prices is None and old.replacements == []
+    assert old.prices is None and old.replacements == ["current", "current-latest"]
+    assert not rows["gone"].replacements
+    no_target = collect(
+        MISTRAL.replace(
+            "[Example](/models/current.md) |", "[Example](/models/other.md) |"
+        )
+    )
+    assert not next(
+        m for m in no_target.models if m.upstream_id == old.upstream_id
+    ).replacements
     assert rows["voxtral-mini-2602"].model_type == "transcription"
     assert rows["voxtral-mini-tts-2603"].model_type == "speech"
     assert rows["voxtral-mini-transcribe-3"].inputs == ["audio"]

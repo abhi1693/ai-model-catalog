@@ -320,6 +320,26 @@ def upstreams(*, previous: bool = False) -> httpx.MockTransport:
                 {"id": f"test/model-{i}", "name": f"Router {i}"} for i in range(18)
             ]
             + [
+                {
+                    "id": "lab/scale",
+                    "name": "Video upscale",
+                    "architecture": {"output_modalities": ["video"]},
+                },
+                {
+                    "id": "lab/partial",
+                    "name": "Text with priced media",
+                    "architecture": {
+                        "input_modalities": ["text", "image"],
+                        "output_modalities": ["text"],
+                    },
+                    "pricing": {"image": "0.02", "web_search": "0.004"},
+                },
+                {
+                    "id": "lab/auto",
+                    "name": "Auto route",
+                    "architecture": {"output_modalities": ["text"]},
+                    "pricing": {"prompt": "-1", "completion": "-1"},
+                },
                 {"id": "test/model:batch", "name": "Router Batch"},
                 {"id": "test/model%3Abatch", "name": "Router Literal Percent"},
             ]

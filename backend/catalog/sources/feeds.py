@@ -11,9 +11,11 @@ from typing import TypedDict
 import httpx
 
 from ..schemas.catalog import Catalog, Offering, Source
+from ..schemas.pricing import Tariff
 from ..schemas.snapshots import (
     Announcements,
     Notice,
+    RateSheet,
     ReferenceBook,
     ReferencePrice,
     Snapshot,
@@ -50,6 +52,8 @@ class ProviderFeed:
     text_model_type: str | None = None
     pricing_only: bool = False
     inventory_only: bool = False
+    revision: int = REVISION
+    price_keys: Callable[[bytes], dict[str, str]] | None = None
     notices: Callable[[bytes, list[Offering]], Mapping[str, Notice | None]] | None = (
         None
     )
@@ -61,6 +65,7 @@ class ProviderFeed:
             return Snapshot(
                 checked_at=datetime.now(UTC),
                 models=self.parse(body),
+                price_keys=self.price_keys(body) if self.price_keys else {},
             )
 
         def reconcile(
@@ -96,7 +101,34 @@ class ProviderFeed:
             Snapshot,
             validate=validate,
             reconcile=reconcile if self.notices else None,
-            revision=NOTICE_REVISION if self.notices else REVISION,
+            revision=(
+                max(self.revision, NOTICE_REVISION) if self.notices else self.revision
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class RateFeed:
+    """A separate provider price list can fill missing tariffs for known API IDs."""
+
+    provider: str
+    name: str
+    url: str
+    parse: Callable[[bytes], dict[str, Tariff]]
+
+    async def fetch(
+        self, client: httpx.AsyncClient, path: Path
+    ) -> tuple[Source, RateSheet | None]:
+        def parse(body: bytes) -> RateSheet:
+            return RateSheet(checked_at=datetime.now(UTC), tariffs=self.parse(body))
+
+        return await download(
+            client,
+            path / "sheets",
+            self.name,
+            self.url,
+            parse,
+            RateSheet,
         )
 
 

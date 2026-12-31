@@ -8,6 +8,10 @@ export function RateCell({
   model: Offering;
   direction: "input" | "output";
 }) {
+  if (model.pricing_status === "variable")
+    return direction === "input" ? (
+      <span className="plan-price">Variable</span>
+    ) : null;
   if (model.access === "oauth_plan")
     return direction === "input" ? (
       <span className="plan-price">Subscription</span>

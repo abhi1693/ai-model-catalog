@@ -22,7 +22,7 @@ import { Disclosure } from "../../ui/molecules/disclosure";
 import { Button } from "../../ui/atoms/button";
 import { RetryMessage } from "../../ui/molecules/retry-message";
 import { ChangeDetails, timestamp } from "../changes/activity";
-import { label, missingRates, price } from "../format";
+import { label, minimumUnit, missingRates, price } from "../format";
 import { ruleLabel, weeklySchedule } from "./condition-labels";
 import { charges } from "../rules";
 import { WorkloadEditor } from "./calculator";
@@ -173,13 +173,7 @@ export function RateNotes({
       : []),
     ...rates.flatMap((r) => [
       ...(r.minimum
-        ? [
-            label(r.modality) +
-              " minimum " +
-              r.minimum +
-              " " +
-              (r.unit === "hour" || r.unit === "minute" ? "seconds" : r.unit),
-          ]
+        ? [label(r.modality) + " minimum " + r.minimum + " " + minimumUnit(r)]
         : []),
       ...(r.require_match
         ? ["Select a " + r.modality + " variant to confirm the rate"]

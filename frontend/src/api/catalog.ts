@@ -31,6 +31,7 @@ export type BaseRateModality =
   (typeof BaseRateModality)[keyof typeof BaseRateModality];
 
 export const BaseRateModality = {
+  document: "document",
   text: "text",
   audio: "audio",
   image: "image",
@@ -48,6 +49,8 @@ export const BaseRateModality = {
 export type BaseRateUnit = (typeof BaseRateUnit)[keyof typeof BaseRateUnit];
 
 export const BaseRateUnit = {
+  page: "page",
+  megapixel_second: "megapixel_second",
   token: "token",
   character: "character",
   image: "image",
@@ -223,6 +226,7 @@ export const RateDirection = {
 export type RateModality = (typeof RateModality)[keyof typeof RateModality];
 
 export const RateModality = {
+  document: "document",
   text: "text",
   audio: "audio",
   image: "image",
@@ -263,6 +267,8 @@ export interface RateOverride {
 export type RateUnit = (typeof RateUnit)[keyof typeof RateUnit];
 
 export const RateUnit = {
+  page: "page",
+  megapixel_second: "megapixel_second",
   token: "token",
   character: "character",
   image: "image",
@@ -373,7 +379,7 @@ export interface Prices {
 }
 
 /**
- * Coverage of the operation's core charges at standard rates. Use an estimate for specific usage.
+ * Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.
  */
 export type OfferingPricingStatus =
   (typeof OfferingPricingStatus)[keyof typeof OfferingPricingStatus];
@@ -382,6 +388,7 @@ export const OfferingPricingStatus = {
   complete: "complete",
   partial: "partial",
   unknown: "unknown",
+  variable: "variable",
 } as const;
 
 /**
@@ -476,7 +483,7 @@ export interface Offering {
    */
   priced_components?: string[];
   prices?: Prices | null;
-  /** Coverage of the operation's core charges at standard rates. Use an estimate for specific usage. */
+  /** Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage. */
   pricing_status?: OfferingPricingStatus;
   /** @minLength 1 */
   provider: string;
@@ -790,7 +797,7 @@ export const SummaryAccess = {
 } as const;
 
 /**
- * Coverage of the operation's core charges at standard rates. Use an estimate for specific usage.
+ * Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.
  */
 export type SummaryPricingStatus =
   (typeof SummaryPricingStatus)[keyof typeof SummaryPricingStatus];
@@ -799,6 +806,7 @@ export const SummaryPricingStatus = {
   complete: "complete",
   partial: "partial",
   unknown: "unknown",
+  variable: "variable",
 } as const;
 
 export type SummaryStatus = (typeof SummaryStatus)[keyof typeof SummaryStatus];
@@ -831,10 +839,12 @@ export interface Summary {
    * @items.minLength 1
    */
   priced_components?: string[];
-  /** Coverage of the operation's core charges at standard rates. Use an estimate for specific usage. */
+  /** Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage. */
   pricing_status?: SummaryPricingStatus;
   /** @minLength 1 */
   provider: string;
+  /** Provider retirement date, effective from 00:00 UTC when known. */
+  retirement?: string | null;
   /** @minLength 1 */
   source: string;
   status: SummaryStatus;
@@ -1087,6 +1097,12 @@ export type EstimateCostParams = {
    */
   output_characters?: number;
   /**
+   * Document pages processed per request.
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  pages?: number;
+  /**
    * @minimum 0
    * @maximum 1000000000000
    */
@@ -1136,6 +1152,12 @@ export type EstimateCostParams = {
    * @maximum 1000000000
    */
   video_seconds?: number;
+  /**
+   * Billable output megapixels multiplied by video duration in seconds, per generation.
+   * @minimum 0
+   * @maximum 1000000000
+   */
+  video_megapixel_seconds?: number;
   /**
    * Total billable video tokens after provider duration minimums, including input when applicable.
    * @minimum 0
@@ -3830,7 +3852,7 @@ export const getFindReplacementsUrl = (params: FindReplacementsParams) => {
 };
 
 /**
- * Check an exact offering's retirement date, documented replacements and source notice.
+ * Look up an exact ID’s retirement date and replacements, including documented removals.
  * @summary Find Replacements
  */
 export const findReplacements = async (
@@ -3898,7 +3920,7 @@ export type FindReplacementsQueryResult = NonNullable<
 export type FindReplacementsQueryError = Error | HTTPValidationError;
 
 /**
- * Check an exact offering's retirement date, documented replacements and source notice.
+ * Look up an exact ID’s retirement date and replacements, including documented removals.
  * @summary Find Replacements
  */
 export function useFindReplacements<
@@ -3933,7 +3955,7 @@ export function useFindReplacements<
   >;
 };
 /**
- * Check an exact offering's retirement date, documented replacements and source notice.
+ * Look up an exact ID’s retirement date and replacements, including documented removals.
  * @summary Find Replacements
  */
 export function useFindReplacements<
@@ -3968,7 +3990,7 @@ export function useFindReplacements<
   >;
 };
 /**
- * Check an exact offering's retirement date, documented replacements and source notice.
+ * Look up an exact ID’s retirement date and replacements, including documented removals.
  * @summary Find Replacements
  */
 export function useFindReplacements<
@@ -3995,7 +4017,7 @@ export function useFindReplacements<
   >;
 };
 /**
- * Check an exact offering's retirement date, documented replacements and source notice.
+ * Look up an exact ID’s retirement date and replacements, including documented removals.
  * @summary Find Replacements
  */
 export function useFindReplacements<

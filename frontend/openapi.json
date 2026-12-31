@@ -16,6 +16,7 @@
           },
           "modality": {
             "enum": [
+              "document",
               "text",
               "audio",
               "image",
@@ -49,6 +50,8 @@
           "unit": {
             "default": "token",
             "enum": [
+              "page",
+              "megapixel_second",
               "token",
               "character",
               "image",
@@ -1999,11 +2002,12 @@
           },
           "pricing_status": {
             "default": "unknown",
-            "description": "Coverage of the operation's core charges at standard rates. Use an estimate for specific usage.",
+            "description": "Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.",
             "enum": [
               "complete",
               "partial",
-              "unknown"
+              "unknown",
+              "variable"
             ],
             "title": "Pricing Status",
             "type": "string"
@@ -2586,6 +2590,7 @@
           },
           "modality": {
             "enum": [
+              "document",
               "text",
               "audio",
               "image",
@@ -2656,6 +2661,8 @@
           "unit": {
             "default": "token",
             "enum": [
+              "page",
+              "megapixel_second",
               "token",
               "character",
               "image",
@@ -3217,11 +3224,12 @@
           },
           "pricing_status": {
             "default": "unknown",
-            "description": "Coverage of the operation's core charges at standard rates. Use an estimate for specific usage.",
+            "description": "Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.",
             "enum": [
               "complete",
               "partial",
-              "unknown"
+              "unknown",
+              "variable"
             ],
             "title": "Pricing Status",
             "type": "string"
@@ -3230,6 +3238,19 @@
             "minLength": 1,
             "title": "Provider",
             "type": "string"
+          },
+          "retirement": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Provider retirement date, effective from 00:00 UTC when known.",
+            "title": "Retirement"
           },
           "source": {
             "minLength": 1,
@@ -4441,6 +4462,20 @@
             }
           },
           {
+            "description": "Document pages processed per request.",
+            "in": "query",
+            "name": "pages",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Document pages processed per request.",
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Pages",
+              "type": "integer"
+            }
+          },
+          {
             "in": "query",
             "name": "input_images",
             "required": false,
@@ -4557,6 +4592,20 @@
               "maximum": 1000000000,
               "minimum": 0,
               "title": "Video Seconds",
+              "type": "number"
+            }
+          },
+          {
+            "description": "Billable output megapixels multiplied by video duration in seconds, per generation.",
+            "in": "query",
+            "name": "video_megapixel_seconds",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Billable output megapixels multiplied by video duration in seconds, per generation.",
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Video Megapixel Seconds",
               "type": "number"
             }
           },
@@ -5634,7 +5683,7 @@
     },
     "/v1/replacements": {
       "get": {
-        "description": "Check an exact offering's retirement date, documented replacements and source notice.",
+        "description": "Look up an exact ID\u2019s retirement date and replacements, including documented removals.",
         "operationId": "findReplacements",
         "parameters": [
           {

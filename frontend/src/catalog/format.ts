@@ -3,6 +3,7 @@ import type {
   Offering,
   OfferingCapabilities,
   OfferingParameters,
+  Rate,
 } from "../api/catalog";
 
 export const capabilities = {
@@ -49,6 +50,8 @@ export function label(name: string) {
 }
 
 export function missingRates(model: Offering) {
+  if (model.pricing_status === "variable")
+    return "Pricing depends on which models handle the request.";
   if (
     model.pricing_status !== "partial" ||
     !model.missing_components?.length ||
@@ -121,10 +124,29 @@ export function describe(model: Offering) {
   return parts.join(" ");
 }
 
+export function billingUnit(unit: string, quantity: number) {
+  const name =
+    unit === "megapixel_second"
+      ? "megapixel-second"
+      : unit.replaceAll("_", " ");
+  if (quantity === 1) return name;
+  return name + (name === "search" ? "es" : "s");
+}
+
+// Durations and their minimums are supplied in seconds, including when
+// a provider quotes a rate per minute or hour.
+export function usageUnit({ unit = "token" }: Rate) {
+  return unit === "hour" || unit === "minute" ? "second" : unit;
+}
+
+export function minimumUnit(rate: Rate) {
+  return billingUnit(usageUnit(rate), Number(rate.minimum));
+}
+
 export function rateUnit(rate: BaseRate) {
-  const unit = (rate.unit ?? "token").replaceAll("_", " ");
+  const unit = billingUnit(rate.unit ?? "token", rate.quantity);
   if (rate.quantity === 1) return unit;
   const count =
     rate.quantity === 1_000_000 ? "1M" : rate.quantity.toLocaleString("en-US");
-  return count + " " + unit + (unit === "search" ? "es" : "s");
+  return count + " " + unit;
 }

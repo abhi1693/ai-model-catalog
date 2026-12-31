@@ -13,14 +13,13 @@ import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from starlette.types import Receive, Scope, Send
 
-from ..schemas.catalog import Catalog, ModelMetadata
+from ..schemas.catalog import Catalog, ModelMetadata, ReplacementInfo
 from ..schemas.changes import ChangeFilters, ChangePage, ChangeQuery
 from ..schemas.discovery import (
     BrowseFilters,
     BrowsePage,
     Page,
     Provider,
-    ReplacementInfo,
     SearchFilters,
 )
 from ..schemas.errors import Error
@@ -387,7 +386,7 @@ def compare_models(
 
 @app.get("/v1/replacements", operation_id="findReplacements", responses=LOOKUP_ERRORS)
 def find_replacements(provider: str, upstream_id: str) -> ReplacementInfo:
-    """Check an exact offering's retirement date, documented replacements and source notice."""
+    """Look up an exact ID’s retirement date and replacements, including documented removals."""
     try:
         return discovery.replacements(get_catalog([provider]), provider, upstream_id)
     except ValueError as error:

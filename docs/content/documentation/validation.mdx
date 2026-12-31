@@ -14,6 +14,7 @@ Before replacing a source snapshot, the collector checks its shape, identifiers 
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | Direct provider feed | Empty list, duplicate provider and model pairs, or a listing belonging to another provider                                                    |
 | Prices and limits    | Negative or non-finite monetary amounts, non-positive billing quantities, or invalid tier thresholds                                          |
+| Supplemental rates   | Empty price sheet, duplicate billing keys or incompatible units in a supported price row                                                      |
 | Directory            | Conflicting provider aliases, mismatched provider or model IDs, an empty provider, or a recommended protocol absent from the model’s API list |
 | Lab metadata         | A model key that differs from the record’s ID                                                                                                 |
 | Comparison feeds     | Duplicate JSON keys, unexpected units or currency, or a price list with a future or regressing publication date                               |

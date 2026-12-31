@@ -12,7 +12,7 @@ import {
 } from "../../api/catalog";
 import { Button } from "../../ui/atoms/button";
 import { RetryMessage } from "../../ui/molecules/retry-message";
-import { key, label, price } from "../format";
+import { billingUnit, key, label, price } from "../format";
 import { condition } from "../rules";
 import { choices, flags, switches, type Usage, usageFields } from "./usage";
 
@@ -77,12 +77,7 @@ function Breakdown({
                   {line.quantity === 1000000
                     ? "1M"
                     : line.quantity.toLocaleString("en-US")}{" "}
-                  {line.unit}
-                  {line.quantity > 1
-                    ? line.unit === "search"
-                      ? "es"
-                      : "s"
-                    : ""}
+                  {billingUnit(line.unit, line.quantity)}
                 </small>
               </div>
               <a
@@ -176,7 +171,9 @@ export function WorkloadEditor({
           <input key={name} type="hidden" name={name} value={value} />
         ))}
         <p>
-          Enter usage per request. Count cached and reasoning tokens separately.
+          Enter usage per request.
+          {extra.some(([field]) => field.endsWith("_tokens")) &&
+            " Count cached and reasoning tokens separately."}
         </p>
         <div className="usage-fields">
           {models

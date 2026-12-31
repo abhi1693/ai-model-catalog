@@ -2,11 +2,18 @@
 
 from collections.abc import Sequence
 
-from ..schemas.catalog import Catalog, Offering, Route, Source
+from ..schemas.catalog import Catalog, Offering, ReplacementInfo, Route, Source
 from ..schemas.pricing import Multiplier, Rate, Tariff
-from ..schemas.snapshots import Announcements, Notice, ReferenceBook, Snapshot
+from ..schemas.snapshots import (
+    Announcements,
+    Notice,
+    RateSheet,
+    ReferenceBook,
+    Snapshot,
+)
 from ..sources.registry import SourceRegistry
 from .evidence import compare, richer
+from .tariffs import token_prices
 
 
 def supplemental_rules(rate: Rate, tariff: Tariff) -> list[Multiplier]:
@@ -43,6 +50,7 @@ def enrich(
         direct.prices is not None
         or direct.tariff is not None
         or bool(direct.routes)
+        or direct.pricing_status == "variable"
         or (not allow_directory_prices and "text" in direct.outputs)
     )
     if pricing_only and richer(direct, extra):
@@ -58,7 +66,16 @@ def enrich(
     ):
         evidence.append(compare(primary.prices, alternative.prices, alternative_url))
     tariff = primary.tariff
-    if direct_rate and extra.tariff and not direct.routes:
+    # A flat session charge covers the voice exchange. Adding a directory's
+    # separate audio rate would charge the same duration twice.
+    session_billing = tariff and any(r.modality == "session" for r in tariff.rates)
+    if (
+        direct_rate
+        and extra.tariff
+        and not direct.routes
+        and not session_billing
+        and direct.pricing_status != "variable"
+    ):
         owned = {r.modality for r in tariff.rates} if tariff else set()
         additional = [
             r.model_copy(
@@ -124,6 +141,48 @@ def enrich(
     )
 
 
+def fill_tariffs(
+    catalog: Catalog,
+    registry: SourceRegistry,
+    direct: Sequence[tuple[Source, Snapshot | None]],
+    supplements: Sequence[tuple[Source, RateSheet | None]],
+) -> None:
+    # A provider can publish prices under a document shared by multiple exact
+    # API aliases. The verified inventory supplies the only allowed mapping.
+    aliases = {
+        feed.provider: (source.url, snapshot.price_keys if snapshot else {})
+        for feed, (source, snapshot) in zip(registry.providers, direct, strict=True)
+        if feed.price_keys
+    }
+    for feed, (source, sheet) in zip(registry.supplements, supplements, strict=True):
+        catalog.sources.append(source)
+        if not sheet:
+            continue
+        inventory, keys = aliases.get(feed.provider, (None, None))
+        for row in catalog.models:
+            if (
+                row.provider != feed.provider
+                or row.access != "api"
+                or row.has_rates
+                or row.pricing_status == "variable"
+                or row.tariff
+                or row.prices
+                or row.routes
+            ):
+                continue
+            key = row.upstream_id if keys is None else keys.get(row.upstream_id)
+            if key is None or key not in sheet.tariffs:
+                continue
+            # The price depends on both the inventory's alias and the rate
+            # sheet. A stale inventory must invalidate the estimate too.
+            if inventory and row.source != inventory:
+                row.metadata_source, row.source = row.source, inventory
+            row.tariff = sheet.tariffs[key]
+            row.price_source = source.url
+            row.prices = token_prices(row.tariff.rates)
+            row.has_rates = True
+
+
 def assemble(
     registry: SourceRegistry,
     direct: Sequence[tuple[Source, Snapshot | None]],
@@ -131,6 +190,7 @@ def assemble(
     notices: Sequence[tuple[Source, Announcements | None]],
     comparisons: Sequence[tuple[Source, ReferenceBook | None]],
     regions: Sequence[tuple[Source, Snapshot | None]],
+    supplements: Sequence[tuple[Source, RateSheet | None]] = (),
 ) -> Catalog:
     """Earlier directories own a duplicate listing. Direct feeds take priority."""
     catalog = Catalog(sources=[source for source, _ in direct], models=[])
@@ -181,6 +241,8 @@ def assemble(
                 update={"routes": [*model.routes, *routes], "has_rates": True}
             )
 
+    fill_tariffs(catalog, registry, direct, supplements)
+
     # Index once for all reference feeds. A price book can corroborate an
     # existing tariff, but cannot create a listing, supply charges or select a route.
     offered = {
@@ -216,15 +278,33 @@ def assemble(
         if bulletin:
             announcements[notice_feed.provider] = (source, bulletin.notices)
     catalog.sources.extend(source for source, _ in notices)
-    for model in catalog.models:
-        if model.provider not in announcements:
-            continue
-        source, feed_notices = announcements[model.provider]
-        if notice := feed_notices.get(model.upstream_id):
+    apply_notices(catalog, announcements)
+    return catalog
+
+
+def apply_notices(
+    catalog: Catalog, announcements: dict[str, tuple[Source, dict[str, Notice]]]
+) -> None:
+    listed = {(m.provider, m.upstream_id): m for m in catalog.models}
+    for provider, (source, notices) in announcements.items():
+        for key, notice in notices.items():
+            model = listed.get((provider, key))
+            if model is None:
+                catalog.removed_notices[provider, key] = ReplacementInfo(
+                    provider=provider,
+                    upstream_id=key,
+                    status=notice.status,
+                    retirement=notice.retirement,
+                    replacements=notice.replacements,
+                    notice_source=source.url,
+                    notice_retained=notice.retained,
+                    notice_last_seen=notice.last_seen,
+                    sources=[source],
+                )
+                continue
             model.retirement = notice.retirement
             model.replacements = notice.replacements
             model.notice_source = source.url
             model.notice_retained = notice.retained
             model.notice_last_seen = notice.last_seen
             model.status = notice.status
-    return catalog

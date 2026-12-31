@@ -8,14 +8,12 @@ const config: NextConfig = {
   output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
   productionBrowserSourceMaps: process.env.BROWSER_COVERAGE === "1",
   devIndicators: false,
-  allowedDevOrigins: [
-    ...Object.values(networkInterfaces()).flatMap(
-      (addresses) =>
-        addresses
-          ?.filter((address) => address.family === "IPv4")
-          .map((address) => address.address) ?? [],
-    ),
-  ],
+  allowedDevOrigins: Object.values(networkInterfaces()).flatMap(
+    (addresses) =>
+      addresses
+        ?.filter((address) => address.family === "IPv4")
+        .map((address) => address.address) ?? [],
+  ),
   agentRules: false,
   async rewrites() {
     return [

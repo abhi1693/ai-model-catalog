@@ -43,6 +43,25 @@ test("guide navigation distinguishes model evaluation, data quality and integrat
   );
 });
 
+test("the guide sidebar opens the release changelog by keyboard", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const link = page
+    .locator("aside")
+    .getByRole("link", { name: "Changelog", exact: true });
+  await expect(link).toBeVisible();
+  await link.press("Enter");
+  await expect(page).toHaveURL(/\/models\/changelog\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Changelog");
+  await expect(
+    page.getByRole("link", { name: "GitHub releases", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "https://github.com/abhi1693/ai-model-catalog/releases",
+  );
+});
+
 test("search opens a generated operation and the keyboard reaches its schema and examples", async ({
   page,
 }) => {
@@ -109,6 +128,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 840 });
       for (const path of [
         "./",
+        "./changelog/",
         "./sources/",
         "./prices/",
         "./gateway/",
@@ -140,3 +160,40 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     },
   );
 }
+
+test("the RSS reference distinguishes an unchanged feed from XML and JSON", async ({
+  page,
+}) => {
+  await page.goto("./api-reference/models/subscribe-to-changes/");
+  const example = page.getByRole("region", { name: "Response example" });
+  await expect(example.locator("pre")).toContainText("<rss");
+  await example.getByRole("button", { name: "304" }).click();
+  await expect(example).toContainText("Unchanged feed");
+  await expect(example.locator("pre")).toHaveCount(0);
+  await example.getByRole("button", { name: "503" }).click();
+  await expect(example.locator("pre")).toContainText(
+    "Change history unavailable",
+  );
+});
+
+test("request examples remain selectable when storage is unavailable", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    for (const method of ["getItem", "setItem"]) {
+      const original = Storage.prototype[method];
+      Storage.prototype[method] = function (key, ...args) {
+        if (key === "ai-model-catalog.docs.requestLanguage")
+          throw new DOMException("Storage blocked", "SecurityError");
+        return original.call(this, key, ...args);
+      };
+    }
+  });
+  await page.goto("./api-reference/models/get-model/");
+  const language = page.getByRole("button", { name: /^Request language:/ });
+  await expect(language).toHaveText("cURL");
+  await language.click();
+  await page.getByRole("menuitemradio", { name: "Python" }).click();
+  await expect(language).toHaveText("Python");
+  await expect(page.locator(".api-request pre")).toContainText("import");
+});

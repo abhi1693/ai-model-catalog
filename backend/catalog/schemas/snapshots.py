@@ -7,6 +7,7 @@ from pydantic import Field, model_validator
 
 from .base import Record
 from .catalog import Offering
+from .pricing import Rates
 
 
 class Notice(Record):
@@ -15,11 +16,24 @@ class Notice(Record):
     replacements: list[str]
 
 
+class Receipt(Record):
+    source_url: str
+    request_url: str
+    revision: int
+    etag: str | None = None
+    last_modified: str | None = None
+
+
 class Checked(Record):
     checked_at: datetime
 
 
-class Snapshot(Checked):
+class Downloaded(Checked):
+    receipt: Receipt | None = None
+
+
+class Snapshot(Downloaded):
+    notices: dict[str, Notice] = Field(default_factory=dict)
     models: list[Offering] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -29,5 +43,15 @@ class Snapshot(Checked):
         return self
 
 
-class Announcements(Checked):
+class ReferencePrice(Record):
+    provider: str
+    upstream_id: str
+    rates: Rates
+
+
+class ReferenceBook(Downloaded):
+    entries: list[ReferencePrice] = Field(min_length=1)
+
+
+class Announcements(Downloaded):
     notices: dict[str, Notice] = Field(min_length=1)

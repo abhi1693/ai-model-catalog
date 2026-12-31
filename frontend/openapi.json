@@ -20,7 +20,14 @@
               "audio",
               "image",
               "video",
-              "web_search"
+              "web_search",
+              "maps_search",
+              "request",
+              "rerank",
+              "session",
+              "video_session",
+              "standby",
+              "tool"
             ],
             "title": "Modality",
             "type": "string"
@@ -34,6 +41,11 @@
             "title": "Quantity",
             "type": "integer"
           },
+          "require_match": {
+            "default": false,
+            "title": "Require Match",
+            "type": "boolean"
+          },
           "unit": {
             "default": "token",
             "enum": [
@@ -43,7 +55,12 @@
               "megapixel",
               "second",
               "minute",
-              "search"
+              "search",
+              "request",
+              "search_unit",
+              "grounded_prompt",
+              "hour",
+              "message"
             ],
             "title": "Unit",
             "type": "string"
@@ -187,7 +204,6 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/ModelMetadata"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -239,7 +255,6 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/ProviderInfo"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -428,7 +443,6 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/ModelMetadata"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -446,7 +460,6 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/ProviderInfo"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -472,6 +485,434 @@
           "models"
         ],
         "title": "Catalog",
+        "type": "object"
+      },
+      "Change": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeDetail"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kinds": {
+            "items": {
+              "enum": [
+                "listed",
+                "price",
+                "schedule",
+                "limits",
+                "lifecycle",
+                "capabilities",
+                "evidence"
+              ],
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "provider": {
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          },
+          "upstream_id": {
+            "minLength": 1,
+            "title": "Upstream Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "observed_at",
+          "provider",
+          "upstream_id",
+          "name",
+          "kinds",
+          "details"
+        ],
+        "title": "Change",
+        "type": "object"
+      },
+      "ChangeDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "kind": {
+            "enum": [
+              "listed",
+              "price",
+              "schedule",
+              "limits",
+              "lifecycle",
+              "capabilities",
+              "evidence"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "kind",
+          "label"
+        ],
+        "title": "ChangeDetail",
+        "type": "object"
+      },
+      "ChangePage": {
+        "additionalProperties": false,
+        "properties": {
+          "first_observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Observed At"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_price_change": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Price Change"
+          },
+          "latest_id": {
+            "title": "Latest Id",
+            "type": "integer"
+          },
+          "providers": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Providers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "providers",
+          "has_more",
+          "latest_id",
+          "first_observed_at",
+          "last_price_change"
+        ],
+        "title": "ChangePage",
+        "type": "object"
+      },
+      "ChangeState": {
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Capabilities",
+            "type": "object"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/PriceEvidence"
+            },
+            "title": "Comparisons",
+            "type": "array"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
+          "input_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Limit"
+          },
+          "inputs": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notice_source": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice Source"
+          },
+          "output_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Limit"
+          },
+          "outputs": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Outputs",
+            "type": "array"
+          },
+          "price_source": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Source"
+          },
+          "prices": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Prices"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replacements": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Replacements",
+            "type": "array"
+          },
+          "retirement": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retirement"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/Route"
+            },
+            "title": "Routes",
+            "type": "array"
+          },
+          "source": {
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "listed",
+              "active",
+              "preview",
+              "deprecated",
+              "retired",
+              "missing"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tariff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tariff"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "source"
+        ],
+        "title": "ChangeState",
+        "type": "object"
+      },
+      "Charge": {
+        "additionalProperties": false,
+        "properties": {
+          "component": {
+            "minLength": 1,
+            "title": "Component",
+            "type": "string"
+          },
+          "cost": {
+            "title": "Cost",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "source": {
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "unit": {
+            "minLength": 1,
+            "title": "Unit",
+            "type": "string"
+          },
+          "units": {
+            "title": "Units",
+            "type": "string"
+          }
+        },
+        "required": [
+          "component",
+          "units",
+          "unit",
+          "quantity",
+          "price",
+          "cost",
+          "source"
+        ],
+        "title": "Charge",
         "type": "object"
       },
       "ContextRate": {
@@ -508,31 +949,9 @@
             "title": "Input",
             "type": "string"
           },
-          "input_audio": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Input Audio"
-          },
           "output": {
             "title": "Output",
             "type": "string"
-          },
-          "output_audio": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output Audio"
           },
           "reasoning": {
             "anyOf": [
@@ -590,7 +1009,6 @@
               },
               "type": "object"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -637,20 +1055,11 @@
               },
               "type": "object"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
             "title": "Modes",
             "type": "object"
-          },
-          "multipliers": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/Multiplier"
-            },
-            "title": "Multipliers",
-            "type": "array"
           },
           "output_formats": {
             "items": {
@@ -682,17 +1091,8 @@
             "title": "Protocols",
             "type": "object"
           },
-          "rates": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/Rate"
-            },
-            "title": "Rates",
-            "type": "array"
-          },
           "reasoning": {
             "additionalProperties": true,
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -729,7 +1129,6 @@
             "title": "Request Bytes"
           },
           "service_tiers": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -768,7 +1167,6 @@
             "title": "Doc"
           },
           "env": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -846,6 +1244,93 @@
         "title": "Error",
         "type": "object"
       },
+      "Estimate": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "items": {
+              "additionalProperties": true,
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            "title": "Applied",
+            "type": "array"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "currency": {
+            "const": "USD",
+            "default": "USD",
+            "title": "Currency",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/Charge"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "provider": {
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "subtotal": {
+            "title": "Subtotal",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "upstream_id": {
+            "minLength": 1,
+            "title": "Upstream Id",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "provider",
+          "upstream_id",
+          "at",
+          "lines",
+          "applied",
+          "warnings",
+          "subtotal",
+          "total",
+          "sources"
+        ],
+        "title": "Estimate",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -909,7 +1394,6 @@
             "title": "Attachment"
           },
           "benchmarks": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/Benchmark"
             },
@@ -985,7 +1469,6 @@
             "additionalProperties": {
               "type": "integer"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -993,7 +1476,6 @@
             "type": "object"
           },
           "links": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/Reference"
             },
@@ -1008,7 +1490,6 @@
               },
               "type": "array"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -1089,7 +1570,6 @@
             "title": "Type"
           },
           "weights": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/Reference"
             },
@@ -1150,13 +1630,36 @@
             "title": "Access",
             "type": "string"
           },
+          "applied_rules": {
+            "items": {
+              "additionalProperties": true,
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            "title": "Applied Rules",
+            "type": "array"
+          },
           "base_rates": {
-            "description": "Lightweight non-text-table rates for browse results. Full rules are in details.rates.",
+            "description": "Lightweight non-text-table rates for browse results. Full rules are in tariff.rates.",
             "items": {
               "$ref": "#/components/schemas/BaseRate"
             },
             "title": "Base Rates",
             "type": "array"
+          },
+          "cache_block_tokens": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Block Tokens"
           },
           "canonical_id": {
             "anyOf": [
@@ -1174,12 +1677,29 @@
             "additionalProperties": {
               "type": "boolean"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
             "title": "Capabilities",
             "type": "object"
+          },
+          "comparison_basis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rates"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Standard text rates used for source comparisons when live prices follow a schedule."
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/PriceEvidence"
+            },
+            "title": "Comparisons",
+            "type": "array"
           },
           "context": {
             "anyOf": [
@@ -1193,6 +1713,20 @@
             ],
             "title": "Context"
           },
+          "current_rates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Rate"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Rates"
+          },
           "details": {
             "anyOf": [
               {
@@ -1202,6 +1736,17 @@
                 "type": "null"
               }
             ]
+          },
+          "discount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount"
           },
           "family": {
             "anyOf": [
@@ -1233,7 +1778,6 @@
             "title": "Input Limit"
           },
           "inputs": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -1306,7 +1850,6 @@
             "title": "Output Limit"
           },
           "outputs": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -1318,7 +1861,6 @@
             "additionalProperties": {
               "type": "boolean"
             },
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -1368,7 +1910,6 @@
             "type": "string"
           },
           "reasoning_efforts": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -1377,7 +1918,6 @@
             "type": "array"
           },
           "replacements": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -1397,6 +1937,13 @@
             ],
             "title": "Retirement"
           },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/Route"
+            },
+            "title": "Routes",
+            "type": "array"
+          },
           "source": {
             "minLength": 1,
             "title": "Source",
@@ -1413,6 +1960,28 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "tariff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tariff"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "upstream_id": {
             "minLength": 1,
@@ -1455,7 +2024,6 @@
             "title": "Doc"
           },
           "env": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -1555,6 +2123,56 @@
         "title": "Page",
         "type": "object"
       },
+      "PriceEvidence": {
+        "additionalProperties": false,
+        "description": "Standard text charges per million tokens from a separate source.",
+        "properties": {
+          "cache_read": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Read"
+          },
+          "differences": {
+            "items": {
+              "enum": [
+                "input",
+                "output",
+                "cache_read"
+              ],
+              "type": "string"
+            },
+            "title": "Differences",
+            "type": "array"
+          },
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "output": {
+            "title": "Output",
+            "type": "string"
+          },
+          "source": {
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "input",
+          "output",
+          "differences"
+        ],
+        "title": "PriceEvidence",
+        "type": "object"
+      },
       "PriceReview": {
         "additionalProperties": false,
         "properties": {
@@ -1611,31 +2229,9 @@
             "title": "Input",
             "type": "string"
           },
-          "input_audio": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Input Audio"
-          },
           "output": {
             "title": "Output",
             "type": "string"
-          },
-          "output_audio": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output Audio"
           },
           "reasoning": {
             "anyOf": [
@@ -1649,7 +2245,6 @@
             "title": "Reasoning"
           },
           "tiers": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/ContextRate"
             },
@@ -1674,7 +2269,6 @@
           },
           "capabilities": {
             "additionalProperties": true,
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -1683,7 +2277,6 @@
           },
           "compatibility": {
             "additionalProperties": true,
-            "default": {},
             "propertyNames": {
               "minLength": 1
             },
@@ -1775,7 +2368,6 @@
             "title": "Doc"
           },
           "env": {
-            "default": [],
             "items": {
               "minLength": 1,
               "type": "string"
@@ -1836,19 +2428,67 @@
             "title": "Direction",
             "type": "string"
           },
+          "included_daily": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included Daily"
+          },
+          "included_monthly": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included Monthly"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
           "modality": {
             "enum": [
               "text",
               "audio",
               "image",
               "video",
-              "web_search"
+              "web_search",
+              "maps_search",
+              "request",
+              "rerank",
+              "session",
+              "video_session",
+              "standby",
+              "tool"
             ],
             "title": "Modality",
             "type": "string"
           },
+          "multipliers": {
+            "items": {
+              "$ref": "#/components/schemas/Multiplier"
+            },
+            "title": "Multipliers",
+            "type": "array"
+          },
           "overrides": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/RateOverride"
             },
@@ -1875,6 +2515,23 @@
             ],
             "title": "Reasoning"
           },
+          "require_match": {
+            "default": false,
+            "title": "Require Match",
+            "type": "boolean"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
           "unit": {
             "default": "token",
             "enum": [
@@ -1884,7 +2541,12 @@
               "megapixel",
               "second",
               "minute",
-              "search"
+              "search",
+              "request",
+              "search_unit",
+              "grounded_prompt",
+              "hour",
+              "message"
             ],
             "title": "Unit",
             "type": "string"
@@ -1902,6 +2564,18 @@
       "RateOverride": {
         "additionalProperties": false,
         "properties": {
+          "add": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Surcharge per rate quantity after base price changes.",
+            "title": "Add"
+          },
           "cache": {
             "anyOf": [
               {
@@ -1934,6 +2608,11 @@
             ],
             "title": "Reasoning"
           },
+          "replace_cache": {
+            "default": false,
+            "title": "Replace Cache",
+            "type": "boolean"
+          },
           "when": {
             "additionalProperties": true,
             "propertyNames": {
@@ -1947,6 +2626,59 @@
           "when"
         ],
         "title": "RateOverride",
+        "type": "object"
+      },
+      "Rates": {
+        "additionalProperties": false,
+        "description": "USD per million tokens. Missing values are unknown.",
+        "properties": {
+          "cache_read": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Read"
+          },
+          "cache_write": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Write"
+          },
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "output": {
+            "title": "Output",
+            "type": "string"
+          },
+          "reasoning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning"
+          }
+        },
+        "required": [
+          "input",
+          "output"
+        ],
+        "title": "Rates",
         "type": "object"
       },
       "Reference": {
@@ -2087,6 +2819,84 @@
           "sources"
         ],
         "title": "ReplacementInfo",
+        "type": "object"
+      },
+      "Route": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "output_limit": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Limit"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
+          "skus": {
+            "additionalProperties": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Skus",
+            "type": "object"
+          },
+          "source": {
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "tariff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tariff"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "source"
+        ],
+        "title": "Route",
         "type": "object"
       },
       "Shard": {
@@ -2271,6 +3081,70 @@
           "source"
         ],
         "title": "Summary",
+        "type": "object"
+      },
+      "Tariff": {
+        "additionalProperties": false,
+        "description": "One provider's published charges before any workload-specific adjustments.",
+        "properties": {
+          "currency": {
+            "const": "USD",
+            "default": "USD",
+            "title": "Currency",
+            "type": "string"
+          },
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "effective_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Until"
+          },
+          "multipliers": {
+            "items": {
+              "$ref": "#/components/schemas/Multiplier"
+            },
+            "title": "Multipliers",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "rates": {
+            "items": {
+              "$ref": "#/components/schemas/Rate"
+            },
+            "minItems": 1,
+            "title": "Rates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rates"
+        ],
+        "title": "Tariff",
         "type": "object"
       },
       "ValidationError": {
@@ -2713,6 +3587,345 @@
         "summary": "Get Catalog"
       }
     },
+    "/v1/changes": {
+      "get": {
+        "description": "Read one update per model per refresh. Search names and IDs with q. Filter by kind to find updates containing that change. Use compact=true for field summaries. Use provider and upstream_id together for one model's first observation and last price change. Poll after the latest ID or page backward with before.",
+        "operationId": "listChanges",
+        "parameters": [
+          {
+            "description": "Search model names and provider/model IDs. Exact ID filters remain case sensitive.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search model names and provider/model IDs. Exact ID filters remain case sensitive.",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upstream_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Upstream Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "listed",
+                    "price",
+                    "schedule",
+                    "limits",
+                    "lifecycle",
+                    "capabilities",
+                    "evidence"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "Include changes observed on or after this instant.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Include changes observed on or after this instant.",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "Omit full before and after records while retaining field changes.",
+            "in": "query",
+            "name": "compact",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Omit full before and after records while retaining field changes.",
+              "title": "Compact",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Read older events with smaller IDs, newest first.",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Read older events with smaller IDs, newest first.",
+              "title": "Before"
+            }
+          },
+          {
+            "description": "Poll for events with larger IDs, oldest first.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Poll for events with larger IDs, oldest first.",
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "List Changes"
+      }
+    },
+    "/v1/changes.rss": {
+      "get": {
+        "description": "Subscribe to the 50 most recent model updates as RSS 2.0. Filters apply before selecting updates. Item dates record observation times.",
+        "operationId": "getChangesRss",
+        "parameters": [
+          {
+            "description": "Search model names and provider/model IDs. Exact ID filters remain case sensitive.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search model names and provider/model IDs. Exact ID filters remain case sensitive.",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upstream_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Upstream Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "listed",
+                    "price",
+                    "schedule",
+                    "limits",
+                    "lifecycle",
+                    "capabilities",
+                    "evidence"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "Include changes observed on or after this instant.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Include changes observed on or after this instant.",
+              "title": "Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/rss+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "Unchanged feed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Get Changes Rss"
+      }
+    },
     "/v1/compare": {
       "get": {
         "description": "Compare two to five exact provider/upstream_id values. Repeat ids for each model.",
@@ -2804,6 +4017,1029 @@
           }
         },
         "summary": "Deprecations"
+      }
+    },
+    "/v1/estimate": {
+      "get": {
+        "description": "Estimate one exact listing in USD. Supply disjoint usage counts per request. A null total means that the subtotal is incomplete. No inference is performed.",
+        "operationId": "estimateCost",
+        "parameters": [
+          {
+            "description": "Execution instant with time zone. Defaults to now.",
+            "in": "query",
+            "name": "at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Execution instant with time zone. Defaults to now.",
+              "title": "At"
+            }
+          },
+          {
+            "description": "Uncached text tokens, excluding cache writes.",
+            "in": "query",
+            "name": "input_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Uncached text tokens, excluding cache writes.",
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Input Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Text tokens, excluding separately counted reasoning.",
+            "in": "query",
+            "name": "output_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Text tokens, excluding separately counted reasoning.",
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Output Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reasoning_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Reasoning Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cache_read_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Cache Read Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cache_write_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Cache Write Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cache_ttl",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 96,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cache Ttl"
+            }
+          },
+          {
+            "in": "query",
+            "name": "explicit_cache",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Explicit Cache",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "storage_token_hours",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Storage Token Hours",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "audio_input_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Audio Input Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "audio_output_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Audio Output Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "audio_cached_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Audio Cached Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "image_input_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Image Input Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "image_cached_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Image Cached Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "image_output_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Image Output Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "input_characters",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Input Characters",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "output_characters",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Output Characters",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "input_images",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Input Images",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "images",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Images",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "megapixels",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Megapixels",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "audio_input_seconds",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Audio Input Seconds",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "audio_output_seconds",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Audio Output Seconds",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "video_input_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Video Input Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "video_output_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Video Output Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "input_megapixels",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Input Megapixels",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "video_input_seconds",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Video Input Seconds",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "video_seconds",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Video Seconds",
+              "type": "number"
+            }
+          },
+          {
+            "description": "Total billable video tokens after provider duration minimums, including input when applicable.",
+            "in": "query",
+            "name": "video_tokens",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Total billable video tokens after provider duration minimums, including input when applicable.",
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Video Tokens",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Session seconds, excluding separately billed video and standby intervals.",
+            "in": "query",
+            "name": "session_seconds",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Session seconds, excluding separately billed video and standby intervals.",
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Session Seconds",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "video_session_seconds",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Video Session Seconds",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "standby_seconds",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Standby Seconds",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "protocol",
+            "required": false,
+            "schema": {
+              "default": "default",
+              "maxLength": 96,
+              "title": "Protocol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_messages",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Client Messages",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "streaming",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Streaming",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "multilingual",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Multilingual",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "diarize",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Diarize",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyterm",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Keyterm",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "redact",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Redact",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "detect_entities",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Detect Entities",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "searches",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Searches",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maps_searches",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Maps Searches",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Prior queries this month across the shared allowance.",
+            "in": "query",
+            "name": "searches_used",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Prior queries this month across the shared allowance.",
+              "title": "Searches Used"
+            }
+          },
+          {
+            "description": "Prior Maps queries this month.",
+            "in": "query",
+            "name": "maps_searches_used",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Prior Maps queries this month.",
+              "title": "Maps Searches Used"
+            }
+          },
+          {
+            "in": "query",
+            "name": "grounded_prompts",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Grounded Prompts",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Prior grounded prompts today across the shared daily allowance.",
+            "in": "query",
+            "name": "grounded_prompts_used",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Prior grounded prompts today across the shared daily allowance.",
+              "title": "Grounded Prompts Used"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maps_grounded_prompts",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Maps Grounded Prompts",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Prior Maps grounded prompts today.",
+            "in": "query",
+            "name": "maps_grounded_prompts_used",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Prior Maps grounded prompts today.",
+              "title": "Maps Grounded Prompts Used"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search_units",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Search Units",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tool_calls",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Tool Calls",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of identical requests. All other quantities are per request.",
+            "in": "query",
+            "name": "requests",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "Number of identical requests. All other quantities are per request.",
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Requests",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Provider-reported total prompt size when media contribute tokens.",
+            "in": "query",
+            "name": "context_tokens",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Provider-reported total prompt size when media contribute tokens.",
+              "title": "Context Tokens"
+            }
+          },
+          {
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "default": "global",
+              "maxLength": 96,
+              "title": "Region",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "route",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 96,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Route"
+            }
+          },
+          {
+            "in": "query",
+            "name": "service_tier",
+            "required": false,
+            "schema": {
+              "default": "standard",
+              "maxLength": 96,
+              "title": "Service Tier",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "completion_window",
+            "required": false,
+            "schema": {
+              "default": "soonest",
+              "maxLength": 96,
+              "title": "Completion Window",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Batch",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resolution",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 96,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resolution"
+            }
+          },
+          {
+            "in": "query",
+            "name": "input_resolution",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 96,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Input Resolution"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quality",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 96,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quality"
+            }
+          },
+          {
+            "in": "query",
+            "name": "style",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 96,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Style"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 96,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mode"
+            }
+          },
+          {
+            "in": "query",
+            "name": "generate_audio",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Generate Audio"
+            }
+          },
+          {
+            "in": "query",
+            "name": "input_video",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Input Video"
+            }
+          },
+          {
+            "in": "query",
+            "name": "thinking",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Thinking"
+            }
+          },
+          {
+            "in": "query",
+            "name": "voice_control",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Voice Control"
+            }
+          },
+          {
+            "in": "query",
+            "name": "speaker_labels",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Speaker Labels"
+            }
+          },
+          {
+            "in": "query",
+            "name": "websocket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Websocket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 96,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Domain"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search_context_size",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 96,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search Context Size"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyterms_prompt",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyterms Prompt"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "maxLength": 96,
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upstream_id",
+            "required": true,
+            "schema": {
+              "maxLength": 512,
+              "title": "Upstream Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Estimate"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Estimate Cost"
       }
     },
     "/v1/index.json": {

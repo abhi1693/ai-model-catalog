@@ -24,15 +24,15 @@ curl -fsS 'http://127.0.0.1:8100/v1/model?provider=cerebras&upstream_id=inkling-
 
 A successful request returns a `models` array and the associated `sources`. Open the local services in a browser.
 
-| Service | Local address |
-| --- | --- |
-| Catalog | [localhost:3000](http://localhost:3000/) |
-| JSON API | [localhost:8100/v1/providers.json](http://localhost:8100/v1/providers.json) |
-| Documentation | [localhost:3100/models/](http://localhost:3100/models/) |
+| Service       | Local address                                                               |
+| ------------- | --------------------------------------------------------------------------- |
+| Catalog       | [localhost:3000](http://localhost:3000/)                                    |
+| JSON API      | [localhost:8100/v1/providers.json](http://localhost:8100/v1/providers.json) |
+| Documentation | [localhost:3100/models/](http://localhost:3100/models/)                     |
 
 Compose Watch syncs edits to the app, collectors, corrections, guides and assets. It restarts the affected service for configuration changes and rebuilds it for dependency changes. Restart the Compose Watch command after editing `compose.yaml` or `.env`.
 
-The `snapshots` volume holds the last validated feed files across restarts. Keep it when investigating an outage. Deleting it removes the fallback copies.
+The `snapshots` volume holds validated feed files and the local change history in `history.sqlite3`. Keep the volume across restarts. Deleting it removes both the fallback copies and the history behind [Changes and RSS](./freshness.mdx#follow-changes). A new installation starts with a fresh baseline.
 
 ## Open the preview from another device
 
@@ -68,13 +68,19 @@ Configure the GA4 destination and consent settings in your own container. The si
 
 ## Publish the documentation
 
-With Node.js 24 and npm, export the public URLs in the build environment and run these commands from the repository root.
+Use the same published release tag for the app, API and documentation. From that checkout, export the public URLs and run these commands with Node.js 24 and npm.
 
 ```bash
-npm --prefix docs ci --ignore-scripts
-npm --prefix docs run build
-npm --prefix docs run serve -- --host 127.0.0.1 --port 4283
+(
+  set -e
+  tag=$(git describe --tags --exact-match HEAD)
+  npm --prefix docs ci --ignore-scripts
+  CATALOG_RELEASE="$tag" npm --prefix docs run build
+  npm --prefix docs run serve -- --host 127.0.0.1 --port 4283
+)
 ```
+
+`CATALOG_RELEASE` selects the last version included in the [changelog](./changelog.mdx). The build requires access to the public GitHub releases API and stops if it cannot verify that version. Untagged static builds omit release history. Only the development server shows local notes marked **Draft**.
 
 Open `http://127.0.0.1:4283/models/` to review the static pages, search and Markdown exports. Use the Compose preview for interactive local API calls. A public API configured for the production documentation origin may reject requests from a local preview.
 
@@ -82,11 +88,12 @@ Mount the contents of `docs/build/` at the configured path. Serve `index.html` f
 
 ## Troubleshooting
 
-| Symptom | What to check |
-| --- | --- |
-| A lookup returns 404 | Confirm the exact provider and upstream ID with [Search models](/api-reference/models/search-models/). Keep namespaces and encode query values. |
-| A query returns 422 | Inspect `detail` and check the required fields, accepted values and limits in the [API Reference](../api-reference/index.mdx). |
-| Reads return 503 | Check `docker compose logs backend` for upstream failures. For `Price corrections require review`, validate the [corrections file](./corrections.mdx). |
-| The UI reports cached data | Inspect `sources` and [check freshness](./freshness.mdx). A successful upstream check clears that source’s warning. |
-| The API works in a terminal but the browser fails | Compare the page origin with the site and docs settings. Check the public API host, scheme, port and network access from the browser. |
-| The docs home page opens but links fail | Check the trailing slash, deployment prefix and static host’s directory index handling. Rebuild after changing public URLs. |
+| Symptom                                             | What to check                                                                                                                                                        |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A lookup returns 404                                | Confirm the exact provider and upstream ID with [Search models](/api-reference/models/search-models/). Keep namespaces and encode query values.                      |
+| A query returns 422                                 | Inspect `detail` and check the required fields, accepted values and limits in the [API Reference](../api-reference/index.mdx).                                       |
+| Changes or RSS returns 503 while model lookups work | Check the backend logs for `Change history unavailable` and verify the data volume is writable and has free space. Preserve the database before attempting recovery. |
+| Reads return 503                                    | Check `docker compose logs backend` for upstream failures. For `Price corrections require review`, validate the [corrections file](./corrections.mdx).               |
+| The UI reports cached data                          | Inspect `sources` and [check freshness](./freshness.mdx). A successful upstream check clears that source’s warning.                                                  |
+| The API works in a terminal but the browser fails   | Compare the page origin with the site and docs settings. Check the public API host, scheme, port and network access from the browser.                                |
+| The docs home page opens but links fail             | Check the trailing slash, deployment prefix and static host’s directory index handling. Rebuild after changing public URLs.                                          |

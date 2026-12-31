@@ -22,7 +22,9 @@ export function ModelRowSkeleton({ columns }: { columns: readonly string[] }) {
           )}
         </td>
       ))}
-      <td />
+      <td>
+        <Skeleton className="symbol" />
+      </td>
     </tr>
   );
 }

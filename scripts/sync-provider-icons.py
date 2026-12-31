@@ -1,4 +1,7 @@
-"""Extract only standalone provider logos from a reviewed Models.dev source archive."""
+"""Extract only standalone provider logos from a reviewed Models.dev source archive.
+
+Run from the project root: python scripts/sync-provider-icons.py < source.tar.gz
+"""
 
 import re
 import sys
@@ -6,10 +9,10 @@ import tarfile
 from pathlib import Path
 from xml.etree import ElementTree
 
-public = Path(__file__).resolve().parents[1] / "frontend" / "public"
+public = Path("frontend/public")
 logos = public / "logos"
 logos.mkdir(exist_ok=True)
-with tarfile.open(sys.argv[1], "r:gz") as archive:
+with tarfile.open(fileobj=sys.stdin.buffer, mode="r|gz") as archive:
     for item in archive:
         match = re.fullmatch(
             r"[^/]+/providers/([A-Za-z0-9][A-Za-z0-9._-]*)/logo.svg", item.name

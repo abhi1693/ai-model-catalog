@@ -1,9 +1,9 @@
 import { Button } from "../../ui/atoms/button";
 import { Skeleton } from "../../ui/atoms/skeleton";
-import { Braces, BookOpen } from "lucide-react";
+import { BookOpen, Braces } from "lucide-react";
 import {
-  getGetProviderUrl,
   type BrowseCatalogParams,
+  getGetProviderUrl,
   type Overview,
 } from "../../api/catalog";
 import { ProviderIcon } from "./provider-icon";

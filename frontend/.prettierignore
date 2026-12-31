@@ -1,0 +1,4 @@
+# Next and Orval regenerate these files. Check their contracts with scripts/check-contract.sh.
+next-env.d.ts
+src/api/catalog.ts
+src/api/tools.json

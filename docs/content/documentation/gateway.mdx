@@ -2,8 +2,8 @@
 title: "Sync a gateway without a release"
 slug: /gateway/
 sidebar_class_name: doc-gateway
-description: "Import provider files with conditional requests, validate a revision, and try the read-only AI Gateway pricing example."
-sidebar_label: AI Gateway and feeds
+description: "Download changed provider files, verify their checksums and keep serving the last valid prices if a refresh fails."
+sidebar_label: Sync a gateway
 ---
 
 import ServerCode from "@site/src/ServerCode";
@@ -12,22 +12,30 @@ Run a scheduled importer outside your inference path. Your application can keep 
 
 ## Choose a download
 
-| Need | Endpoint |
-| --- | --- |
-| All public API listings with metadata and source times | [Full snapshot](/api-reference/downloads/download-catalog/) |
-| One provider with its source checks and matching model metadata | [Provider catalog](/api-reference/providers/get-provider/) |
-| Just the provider and model identifiers | [Model IDs](/api-reference/providers/list-model-ids/) |
-| Regular updates for selected providers | [Change index](/api-reference/downloads/get-change-index/) and [provider files](/api-reference/downloads/get-provider-shard/) |
+| Need                                                            | Endpoint                                                                                                                      |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| All public API listings with metadata and source times          | [Full snapshot](/api-reference/downloads/download-catalog/)                                                                   |
+| One provider with its source checks and matching model metadata | [Provider catalog](/api-reference/providers/get-provider/)                                                                    |
+| Just the provider and model identifiers                         | [Model IDs](/api-reference/providers/list-model-ids/)                                                                         |
+| Observed changes to one listing                                 | [List changes](/api-reference/models/list-changes/) with `provider` and `upstream_id`                                         |
+| Cost for one workload                                           | [Estimate cost](/api-reference/models/estimate-cost/)                                                                         |
+| Regular updates for selected providers                          | [Change index](/api-reference/downloads/get-change-index/) and [provider files](/api-reference/downloads/get-provider-shard/) |
 
 The complete snapshot has a [JSON Schema](/api-reference/downloads/get-catalog-schema/). The index and each provider file have their own schemas in the [HTTP contract](../api-reference/index.mdx).
 
 ## Check for a change
 
-<ServerCode language="bash" title="First poll">{`curl -fsS -D headers.txt -o index.json '{server}/v1/index.json'`}</ServerCode>
+<ServerCode
+  language="bash"
+  title="First poll"
+>{`curl -fsS -D headers.txt -o index.json '{server}/v1/index.json'`}</ServerCode>
 
 Save the `ETag` response header along with this index. Send the same value on the next request for the same URL. In a terminal with `awk` you can read the tag from the headers you just saved.
 
-<ServerCode language="bash" title="Conditional poll">{`tag=$(awk 'tolower($1) == "etag:" {print $2}' headers.txt | tr -d '\\r')
+<ServerCode
+  language="bash"
+  title="Conditional poll"
+>{`tag=$(awk 'tolower($1) == "etag:" {print $2}' headers.txt | tr -d '\\r')
 curl -sS -i -H "If-None-Match: $tag" '{server}/v1/index.json'`}</ServerCode>
 
 - **304 Not Modified** means you can reuse that index. Still check the age of the saved data and any correction expiry.
@@ -38,26 +46,13 @@ Both the index and provider files also accept `HEAD`. Keep separate cache entrie
 
 ## Verify a provider file
 
-<ServerCode language="bash" title="Download the Cerebras file">{`curl -fsS -o cerebras.json '{server}/v1/shards/cerebras.json'`}</ServerCode>
+<ServerCode
+  language="bash"
+  title="Download the Cerebras file"
+>{`curl -fsS -o cerebras.json '{server}/v1/shards/cerebras.json'`}</ServerCode>
 
 1. Read `providers.cerebras` from the index. Resolve its expected path on the configured API origin. Restrict downloads to provider IDs your integration supports.
 2. Verify the byte count and SHA-256 of the downloaded JSON after HTTP decompression, **before** parsing or reformatting it. Compare them with `bytes` and `sha256`. A mismatch can mean the revision changed between requests. Retry from the index.
 3. Check `schema_version`, `provider.id`, `models.length` against `model_count` and the provider on every listing. Check [source freshness](./freshness.mdx) in the index. Provider files intentionally omit check times.
-4. Accept only tariffs your billing code understands. Keep the unit, modality, tier boundary and currency. Never substitute zero for unknown prices.
+4. Accept only tariffs your billing code understands. Keep the complete `tariff`, its unit, currency and selected route. Reevaluate [pricing conditions](./prices.mdx#choose-the-right-rate) for the time of each request. Never substitute zero for unknown prices.
 5. Swap the validated revision into use as one operation. If any required check fails, retain the last accepted version and report its age. Recheck time-limited corrections even when reusing cached data.
-
-## Try it with AI Gateway
-
-The [read-only Python example](https://github.com/abhi1693/ai-model-catalog/blob/master/backend/examples/gateway_feed.py) fetches the local Cerebras file, validates its digest and pricing sources, then passes compatible prices through [AI Gateway’s parser](https://github.com/abhi1693/ai-gateway/tree/master/backend/price_feeds).
-
-[Start the local catalog](./self-hosting.mdx) on port 8100. With AI Gateway checked out beside this repository and its backend virtual environment installed, run this from the catalog root.
-
-```bash
-(
-  cd backend
-  GATEWAY="$(realpath ../../ai-gateway/backend)"
-  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$GATEWAY" "$GATEWAY/.venv/bin/python" -m examples.gateway_feed
-)
-```
-
-The example prints the Inkling 2 Small table. It translates complete chat token prices with text output and skips listings with additional detailed billing rules. It does not install a background sync job or change live gateway prices, routing or credentials.

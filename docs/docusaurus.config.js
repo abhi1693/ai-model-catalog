@@ -1,13 +1,20 @@
 const { themes } = require("prism-react-renderer");
 
 const { url, baseUrl, apiOrigin, siteOrigin } = require("./site.cjs");
+const { changelog, releaseHistory } = require("./src/releases");
 const repository = "https://github.com/abhi1693/ai-model-catalog";
 const container = process.env.DOCS_GTM_ID;
 
 require("./src/openapi/generate")();
 
+const docs = {
+  path: "content",
+  routeBasePath: "/",
+  sidebarPath: "./sidebars.js",
+};
+
 /** @type {import('@docusaurus/types').Config} */
-module.exports = {
+const config = {
   title: "AI Model Catalog",
   tagline: "Model prices, capabilities and retirement dates by provider",
   customFields: { apiOrigin, siteOrigin },
@@ -46,11 +53,7 @@ gtag('js', new Date());`,
       {
         blog: false,
         sitemap: { ignorePatterns: [baseUrl + "search/**"] },
-        docs: {
-          path: "content",
-          routeBasePath: "/",
-          sidebarPath: "./sidebars.js",
-        },
+        docs,
         theme: { customCss: "./src/css/custom.css" },
       },
     ],
@@ -114,4 +117,10 @@ gtag('js', new Date());`,
       additionalLanguages: ["bash", "python", "typescript"],
     },
   },
+};
+
+module.exports = async () => {
+  const releases = await releaseHistory(process.env);
+  docs.beforeDefaultRemarkPlugins = [[changelog, { releases }]];
+  return config;
 };

@@ -1,6 +1,6 @@
 "use client";
 import type { Provider } from "../../api/catalog";
-import type { StaticImageData } from "next/image";
+import Image, { type StaticImageData } from "next/image";
 import { Building2 } from "lucide-react";
 import { useState } from "react";
 import ai302 from "@lobehub/icons-static-svg/icons/ai302-color.svg";
@@ -144,7 +144,8 @@ export function ProviderIcon({ id }: { id: Provider["id"] }) {
   const brand = colored[id];
   const src = brand?.src ?? "/logos/" + encodeURIComponent(id) + ".svg";
   return (
-    <img
+    <Image
+      unoptimized
       className="logo"
       src={src}
       style={brand ? undefined : { filter: tint(id) }}

@@ -17,8 +17,8 @@ directory and deterministic HTTP responses for tests. Keep real snapshots and cr
 2. Exercise first boot without a snapshot, a warm cache, unchanged and changed shards, an invalid
    upstream response, and a corrupt local file. Check the reported source timestamp and stale flag.
    A failed attempt cannot advance the verification time.
-3. Check the versioned schema and served index, shard hashes, conditional GET and the gateway
-   example together. Verify an unchanged client keeps its last valid dataset if a refresh is incomplete.
+3. Check the versioned schema, served index, shard hashes and conditional GET and HEAD requests.
+   Verify a client can keep its last valid dataset if a refresh is incomplete.
 4. Establish whether a stored format is deployed before adding a migration. If it is, test the
    reader against existing data in an isolated copy. Describe recovery, rollout order and any
    irreversible steps before a real change. Preserve the original volume.

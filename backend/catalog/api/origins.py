@@ -1,7 +1,7 @@
 """Allow the catalog UI to read FastAPI directly on a trusted LAN or public site."""
 
 import os
-from ipaddress import IPv4Address, IPv4Network
+from ipaddress import IPv4Address
 from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers
@@ -9,9 +9,6 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-PRIVATE_NETWORKS = tuple(
-    IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
-)
 DEV_SITE_PORT = 3000
 DEV_DOCS_PORT = 3100
 
@@ -32,7 +29,15 @@ def local_address(host: str) -> str | None:
         ip = IPv4Address(address)
     except ValueError:
         return None
-    return address if any(ip in network for network in PRIVATE_NETWORKS) else None
+    # Only RFC 1918. IPv4Address.is_private also accepts reserved ranges.
+    first, second = ip.packed[:2]
+    if (
+        first == 10
+        or (first == 172 and 16 <= second <= 31)
+        or (first, second) == (192, 168)
+    ):
+        return address
+    return None
 
 
 def docs_origin(configured: str) -> str | None:
@@ -42,16 +47,17 @@ def docs_origin(configured: str) -> str | None:
         port = docs.port
     except ValueError:
         return None
+    hostname = docs.hostname
     defaults = {"http": 80, "https": 443}
     if (
         docs.scheme not in defaults
-        or not docs.hostname
+        or not hostname
         or docs.username is not None
         or docs.query
         or docs.fragment
     ):
         return None
-    host = f"[{docs.hostname}]" if ":" in docs.hostname else docs.hostname
+    host = f"[{hostname}]" if ":" in hostname else hostname
     if port is not None and port != defaults[docs.scheme]:
         host = f"{host}:{port}"
     return f"{docs.scheme}://{host}"

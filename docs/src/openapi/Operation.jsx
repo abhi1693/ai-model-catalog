@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import CodeBlock from "@theme/CodeBlock";
 
 import { useCatalog } from "../server";
@@ -132,6 +132,7 @@ function ResponseDetails({ codes, status, select, response }) {
 
 export function ResponseExample({ codes, status, select, response }) {
   const json = response.content?.["application/json"];
+  const rss = response.content?.["application/rss+xml"];
   const tabs = (
     <fieldset className="api-status" aria-label="Response status">
       {codes.map((code) => (
@@ -148,7 +149,11 @@ export function ResponseExample({ codes, status, select, response }) {
   return (
     <section aria-label="Response example" className="response-example">
       {status === "200" && <small>Example response · selected fields</small>}
-      {json?.example ? (
+      {rss?.example ? (
+        <CodeBlock language="xml" title={tabs}>
+          {rss.example}
+        </CodeBlock>
+      ) : json?.example ? (
         <CodeBlock language="json" title={tabs}>
           {JSON.stringify(json.example, null, 2)}
         </CodeBlock>
@@ -164,17 +169,30 @@ export function ResponseExample({ codes, status, select, response }) {
 
 const languageKey = "ai-model-catalog.docs.requestLanguage";
 
+function subscribeLanguage(listener) {
+  window.addEventListener("storage", listener);
+  return () => window.removeEventListener("storage", listener);
+}
+
+function savedLanguage() {
+  try {
+    const saved = localStorage.getItem(languageKey);
+    if (Object.hasOwn(clients, saved)) return saved;
+  } catch {
+    // Storage is optional.
+  }
+  return "cURL";
+}
+
 export function RequestExample({ data, origin }) {
   const [trying, setTrying] = useState(false);
-  const [language, setLanguage] = useState("cURL");
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(languageKey);
-      if (Object.hasOwn(clients, saved)) setLanguage(saved);
-    } catch {
-      // Storage is optional.
-    }
-  }, []);
+  const [selected, setLanguage] = useState(null);
+  const saved = useSyncExternalStore(
+    subscribeLanguage,
+    savedLanguage,
+    () => "cURL",
+  );
+  const language = selected ?? saved;
   function choose(value) {
     setLanguage(value);
     try {

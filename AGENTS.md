@@ -115,6 +115,21 @@ example, response, default or guarantee changes, update only the affected pages 
 entry point. Do not add parallel guides elsewhere. If no instructions changed, explain why in the
 verification summary without editing unrelated docs. Keep internal reports under ignored `artifacts/`.
 
+## Releases and changelog
+
+Prepare one user-facing Markdown file in `.github/release-notes/<tag>.md` before publishing a
+version. Follow [the release guide](docs/content/documentation/contributing.mdx#prepare-a-release).
+Compare with the previous published release, never with a branch or a preview. The first version
+has no earlier release to break. Put actual **Breaking changes** and migration steps first. Omit
+empty sections, internal work, routine provider data updates and changes outside the release.
+
+Review the **Draft** entry in the local Compose [changelog](docs/content/documentation/changelog.mdx).
+Use the reviewed file as the GitHub release body. The release build reads published notes from GitHub.
+Never copy the notes into the docs or publish a draft there.
+After publication, use `bash scripts/build-release.sh <tag>` to build the web app, API and documentation
+from the same release commit. Deploy the three images together.
+A push to `master` runs checks only. Publishing a release or deploying still requires explicit authorization.
+
 ## API and browser
 
 FastAPI and Pydantic own JSON request and response bodies, parameters, statuses and errors.
@@ -141,9 +156,11 @@ coverage and inspect uncovered behavior. Test actual interactions with accessibl
 Playwright. Keep independent tests isolated and parallel. Replace only external services in
 integrated tests. Never call paid inference endpoints or use private provider credentials.
 
-- From `backend/`, run `uv sync --locked --no-build`, `uv run --locked ruff check`,
+- From `backend/`, run `uv sync --locked --no-build`, the isort, Black and Flake8 checks in the
+  [contributor guide](docs/content/documentation/contributing.mdx#verify-a-change), `uv run --locked ruff check`,
   `uv run --locked ruff format --check`, `uv run --locked mypy --python-version 3.12`,
-  `uv run --locked mypy --python-version 3.13` and `uv run --locked pytest --cov=. --cov-fail-under=80`.
+  `uv run --locked mypy --python-version 3.13` and `uv run --locked pytest --cov=. --cov=../scripts --cov-fail-under=80`.
+- Run `npm --prefix frontend run lint` and `npm --prefix docs run lint` to check code and formatting.
 - After schema changes run `(cd backend && uv run --locked python export_openapi.py)` and
   `npm --prefix frontend run generate`. Review generated differences. Run `bash scripts/check-contract.sh`
   for drift and type checks, then `npm --prefix frontend run test:architecture` for layer boundaries.

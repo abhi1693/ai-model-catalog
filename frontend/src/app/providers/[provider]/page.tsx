@@ -1,5 +1,5 @@
 import { IndexPage } from "../../../catalog/index-page";
-import { metadata, firstPage } from "../../../catalog/site";
+import { firstPage, metadata } from "../../../catalog/site";
 import { notFound } from "next/navigation";
 
 type Props = { params: Promise<{ provider: string }> };

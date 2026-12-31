@@ -21,7 +21,7 @@ async function runExample(language, block) {
     command = [process.execPath, ["--input-type=module", "-e", code]];
   }
   const { stdout } = await run(...command, { timeout: 10000 });
-  return JSON.parse(stdout);
+  return stdout.startsWith("<?xml") ? stdout : JSON.parse(stdout);
 }
 
 // Excerpts show selected fields, often only one item from a longer result.
@@ -33,6 +33,16 @@ function excerpt(value) {
       Object.entries(value).map(([key, field]) => [key, excerpt(field)]),
     ),
   );
+}
+
+function readFeed(source) {
+  const doc = new DOMParser().parseFromString(source, "application/xml");
+  const channel = doc.getElementsByTagName("channel").item(0);
+  const item = channel?.getElementsByTagName("item").item(0);
+  return {
+    title: channel?.querySelector(":scope > title")?.textContent,
+    item: item?.querySelector(":scope > link")?.textContent,
+  };
 }
 
 test("all three Quick Start tabs return the documented offering and prices", async ({
@@ -59,7 +69,11 @@ for (const { title, url } of Object.values(groups).flat()) {
     async ({ page }) => {
       await page.goto("." + url);
       const response = page.getByRole("region", { name: "Response example" });
-      const expected = JSON.parse(await response.locator("pre").textContent());
+      const body = await response.locator("pre").textContent();
+      const xml = body.startsWith("<rss");
+      const expected = xml
+        ? (await page.evaluate(readFeed, body)).title
+        : JSON.parse(body);
       const languageButton = page.getByRole("button", {
         name: /^Request language:/,
       });
@@ -74,7 +88,14 @@ for (const { title, url } of Object.values(groups).flat()) {
           language,
           page.locator(".api-request pre"),
         );
-        expect(result, language).toEqual(excerpt(expected));
+        if (xml) {
+          expect(expected).toBeTruthy();
+          const actual = await page.evaluate(readFeed, result);
+          expect(actual.title, language).toBe(expected);
+          expect(actual.item, language).toContain(
+            "/models/cerebras/gpt-oss-120b",
+          );
+        } else expect(result, language).toEqual(excerpt(expected));
       }
     },
   );

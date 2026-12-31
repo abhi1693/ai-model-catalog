@@ -2,6 +2,49 @@ import { apiOrigin } from "./api";
 import { expect, test } from "./fixtures";
 import { getGetModelUrl, getSearchModelsUrl } from "../src/api/catalog";
 
+for (const [id, title] of [
+  ["test/model:batch", "Router Batch"],
+  ["test/model%3Abatch", "Router Literal Percent"],
+]) {
+  test(
+    "model links preserve the exact namespaced ID " + id,
+    async ({ page, request, baseURL }) => {
+      const path =
+        "/models/openrouter/" + id.split("/").map(encodeURIComponent).join("/");
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(200);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+      await expect(
+        page.getByRole("button", { name: "Copy model ID" }),
+      ).toContainText(id);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        "href",
+        baseURL + path,
+      );
+      await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+        "content",
+        baseURL + path,
+      );
+      await expect(page.locator('link[type="text/markdown"]')).toHaveAttribute(
+        "href",
+        baseURL + path + ".md",
+      );
+      await expect(
+        page.getByRole("link", { name: "JSON", exact: true }),
+      ).toHaveAttribute(
+        "href",
+        apiOrigin + getGetModelUrl({ provider: "openrouter", upstream_id: id }),
+      );
+      const markdown = await request.get(path + ".md");
+      expect(markdown.status()).toBe(200);
+      expect(markdown.headers().link).toBe(
+        "<" + baseURL + path + '>; rel="canonical"',
+      );
+      expect(await markdown.text()).toContain(title);
+    },
+  );
+}
+
 test("social crawlers get the catalog card on list, provider and model pages", async ({
   request,
   baseURL,
@@ -47,7 +90,7 @@ test("crawlers can discover useful HTML, model facts and provider pages without 
   await expect(
     page.getByText("Inkling 2 Small", { exact: true }).first(),
   ).toBeVisible();
-  const jsonld = JSON.parse(
+  const jsonld: unknown = JSON.parse(
     (await page
       .locator("script[type='application/ld+json']")
       .first()
@@ -81,7 +124,7 @@ test("crawlers can discover useful HTML, model facts and provider pages without 
     "href",
     baseURL + "/models/cerebras/inkling-2-small",
   );
-  const modelPage = JSON.parse(
+  const modelPage: unknown = JSON.parse(
     (await page.locator('script[type="application/ld+json"]').textContent())!,
   );
   expect(modelPage).toMatchObject({
@@ -162,11 +205,11 @@ test("robots and the agent index point to the public sitemap with unique canonic
   const urls = await page.evaluate(
     (text) => {
       const document = new DOMParser().parseFromString(text, "application/xml");
-      if (document.querySelector("parsererror"))
+      if (document.getElementsByTagName("parsererror").length)
         throw new Error("Invalid sitemap XML");
       return Array.from(
-        document.querySelectorAll("url > loc"),
-        (node) => node.textContent,
+        document.getElementsByTagName("url"),
+        (node) => node.getElementsByTagName("loc").item(0)?.textContent,
       );
     },
     await xml.text(),
@@ -242,8 +285,8 @@ test("read-only MCP discovery reaches FastAPI directly", async ({
     data: { jsonrpc: "2.0", method: "tools/list", id: 1 },
   });
   expect(response.status()).toBe(200);
-  const result = await response.json();
-  expect(result.result.tools.map((t: { name: string }) => t.name)).toContain(
-    "get_model",
+  expect(await response.json()).toHaveProperty(
+    "result.tools",
+    expect.arrayContaining([expect.objectContaining({ name: "get_model" })]),
   );
 });

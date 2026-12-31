@@ -1,3 +1,4 @@
+import { CostCalculator } from "../pricing/calculator";
 import { Skeleton } from "../../ui/atoms/skeleton";
 import { IconButton } from "../../ui/molecules/icon-button";
 import { RetryMessage } from "../../ui/molecules/retry-message";
@@ -6,7 +7,7 @@ import { StatusBadge } from "../status-badge";
 import { RateCell } from "../pricing/rate-cell";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
-import { useCompareModels, type Offering } from "../../api/catalog";
+import { type Offering, useCompareModels } from "../../api/catalog";
 import { key, label, modelPath, price, supportedNames } from "../format";
 import { ProviderIcon } from "../providers/provider-icon";
 const rows: [string, (m: Offering) => ReactNode][] = [
@@ -115,6 +116,7 @@ export function CompareDialog({
           </tbody>
         </table>
       </div>
+      {data && <CostCalculator models={data.models} />}
     </Dialog>
   );
 }

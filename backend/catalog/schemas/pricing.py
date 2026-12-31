@@ -1,12 +1,20 @@
+import re
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, HttpUrl, PositiveInt, model_validator
+from pydantic import (
+    AfterValidator,
+    Field,
+    HttpUrl,
+    NonNegativeInt,
+    PositiveInt,
+    model_validator,
+)
 
-from .base import Record
+from .base import Record, bounds
 
-Amount = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
+Amount = Annotated[Decimal, bounds(0), Field(allow_inf_nan=False)]
 
 
 class Rates(Record):
@@ -17,8 +25,16 @@ class Rates(Record):
     cache_read: Amount | None = None
     cache_write: Amount | None = None
     reasoning: Amount | None = None
-    input_audio: Amount | None = None
-    output_audio: Amount | None = None
+
+
+class PriceEvidence(Record):
+    """Standard text charges per million tokens from a separate source."""
+
+    source: str
+    input: Amount
+    output: Amount
+    cache_read: Amount | None = None
+    differences: list[Literal["input", "output", "cache_read"]]
 
 
 class ContextRate(Rates):
@@ -26,7 +42,7 @@ class ContextRate(Rates):
 
 
 class Prices(Rates):
-    tiers: list[ContextRate] = Field(default=[])
+    tiers: list[ContextRate] = Field(default_factory=list)
 
 
 class PriceReview(Record):
@@ -45,9 +61,126 @@ class CacheCost(CacheRates):
     explicit: CacheRates | None = None
 
 
+def validate_test(name: str, op: str, operand: object) -> None:
+    if name == "utc_hours" and (
+        not isinstance(operand, str)
+        or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", operand)
+    ):
+        raise ValueError("Expected UTC time as HH:MM")
+    if name == "date" and (
+        not isinstance(operand, str)
+        or date.fromisoformat(operand).isoformat() != operand
+    ):
+        raise ValueError("Expected an ISO date")
+    if name == "utc_days" and (
+        not isinstance(operand, list)
+        or any(
+            d not in ("mon", "tue", "wed", "thu", "fri", "sat", "sun") for d in operand
+        )
+    ):
+        raise ValueError("Expected UTC weekdays")
+    if name in {
+        "batch",
+        "generate_audio",
+        "input_video",
+        "voice_control",
+        "thinking",
+        "speaker_labels",
+        "websocket",
+        "streaming",
+        "multilingual",
+        "diarize",
+        "keyterm",
+        "redact",
+        "detect_entities",
+    } and (op != "equals" or not isinstance(operand, bool)):
+        raise ValueError("Expected a boolean flag")
+    if name in {"context", "keyterms_prompt", "input_images"} and (
+        type(operand) is not int or operand < 0
+    ):
+        raise ValueError("Expected a count")
+
+
+def validate_condition(value: dict[str, object]) -> dict[str, object]:
+    """The wire representation is also the condition tree. Never execute expressions."""
+    if not value:
+        raise ValueError("Empty condition")
+    for name, test in value.items():
+        if name in ("all", "any"):
+            if not isinstance(test, list) or not test:
+                raise ValueError("Expected a non-empty condition group")
+            for child in test:
+                if not isinstance(child, dict) or not child:
+                    raise ValueError("Expected condition")
+                validate_condition(child)
+        elif name == "not":
+            if not isinstance(test, dict):
+                raise ValueError("Expected condition")
+            validate_condition(test)
+        else:
+            if not isinstance(test, dict) or len(test) != 1:
+                raise ValueError("Expected a single comparison")
+            op, operand = next(iter(test.items()))
+            validate_test(name, op, operand)
+            if op == "in":
+                if (
+                    not isinstance(operand, list)
+                    or not operand
+                    or not all(isinstance(v, (int, str)) for v in operand)
+                ):
+                    raise ValueError("Empty selection")
+            elif op not in {
+                "equals",
+                "gt",
+                "gte",
+                "lt",
+                "lte",
+                "min_items",
+            } or not isinstance(operand, (str, int, Decimal, float)):
+                raise ValueError("Invalid comparison")
+    return value
+
+
+Condition = Annotated[dict[str, object], AfterValidator(validate_condition)]
+Modality = Literal[
+    "text",
+    "audio",
+    "image",
+    "video",
+    "web_search",
+    "maps_search",
+    "request",
+    "rerank",
+    "session",
+    "video_session",
+    "standby",
+    "tool",
+]
+Direction = Literal["input", "output", "request"]
+Unit = Literal[
+    "token",
+    "character",
+    "image",
+    "megapixel",
+    "second",
+    "minute",
+    "search",
+    "request",
+    "search_unit",
+    "grounded_prompt",
+    "hour",
+    "message",
+]
+
+
 class RateOverride(Record):
-    when: dict[str, object]
+    replace_cache: bool = Field(default=False, exclude_if=lambda v: not v)
+    when: Condition
     price: Amount | None = None
+    add: Amount | None = Field(
+        default=None,
+        description="Surcharge per rate quantity after base price changes.",
+    )
     reasoning: Amount | None = None
     cache: CacheCost | None = None
 
@@ -55,13 +188,38 @@ class RateOverride(Record):
 class BaseRate(Record):
     """USD per stated quantity. Modalities may differ between input and output."""
 
-    modality: Literal["text", "audio", "image", "video", "web_search"]
-    direction: Literal["input", "output", "request"]
-    unit: Literal[
-        "token", "character", "image", "megapixel", "second", "minute", "search"
-    ] = "token"
+    modality: Modality
+    direction: Direction
+    unit: Unit = "token"
     quantity: PositiveInt
     price: Amount
+    require_match: bool = Field(default=False, exclude_if=lambda v: not v)
+
+
+def valid_factors(value: dict[str, object]) -> dict[str, object]:
+    if not value:
+        raise ValueError("Empty factor")
+    for child in value.values():
+        if isinstance(child, dict):
+            valid_factors(child)
+        else:
+            try:
+                number = Decimal(str(child))
+            except InvalidOperation as exc:
+                raise ValueError("Invalid multiplier") from exc
+            if not number.is_finite() or number < 0:
+                raise ValueError("Invalid multiplier")
+    return value
+
+
+class Multiplier(Record):
+    when: Condition
+    factor: Amount | Annotated[dict[str, object], AfterValidator(valid_factors)]
+
+    @classmethod
+    def text(cls, *, when: Condition, factor: Decimal) -> Self:
+        factors: dict[str, object] = {"text": factor}
+        return cls(when=when, factor=factors)
 
 
 class Rate(BaseRate):
@@ -69,12 +227,39 @@ class Rate(BaseRate):
 
     reasoning: Amount | None = None
     cache: CacheCost | None = None
-    overrides: list[RateOverride] = Field(default=[])
+    overrides: list[RateOverride] = Field(default_factory=list)
+    included_daily: NonNegativeInt | None = None
+    included_monthly: NonNegativeInt | None = None
+    minimum: Amount | None = None
+    source: str | None = None
+    multipliers: list[Multiplier] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
 
 
-class Multiplier(Record):
-    when: dict[str, object]
-    factor: Amount | dict[str, object]
+class Tariff(Record):
+    """One provider's published charges before any workload-specific adjustments."""
+
+    currency: Literal["USD"] = "USD"
+    rates: list[Rate] = Field(min_length=1)
+    multipliers: list[Multiplier] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    effective_from: date | None = None
+    effective_until: date | None = None
+
+    @model_validator(mode="after")
+    def unique(self) -> Self:
+        if len({(r.modality, r.direction, r.unit) for r in self.rates}) != len(
+            self.rates
+        ):
+            raise ValueError("Duplicate charge")
+        if (
+            self.effective_from
+            and self.effective_until
+            and self.effective_from >= self.effective_until
+        ):
+            raise ValueError("Invalid tariff interval")
+        return self
 
 
 class Correction(Record):
@@ -85,10 +270,12 @@ class Correction(Record):
     source: HttpUrl
     reason: str
     mode: Literal["fill_missing", "replace"]
-    prices: Prices
+    tariff: Tariff
 
     @model_validator(mode="after")
     def valid(self) -> Self:
+        if any(r.source is not None for r in self.tariff.rates):
+            raise ValueError("A correction has one reviewed source")
         if (
             self.expires <= self.reviewed
             or self.source.scheme != "https"

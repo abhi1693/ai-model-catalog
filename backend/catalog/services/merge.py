@@ -1,35 +1,112 @@
 """Combine only exact provider and upstream IDs. Never join on display names."""
 
-from ..schemas.catalog import Catalog, Offering, Source
-from ..schemas.snapshots import Announcements, Snapshot
+from collections.abc import Sequence
+
+from ..schemas.catalog import Catalog, Offering, Route, Source
+from ..schemas.pricing import Multiplier, Rate, Tariff
+from ..schemas.snapshots import Announcements, Notice, ReferenceBook, Snapshot
 from ..sources.registry import SourceRegistry
+from .evidence import compare, richer
+
+
+def supplemental_rules(rate: Rate, tariff: Tariff) -> list[Multiplier]:
+    """Keep the branch of each directory rule that prices this charge."""
+    result = []
+    for rule in tariff.multipliers:
+        if not isinstance(rule.factor, dict):
+            result.append(rule)
+            continue
+        value = rule.factor.get(rate.modality)
+        if value is None:
+            continue
+        if isinstance(value, dict):
+            if rate.direction not in value:
+                continue
+            value = {rate.direction: value[rate.direction]}
+        result.append(rule.model_copy(update={"factor": {rate.modality: value}}))
+    return [*result, *rate.multipliers]
 
 
 def enrich(
-    direct: Offering, extra: Offering, *, allow_directory_prices: bool = True
+    direct: Offering,
+    extra: Offering,
+    *,
+    allow_directory_prices: bool = True,
+    pricing_only: bool = False,
 ) -> Offering:
     """Direct provider data wins for an exact ID, including explicit negative signals."""
     if (direct.provider, direct.upstream_id) != (extra.provider, extra.upstream_id):
         raise ValueError("Different offerings")
-    details = extra.details
-    # Never let a directory's conditional table change a direct provider tariff.
-    direct_rate = direct.prices is not None or not allow_directory_prices
-    if details and direct_rate:
-        details = details.model_copy(
+    # Keep each billing component intact. Never overlay directory text rules on
+    # an official pair. Additional modalities retain their own evidence.
+    direct_rate = (
+        direct.prices is not None
+        or direct.tariff is not None
+        or bool(direct.routes)
+        or (not allow_directory_prices and "text" in direct.outputs)
+    )
+    if pricing_only and richer(direct, extra):
+        direct_rate = False
+    primary, alternative = (direct, extra) if direct_rate else (extra, direct)
+    evidence = []
+    alternative_url = alternative.price_source
+    if (
+        primary.prices
+        and alternative.prices
+        and alternative_url != primary.price_source
+        and alternative_url is not None
+    ):
+        evidence.append(compare(primary.prices, alternative.prices, alternative_url))
+    tariff = primary.tariff
+    if direct_rate and extra.tariff and not direct.routes:
+        owned = {r.modality for r in tariff.rates} if tariff else set()
+        additional = [
+            r.model_copy(
+                update={
+                    "source": extra.price_source,
+                    "multipliers": supplemental_rules(r, extra.tariff),
+                }
+            )
+            for r in extra.tariff.rates
+            if r.modality not in owned and r.modality != "text"
+        ]
+        if additional:
+            tariff = (
+                tariff.model_copy(update={"rates": [*tariff.rates, *additional]})
+                if tariff
+                else Tariff(rates=additional)
+            )
+    if pricing_only:
+        # A rate sheet conveys no lifecycle status, modalities or access rights.
+        return extra.model_copy(
             update={
-                "rates": [r for r in details.rates if r.modality != "text"],
-                "multipliers": [],
+                "prices": primary.prices,
+                "price_source": primary.price_source,
+                "tariff": tariff,
+                "has_rates": bool(primary.prices or tariff),
+                "comparisons": evidence,
+                "context": direct.context or extra.context,
+                "output_limit": direct.output_limit or extra.output_limit,
+                "capabilities": extra.capabilities | direct.capabilities,
+                "inputs": list(dict.fromkeys([*extra.inputs, *direct.inputs])),
+                "outputs": list(dict.fromkeys([*extra.outputs, *direct.outputs])),
             }
         )
     return direct.model_copy(
         update={
-            "details": details,
-            "model_type": extra.model_type,
+            "comparisons": evidence,
+            "details": extra.details,
+            "tariff": tariff,
+            "model_type": extra.model_type or direct.model_type,
+            "inputs": direct.inputs or extra.inputs,
+            "outputs": direct.outputs or extra.outputs,
             "family": extra.family,
             "metadata_source": extra.source,
-            "open_weights": direct.open_weights
-            if direct.open_weights is not None
-            else extra.open_weights,
+            "open_weights": (
+                direct.open_weights
+                if direct.open_weights is not None
+                else extra.open_weights
+            ),
             "canonical_id": direct.canonical_id or extra.canonical_id,
             "input_limit": extra.input_limit,
             "context": direct.context or extra.context,
@@ -41,16 +118,19 @@ def enrich(
             "price_source": direct.price_source if direct_rate else extra.price_source,
             "has_rates": direct.prices is not None
             or (not direct_rate and extra.prices is not None)
-            or bool(details and details.rates),
+            or bool(tariff)
+            or any(r.tariff for r in direct.routes),
         }
     )
 
 
 def assemble(
     registry: SourceRegistry,
-    direct: list[tuple[Source, Snapshot | None]],
-    directories: list[Catalog],
-    notices: list[tuple[Source, Announcements | None]],
+    direct: Sequence[tuple[Source, Snapshot | None]],
+    directories: Sequence[Catalog],
+    notices: Sequence[tuple[Source, Announcements | None]],
+    comparisons: Sequence[tuple[Source, ReferenceBook | None]],
+    regions: Sequence[tuple[Source, Snapshot | None]],
 ) -> Catalog:
     """Earlier directories own a duplicate listing. Direct feeds take priority."""
     catalog = Catalog(sources=[source for source, _ in direct], models=[])
@@ -71,26 +151,61 @@ def assemble(
             extra = extras.pop((item.provider, item.upstream_id), None)
             if extra:
                 item = enrich(
-                    item, extra, allow_directory_prices=feed.allow_directory_prices
+                    item,
+                    extra,
+                    allow_directory_prices=feed.allow_directory_prices,
+                    pricing_only=feed.pricing_only,
                 )
             catalog.models.append(item)
     catalog.models.extend(extras.values())
+
+    # Pricing SKUs supply routes only for already established API identities.
+    regional: dict[tuple[str, str], list[Route]] = {}
+    for source, snapshot in regions:
+        catalog.sources.append(source)
+        if snapshot:
+            for item in snapshot.models:
+                regional.setdefault((item.provider, item.upstream_id), []).extend(
+                    item.routes
+                )
+    for index, model in enumerate(catalog.models):
+        routes = regional.get((model.provider, model.upstream_id))
+        if routes and model.access == "api":
+            catalog.models[index] = model.model_copy(
+                update={"routes": [*model.routes, *routes], "has_rates": True}
+            )
+
+    for source, book in comparisons:
+        catalog.sources.append(source)
+        if not book:
+            continue
+        refs = {(row.provider, row.upstream_id): row.rates for row in book.entries}
+        for index, model in enumerate(catalog.models):
+            prices = refs.get((model.provider, model.upstream_id))
+            if prices and model.prices and model.access == "api":
+                reference = compare(model.prices, prices, source.url)
+                catalog.models[index] = model.model_copy(
+                    update={"comparisons": [*model.comparisons, reference]}
+                )
 
     # Keep page boundaries stable even when upstream JSON object order changes.
     priority = {key: index for index, key in enumerate(registry.provider_order)}
     catalog.models.sort(
         key=lambda m: (priority.get(m.provider, len(priority)), m.provider)
     )
-    announcements = {
-        feed.provider: result
-        for feed, result in zip(registry.notices, notices, strict=True)
-    }
+    announcements: dict[str, tuple[Source, dict[str, Notice]]] = {}
+    for feed, (source, snapshot) in zip(registry.providers, direct, strict=True):
+        if snapshot is not None and snapshot.notices:
+            announcements[feed.provider] = source, snapshot.notices
+    for notice_feed, (source, bulletin) in zip(registry.notices, notices, strict=True):
+        if bulletin:
+            announcements[notice_feed.provider] = (source, bulletin.notices)
     catalog.sources.extend(source for source, _ in notices)
     for model in catalog.models:
         if model.provider not in announcements:
             continue
         source, feed_notices = announcements[model.provider]
-        if feed_notices and (notice := feed_notices.notices.get(model.upstream_id)):
+        if notice := feed_notices.get(model.upstream_id):
             model.retirement = notice.retirement
             model.replacements = notice.replacements
             model.notice_source = source.url

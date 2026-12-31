@@ -13,13 +13,16 @@ COPY --chown=node:node docs/static/ ./static/
 COPY --chown=node:node docs/content/ ./content/
 
 FROM source AS development
+COPY --chown=node:node .github/release-notes/ /home/node/.github/release-notes/
 CMD ["npm", "start", "--", "--host", "0.0.0.0", "--port", "3100", "--no-open"]
 
 FROM source AS build
 COPY --chown=node:node docs/scripts/ ./scripts/
 ARG CATALOG_API
 ARG CATALOG_SITE_URL
+ARG CATALOG_DOCS_URL
 ARG DOCS_GTM_ID
+ARG CATALOG_RELEASE
 RUN npm run build
 
 FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS production

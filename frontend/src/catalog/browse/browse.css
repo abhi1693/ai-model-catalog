@@ -486,3 +486,10 @@
     gap: 3px;
   }
 }
+@media (max-width: 420px) {
+  nav {
+    justify-content: space-between;
+    gap: 6px;
+    font-size: clamp(12px, 3.5vw, 13px);
+  }
+}

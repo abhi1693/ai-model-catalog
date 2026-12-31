@@ -1,7 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { Select } from "@base-ui/react/select";
-import { Check, ChevronDown, Search, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, type LucideIcon, Search } from "lucide-react";
 
 type Props<T extends string> = {
   name: string;

@@ -1,0 +1,220 @@
+.conditions {
+  font-size: 13px;
+  margin-top: 26px;
+}
+.conditions h2,
+.conditions h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 3px 10px;
+  flex-wrap: wrap;
+}
+.conditions .rate-group h3 {
+  font-size: 14px;
+  font-weight: 560;
+  margin: 0;
+}
+.condition-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+.standalone .conditions .condition-bar :is(h2, h3) {
+  margin: 0;
+  color: var(--ink);
+}
+.condition-bar > .condition-switch {
+  margin-left: auto;
+}
+.rate-group + .rate-group,
+.rate-group + .adjustments {
+  margin-top: 18px;
+}
+.condition-bar,
+.condition-switch,
+.adjustments > div {
+  display: flex;
+  align-items: center;
+}
+.condition-bar,
+.adjustments > div {
+  justify-content: space-between;
+  gap: 6px 8px;
+}
+.condition-filter,
+.condition-bar {
+  margin: 0 0 9px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 480;
+}
+.condition-switch {
+  background: var(--soft);
+  padding: 3px;
+  border-radius: 8px;
+  gap: 2px;
+  max-width: 100%;
+}
+.condition-switch button {
+  padding: 5px 10px;
+  min-height: 30px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.condition-switch button:hover {
+  color: var(--accent);
+}
+.condition-switch button[aria-pressed="true"] {
+  background: white;
+  box-shadow:
+    0 1px 3px #2519541a,
+    0 0 0 1px #dedce9;
+  color: var(--accent);
+  font-weight: 570;
+}
+.condition-table thead th,
+.condition-table td {
+  text-align: right;
+}
+.condition-table th,
+.condition-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.condition-table th:first-child {
+  text-align: left;
+  width: 42%;
+}
+.condition-table td {
+  font-size: 13px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+.condition-table button {
+  border-top: 1px solid var(--line);
+  color: var(--accent);
+  width: 100%;
+  padding: 8px;
+  font-weight: 520;
+}
+.condition-table button:focus-visible {
+  outline-offset: -3px;
+}
+.condition-table button:hover {
+  background: var(--soft);
+}
+.conditions small,
+.rate-group p {
+  font-size: 12px;
+  display: block;
+  font-weight: 430;
+  color: var(--muted);
+  margin: 2px 0 0;
+  line-height: 1.5;
+}
+.rate-group p {
+  margin: 7px 0 0;
+}
+.conditions .current-rate {
+  font-size: 11px;
+  color: #087050;
+  background: #e9f7f1;
+  margin-left: 6px;
+  border-radius: 5px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  display: inline-block;
+}
+.adjustments h3 {
+  font-size: 13px;
+  letter-spacing: 0;
+  font-weight: 570;
+  margin: 0 0 4px;
+}
+.adjustments > div {
+  font-weight: 500;
+  padding: 9px 0;
+  overflow-wrap: anywhere;
+}
+.adjustments > div + div,
+.adjustments h3 + div {
+  border-top: 1px solid var(--line);
+}
+.adjustments strong {
+  font-weight: 550;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width:520px) {
+  .condition-table th,
+  .condition-table td {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .condition-table thead th {
+    font-size: 11.5px;
+  }
+  .condition-table th:first-child {
+    width: 42%;
+  }
+  .condition-table tr:has(> :nth-child(4)) th:first-child {
+    width: 31%;
+  }
+  .conditions small {
+    font-size: 11.5px;
+  }
+  .conditions .current-rate {
+    display: block;
+    margin: 3px 0 0;
+    width: fit-content;
+  }
+  .adjustments > div {
+    font-size: 12px;
+  }
+  .adjustments strong {
+    max-width: 45%;
+  }
+  .condition-switch button {
+    padding-inline: 8px;
+  }
+  .condition-filter {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .condition-table th:first-child small {
+    max-width: 15em;
+  }
+}
+
+@container (max-width:350px) {
+  .condition-bar,
+  .condition-filter {
+    font-size: 11.5px;
+  }
+  .condition-switch button {
+    padding-inline: 6px;
+  }
+  .condition-filter:has([aria-label="Price period"]) > span {
+    display: none;
+  }
+  .condition-filter .condition-switch {
+    flex: 1;
+    justify-content: stretch;
+  }
+  .condition-switch button {
+    flex: 1;
+    white-space: nowrap;
+  }
+  .condition-bar:has(h3 + .condition-switch) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .condition-bar h3 {
+    row-gap: 0;
+  }
+  .condition-bar h3 small {
+    margin: 0;
+  }
+}

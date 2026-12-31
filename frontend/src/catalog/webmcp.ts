@@ -1,7 +1,9 @@
 import {
   compareModels,
+  estimateCost,
   findReplacements,
   getModel,
+  listChanges,
   searchModels,
 } from "../api/catalog";
 import { ApiError } from "../api/request";
@@ -28,9 +30,9 @@ declare global {
   }
 }
 
-function browserTool<P>(
+function browserTool<P, R>(
   operation: Operation,
-  lookup: (params: P) => Promise<unknown>,
+  lookup: (params: P) => Promise<R>,
 ) {
   return {
     ...definitions[operation],
@@ -57,6 +59,8 @@ const tools = [
   browserTool("searchModels", searchModels),
   browserTool("getModel", getModel),
   browserTool("compareModels", compareModels),
+  browserTool("estimateCost", estimateCost),
+  browserTool("listChanges", listChanges),
   browserTool("findReplacements", findReplacements),
 ];
 

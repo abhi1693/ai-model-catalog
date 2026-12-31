@@ -13,7 +13,7 @@ A blank price can be accurate. First check whether the model charges by image, s
 ## Report a discrepancy
 
 1. Copy the **provider ID** and **upstream model ID**. Include the link to the full specification.
-2. Record `price_source` and the matching `checked_at` and `stale` values. Check `details.rates` and `details.multipliers`.
+2. Record `price_source` and the matching `checked_at` and `stale` values. Check `tariff.rates` and `tariff.multipliers`.
 3. Link to the provider’s public tariff. State the currency, quantity, modality, service tier and date. Include both the observed and expected rates.
 4. [Open a bug report](https://github.com/abhi1693/ai-model-catalog/issues/new/choose). Leave out account details, credentials and private invoices.
 
@@ -21,10 +21,10 @@ If the provider already publishes the right price in a machine-readable feed, fi
 
 ## Choose a correction
 
-| Mode | When it applies |
-| --- | --- |
+| Mode           | When it applies                                                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `fill_missing` | The exact API listing exists and has neither a token table nor other supplied rates. Once the feed supplies rates, it takes priority again. |
-| `replace` | The reviewed table supersedes the existing price and clears detailed rates and multipliers for the review window. Use only when the complete tariff fits the replacement table. |
+| `replace`      | The reviewed tariff replaces the complete default table for the review window. Include every applicable charge, override and multiplier.    |
 
 A correction cannot create a new model or attach an API tariff to a subscription. One model can have at most one active rule at a time.
 
@@ -39,19 +39,40 @@ The catalog reads [prices.json](https://github.com/abhi1693/ai-model-catalog/blo
     "upstream_id": "inkling-2-small",
     "mode": "fill_missing",
     "source": "https://api.cerebras.ai/public/v1/models",
-    "reviewed": "2026-12-30",
+    "reviewed": "2027-01-01",
     "expires": "2027-01-30",
     "reason": "Use the reviewed public token prices if the feed omits the table.",
-    "prices": { "input": "0.19", "output": "1.50" }
+    "tariff": {
+      "currency": "USD",
+      "rates": [
+        {
+          "modality": "text",
+          "direction": "input",
+          "unit": "token",
+          "quantity": 1000000,
+          "price": "0.19"
+        },
+        {
+          "modality": "text",
+          "direction": "output",
+          "unit": "token",
+          "quantity": 1000000,
+          "price": "1.50"
+        }
+      ]
+    }
   }
 ]
 ```
 
-Use a public HTTPS source without credentials. Verify the rates and choose review dates for the actual change. UTC dates include the review day and exclude the expiry day. In this example January 29 is the last eligible day.
+Use one public HTTPS source without credentials for the entire correction. Supply `tariff` in place of the former `prices` object. Leave per-rate source URLs out of the correction. Verify the rates and choose review dates for the actual change. UTC dates include the review day and exclude the expiry day. In this example January 29 is the last eligible day.
 
 ## Verify the result
 
-<ServerCode language="bash" title="Inspect the effective price with jq">{`curl -fsS '{server}/v1/model?provider=cerebras&upstream_id=inkling-2-small' | jq '.models[0] | {prices, price_source, price_review}'`}</ServerCode>
+<ServerCode
+  language="bash"
+  title="Inspect the effective price with jq"
+>{`curl -fsS '{server}/v1/model?provider=cerebras&upstream_id=inkling-2-small' | jq '.models[0] | {prices, tariff, price_source, price_review}'`}</ServerCode>
 
 When the rule applies, `price_review` shows the reason and dates. The backend checks the file and UTC date when serving a revision. A changed file or new day can change a price before the next upstream refresh. After expiry, the underlying rates apply again, even if that leaves a blank price.
 

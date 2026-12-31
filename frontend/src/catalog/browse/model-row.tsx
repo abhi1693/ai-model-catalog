@@ -5,7 +5,7 @@ import { CompareButton } from "../comparison/compare-button";
 import type { SelectionProps } from "../comparison/comparison";
 import { ProviderIcon } from "../providers/provider-icon";
 import type { Offering } from "../../api/catalog";
-import { capabilities, key, label, tokens, modelPath } from "../format";
+import { capabilities, key, label, modelPath, tokens } from "../format";
 
 export function ModelRow({
   model: m,

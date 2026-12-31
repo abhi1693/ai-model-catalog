@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 type Props = {
   children: ReactNode;
@@ -36,9 +36,7 @@ export function Dialog({
       aria-labelledby={titleId}
       className={className}
       onCancel={onClose}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      closedby="any"
     >
       {children}
     </dialog>

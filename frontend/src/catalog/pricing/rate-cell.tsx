@@ -13,7 +13,7 @@ export function RateCell({
       <span className="plan-price">Subscription</span>
     ) : null;
   if (model.prices) return price(model.prices[direction]);
-  const rates = (model.base_rates ?? model.details?.rates ?? []).filter(
+  const rates = (model.base_rates ?? model.tariff?.rates ?? []).filter(
     (rate) =>
       rate.direction === direction ||
       (direction === "output" && rate.direction === "request"),
@@ -37,6 +37,7 @@ export function RateCell({
               rateUnit(rate)
             }
           >
+            {rate.require_match ? "From " : ""}
             {price(rate.price)}
             <small>
               {label(rate.modality)}

@@ -2,50 +2,24 @@
 import { Button } from "../../ui/atoms/button";
 import { IconButton } from "../../ui/molecules/icon-button";
 import { StatusBadge } from "../status-badge";
+import { PriceSources } from "../pricing/evidence";
+import { PricingConditions } from "../pricing/conditions";
 import { ModelPricing } from "../pricing/model-pricing";
 import { ProviderIcon } from "../providers/provider-icon";
 import { CopyField } from "../../ui/molecules/copy-field";
-import { ExternalLink, X, Check, Clock3 } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
+import { ModelSupport } from "./model-support";
+import { ListingSource } from "./listing-source";
 import type { ReactNode } from "react";
 
-import type {
-  Offering,
-  Source,
-  OfferingCapabilities,
-  OfferingParameters,
-} from "../../api/catalog";
-import { key, label, modelPath, supportedNames } from "../format";
-
-function Flags({
-  title: Section,
-  flags,
-  parameters = false,
-}: {
-  title: "h2" | "h3";
-  flags?: OfferingCapabilities | OfferingParameters;
-  parameters?: boolean;
-}) {
-  const supported = supportedNames(flags);
-  if (!supported.length) return null;
-  return (
-    <>
-      <Section>{parameters ? "Parameters" : "Capabilities"}</Section>
-      <ul className="flags">
-        {supported.map((key) => (
-          <li key={key}>
-            <Check size={15} aria-hidden />
-            {parameters ? <code>{key}</code> : label(key)}
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
+import type { Offering, Source } from "../../api/catalog";
+import { key, modelPath, sameModelId } from "../format";
 
 export function ModelArticle({
   model: m,
   sources,
   models = [],
+  apiOrigin,
   description,
   sidebar,
   extra,
@@ -55,6 +29,7 @@ export function ModelArticle({
   model: Offering;
   sources: Source[];
   models?: Offering[];
+  apiOrigin?: string;
   description?: string | null;
   sidebar?: ReactNode;
   extra?: ReactNode;
@@ -63,12 +38,9 @@ export function ModelArticle({
 }) {
   const Section = close ? "h3" : "h2";
   const Heading = close ? "h2" : "h1";
-  const source = sources.find((s) => s.url === m.source);
   const limits = !!(m.context || m.output_limit);
   const media = !!(m.inputs?.length || m.outputs?.length);
-  const sameId =
-    m.canonical_id === m.upstream_id ||
-    m.canonical_id === m.provider + "/" + m.upstream_id;
+  const sameId = sameModelId(m);
   return (
     <article>
       <div className="detail-head" role="group" aria-label="Model identity">
@@ -91,7 +63,9 @@ export function ModelArticle({
           <IconButton label="Close" icon={X} size={20} onClick={close} />
         )}
       </div>
-      {description && <p className="model-description">{description}</p>}
+      {!close && (description || m.summary) && (
+        <p className="model-description">{description ?? m.summary}</p>
+      )}
       {m.retirement || m.replacements?.length || m.notice_source ? (
         <div className="retirement">
           <div>
@@ -141,12 +115,16 @@ export function ModelArticle({
 
       <div className="detail-columns">
         <div className="detail-body">
+          {close && m.summary && <p className="listing-summary">{m.summary}</p>}
           {m.access === "oauth_plan" && (
             <p className="plan-note">
               Subscription access · Usage is subject to your plan’s limits.
             </p>
           )}
           <ModelPricing model={m} compact={!!close} />
+          {!close && apiOrigin && (
+            <PriceSources model={m} sources={sources} api={apiOrigin} />
+          )}
           {m.price_review && m.price_source && (
             <p>
               <a className="external" href={m.price_source}>
@@ -156,6 +134,7 @@ export function ModelArticle({
               {m.price_review.reason}
             </p>
           )}
+          {!close && <PricingConditions model={m} />}
           {(limits || media) && (
             <>
               <Section>
@@ -193,65 +172,22 @@ export function ModelArticle({
               </dl>
             </>
           )}
-          <Flags title={Section} flags={m.capabilities} />
-          {m.capabilities?.reasoning !== false &&
-            !!m.reasoning_efforts?.length && (
-              <div className="efforts">
-                <span>Reasoning effort</span>
-                <ul aria-label="Reasoning effort">
-                  {m.reasoning_efforts.map((value) => (
-                    <li key={value}>{label(value)}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          <Flags title={Section} flags={m.parameters} parameters />
+          {close && <ModelSupport model={m} preview />}
           {extra}
         </div>
         {sidebar}
       </div>
-      <footer className="sources" role="group" aria-label="Sources">
-        {m.canonical_id && !sameId && (
-          <div className="canonical">
-            Canonical ID{" "}
-            <CopyField subject="canonical ID" value={m.canonical_id} />
-          </div>
-        )}
-        <span className="origin">
-          {close && (
-            <a className="external" href={modelPath(m)}>
-              Full specs
-            </a>
+      {close && (
+        <footer className="sources" role="group" aria-label="Sources">
+          {m.canonical_id && !sameId && (
+            <div className="canonical">
+              Canonical ID{" "}
+              <CopyField subject="canonical ID" value={m.canonical_id} />
+            </div>
           )}
-          <a
-            className="external"
-            href={m.source}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {source?.name ?? m.source}
-            <ExternalLink size={13} />
-          </a>
-        </span>
-        {source?.checked_at && (
-          <time
-            title={"Checked " + source.checked_at}
-            dateTime={source.checked_at}
-          >
-            <Clock3 size={13} />
-            {source.stale && "Stale · "}
-            {new Date(source.checked_at).toLocaleString("en-US", {
-              timeZone: "UTC",
-              month: "short",
-              day: "numeric",
-              hour: "numeric",
-              minute: "2-digit",
-              hour12: false,
-            })}{" "}
-            UTC
-          </time>
-        )}
-      </footer>
+          <ListingSource model={m} sources={sources} preview />
+        </footer>
+      )}
     </article>
   );
 }

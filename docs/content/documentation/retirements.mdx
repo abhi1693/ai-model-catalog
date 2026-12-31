@@ -13,11 +13,16 @@ Open <CatalogLink path="/deprecations">Deprecations</CatalogLink> and select you
 
 ## Check a notice
 
-<ServerCode language="bash" title="Look up the OpenAI listing">{`curl -fsS '{server}/v1/replacements?provider=openai&upstream_id=gpt-4o'`}</ServerCode>
+<ServerCode
+  language="bash"
+  title="Look up the OpenAI listing"
+>{`curl -fsS '{server}/v1/replacements?provider=openai&upstream_id=gpt-4o'`}</ServerCode>
 
 Read `status`, `retirement` and `replacements` together. Follow `notice_source` for the announcement and check `sources` for freshness. A missing retirement date means no date was supplied. An empty replacement list means no successor is recorded.
 
 A **Listed** status only confirms that a source lists the model. **Deprecated** signals a migration to plan. Check the provider notice for availability before using a deprecated or retired model.
+
+To follow announcements, open <CatalogLink path="/changes?kind=lifecycle">availability changes</CatalogLink>, choose your provider and copy the [RSS feed](./freshness.mdx#follow-changes).
 
 ## Verify a replacement
 

@@ -12,7 +12,7 @@ before the wider suite. Record commands, failures, environment and revision.
 | Area | Focused checks |
 | --- | --- |
 | Source adapter, refresh and fallback | `backend/tests/test_sources.py`, `test_collectors.py` and `test_notices.py` |
-| Rates, metadata, search and publication | `test_rich.py`, `test_discovery.py`, `test_api.py` and `test_gateway_example.py` |
+| Rates, metadata, search and publication | `test_rich.py`, `test_discovery.py` and `test_api.py` |
 | Schema or tool change | `npm --prefix frontend run ci:generate`, inspect the diff, then `bash scripts/check-contract.sh` |
 | UI dependencies | `npm --prefix frontend run test:architecture` and `npm --prefix frontend run typecheck` |
 | Browser journey | `npm --prefix frontend test -- tests/catalog.spec.ts` against a running preview, or the related spec |

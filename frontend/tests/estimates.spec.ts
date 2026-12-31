@@ -1,0 +1,365 @@
+import { expect, test } from "./fixtures";
+import { getEstimateCostUrl, getListChangesUrl } from "../src/api/catalog";
+
+const sample = { provider: "openai", upstream_id: "example-a" };
+
+test("inspect estimates, tier boundaries, comparison evidence and history by keyboard", async ({
+  page,
+}) => {
+  await page.goto("/models/openai/example-a");
+  const toggle = page.getByRole("button", { name: "Estimate cost" });
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.getByLabel("Uncached input tokens").fill("272001");
+  await page.getByLabel("Output tokens", { exact: true }).fill("1000");
+  await page.getByLabel("Requests", { exact: true }).fill("2");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  const result = page.getByRole("region", { name: "Cost breakdown" });
+  await expect(result).toContainText("$1.103004");
+  await expect(result).toContainText("Context > 272,000");
+  await page.getByLabel("Batch processing").check();
+  await expect(result).toHaveCount(0);
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(result).toContainText("$0.551502");
+  await page.getByRole("button", { name: "Cache and usage" }).click();
+  await page.getByLabel("Cache write tokens").fill("500");
+  await page.getByLabel("Cache duration").selectOption("12h");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(result).toContainText("Partial estimate");
+  await page.getByLabel("Batch processing").uncheck();
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(result).toContainText("$1.108004");
+  await expect(
+    page.getByRole("region", { name: "Price sources" }),
+  ).toContainText("LiteLLM");
+  await expect(
+    page.getByRole("region", { name: "Price sources" }),
+  ).toContainText("Different input");
+  await page.getByRole("button", { name: "Price history" }).click();
+  await expect(
+    page.getByRole("region", { name: "Price history" }),
+  ).toContainText("No price changes observed");
+});
+
+test("estimate on a narrow screen with a resolution variant and a routed provider", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/models/vercel/sample/render");
+  await page.getByRole("button", { name: "Estimate cost" }).click();
+  await page.getByLabel("Video seconds").fill("3");
+  await page.getByLabel("Resolution").selectOption("1080p");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(
+    page.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("$0.90");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  await page.goto("/models/huggingface/sample/rapid");
+  await page.getByRole("button", { name: "Estimate cost" }).click();
+  await page.getByLabel("Route").selectOption("cloud");
+  await page.getByLabel("Uncached input tokens").fill("1000");
+  await page.getByLabel("Output tokens", { exact: true }).fill("0");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(
+    page.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("$0.001");
+});
+
+test("the comparison uses one workload with provider-specific rates", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const id of ["cerebras/inkling-2-small", "openai/gpt-6.2-sol"]) {
+    await page.getByRole("searchbox").fill(id);
+    await page
+      .getByRole("row")
+      .filter({ has: page.locator('a[href="/models/' + id + '"]') })
+      .getByRole("button", { name: "Add to comparison" })
+      .click();
+  }
+  await page.getByRole("button", { name: "Compare 2 models" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Estimate cost" }).click();
+  await dialog.getByLabel("Uncached input tokens").fill("1000");
+  await dialog.getByLabel("Output tokens", { exact: true }).fill("1000");
+  await dialog.getByRole("button", { name: "Calculate" }).click();
+  await expect(
+    dialog.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("$0.00169");
+  await expect(
+    dialog.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("$0.012");
+});
+
+test("a failed calculation and a failed history request can each retry", async ({
+  page,
+}) => {
+  await page.goto("/models/openai/example-a");
+  const quote = "**" + getEstimateCostUrl(sample).split("?")[0] + "?**";
+  const changes = "**" + getListChangesUrl(sample).split("?")[0] + "?**";
+  await page.route(quote, (route) =>
+    route.fulfill({ status: 503, json: { detail: "Catalog unavailable" } }),
+  );
+  await page.route(changes, (route) =>
+    route.fulfill({
+      status: 503,
+      json: { detail: "Change history unavailable" },
+    }),
+  );
+  await page.getByRole("button", { name: "Estimate cost" }).click();
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(
+    page.getByText("Could not calculate this estimate."),
+  ).toBeVisible();
+  await page.unroute(quote);
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    page.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("$0.002");
+  await page.getByRole("button", { name: "Price history" }).click();
+  await expect(page.getByText("Could not load price history.")).toBeVisible();
+  await page.unroute(changes);
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    page.getByRole("region", { name: "Price history" }),
+  ).toContainText("No price changes observed");
+});
+
+test("Markdown explains price provenance, recurring rules and the generated quote URL", async ({
+  request,
+}) => {
+  const response = await request.get("/models/openai/example-a.md");
+  const content = await response.text();
+  expect(content).toContain("Standard price comparison");
+  expect(content).toContain("Different input");
+  expect(content).toContain(
+    getEstimateCostUrl({ ...sample, input_tokens: 1000, output_tokens: 200 }),
+  );
+  expect(content).toContain(getListChangesUrl(sample));
+  expect(content).toContain("12h");
+  const timed = await (
+    await request.get("/models/deepseek/sample-flash.md")
+  ).text();
+  expect(timed).toContain("01:00–04:00 UTC");
+  expect(timed).toContain("Chinese public holidays");
+});
+
+test("transcription options, realtime duration and video tokens have separate units", async ({
+  page,
+}) => {
+  const open = async (path: string) => {
+    await page.goto("/models/vercel/sample/" + path);
+    await page.getByRole("button", { name: "Estimate cost" }).click();
+  };
+  const calculate = page.getByRole("button", { name: "Calculate" });
+  const result = page.getByRole("region", { name: "Cost breakdown" });
+  await open("voice");
+  await page.getByLabel("Audio input seconds").fill("60");
+  await page.getByRole("checkbox", { name: "Diarize" }).check();
+  await calculate.click();
+  await expect(result).toContainText("Partial estimate");
+  await page.getByRole("checkbox", { name: "Streaming" }).check();
+  await calculate.click();
+  await expect(result).toContainText("$0.03");
+  await open("live");
+  await page.getByLabel("Session seconds").fill("20");
+  await page.getByLabel("Client messages").fill("3");
+  await calculate.click();
+  await expect(result).toContainText("$0.03868");
+  await open("tokens");
+  await page.getByLabel("Billable video tokens").fill("5000");
+  await page.getByLabel("Resolution").selectOption("720p");
+  await page
+    .getByRole("combobox", { name: "Input video", exact: true })
+    .selectOption("true");
+  await calculate.click();
+  await expect(result).toContainText("$0.0215");
+});
+
+test("the model page keeps source comparisons and history out of the way until opened", async ({
+  page,
+}) => {
+  await page.goto("/models/cerebras/gpt-oss-120b");
+  const evidence = page.getByRole("region", { name: "Price sources" });
+  await expect(evidence.getByText("Same base prices")).toHaveCount(0);
+  await expect(evidence.getByRole("table")).toBeHidden();
+  await evidence.getByRole("button", { name: /sources/i }).click();
+  await expect(
+    evidence.getByRole("table", { name: "Price comparison" }),
+  ).toBeVisible();
+  await evidence.getByRole("button", { name: "Price history" }).click();
+  await expect(evidence.getByRole("table")).toBeHidden();
+  await expect(
+    evidence.getByRole("region", { name: "Price history" }),
+  ).toBeVisible();
+  await expect(
+    evidence.getByRole("link", { name: "Model RSS feed" }),
+  ).toHaveAttribute("href", /provider=cerebras/);
+});
+
+test("a variant is labeled as a starting price before a selection, never as a flat fee", async ({
+  page,
+}) => {
+  await page.goto("/models/vercel/sample/render");
+  await expect(page.getByRole("table", { name: "Pricing" })).toContainText(
+    "From $0.15",
+  );
+  await page.goto("/providers/vercel");
+  const row = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("link", { name: "sample/render" }) });
+  await expect(row).toContainText("From $0.15");
+});
+
+test("grounding searches use the prior monthly allowance once across repeated requests", async ({
+  page,
+}) => {
+  await page.goto("/models/gemini/gemini-4-carbon");
+  await page.getByRole("button", { name: "Estimate cost" }).click();
+  await page.getByLabel("Uncached input tokens").fill("0");
+  await page.getByLabel("Output tokens", { exact: true }).fill("0");
+  await page.getByLabel("Web searches").fill("2");
+  await page.getByLabel("Requests", { exact: true }).fill("3");
+  await page.getByRole("button", { name: "Cache and usage" }).click();
+  await page.getByLabel("Prior searches this month").fill("4999");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(
+    page.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("$0.07");
+  await page.getByLabel("Map searches", { exact: true }).fill("1");
+  await page.getByLabel("Prior Maps searches this month").fill("4998");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  const result = page.getByRole("region", { name: "Cost breakdown" });
+  await expect(result).toContainText("$0.084 USD");
+  await expect(result).toContainText("Maps searches");
+});
+
+test("only an open pricing panel highlights its button, including after closing on hover", async ({
+  page,
+}) => {
+  await page.goto("/models/cerebras/gpt-oss-120b");
+  const actions = page.getByRole("region", { name: "Price sources" });
+  const estimate = actions.getByRole("button", { name: "Estimate cost" });
+  const history = actions.getByRole("button", { name: "Price history" });
+  const ink = await history.evaluate((el) => getComputedStyle(el).color);
+  await expect(estimate).toHaveAttribute("aria-expanded", "false");
+  await expect(estimate).toHaveCSS("color", ink);
+  const background = await history.evaluate(
+    (el) => getComputedStyle(el).backgroundColor,
+  );
+  await expect(estimate).toHaveCSS("background-color", background);
+  await estimate.click();
+  await expect(estimate).toHaveAttribute("aria-expanded", "true");
+  await expect(estimate).not.toHaveCSS("color", ink);
+  const accent = await estimate.evaluate((el) => getComputedStyle(el).color);
+  await history.click();
+  await expect(estimate).toHaveCSS("color", ink);
+  await expect(history).toHaveCSS("color", accent);
+  await history.click();
+  await expect(history).toHaveAttribute("aria-expanded", "false");
+  await expect(history).toHaveCSS("color", ink);
+  await estimate.click();
+  await estimate.click();
+  await expect(estimate).toHaveCSS("color", ink);
+});
+
+test.describe("server-rendered pricing", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("all pricing actions still work before the app starts", async ({
+    page,
+  }) => {
+    await page.goto("/models/cerebras/gpt-oss-120b");
+    const actions = page.getByRole("region", { name: "Price sources" });
+    const sources = actions.getByRole("button", { name: /sources$/i });
+    await sources.click();
+    const table = actions.getByRole("table", { name: "Price comparison" });
+    await expect(table).toBeVisible();
+    await actions.getByRole("button", { name: "Price history" }).press("Enter");
+    await expect(table).toBeHidden();
+    await expect(
+      actions.getByRole("link", { name: "Model RSS feed" }),
+    ).toHaveAttribute("href", /provider=cerebras/);
+    await actions.getByRole("button", { name: "Estimate cost" }).click();
+    await expect(
+      actions.getByRole("link", { name: "Model RSS feed" }),
+    ).toBeHidden();
+    await page.getByLabel("Uncached input tokens").fill("1500");
+    await page.getByLabel("Output tokens", { exact: true }).fill("500");
+    await page.getByRole("button", { name: "Calculate" }).click();
+    await expect(page).toHaveURL(/\/v1\/estimate\?/);
+    const params = new URL(page.url()).searchParams;
+    expect(params.get("provider")).toBe("cerebras");
+    expect(params.get("upstream_id")).toBe("gpt-oss-120b");
+    expect(params.get("input_tokens")).toBe("1500");
+    await expect(page.locator("body")).toContainText('"total"');
+  });
+
+  test("unused media counts do not invalidate a native estimate", async ({
+    page,
+  }) => {
+    await page.goto("/models/openai/gpt-image-2");
+    await page.getByRole("button", { name: "Estimate cost" }).click();
+    await page.getByLabel("Uncached input tokens").fill("1000");
+    await page.getByLabel("Image output tokens").fill("200");
+    await page.getByRole("button", { name: "Calculate" }).click();
+    await expect(page).toHaveURL(/\/v1\/estimate\?/);
+    const result: unknown = JSON.parse(await page.locator("body").innerText());
+    if (!result || typeof result !== "object" || !("total" in result))
+      throw new Error("Missing total");
+    expect(Number(result.total)).toBe(0.011);
+  });
+});
+
+test("clearing advanced inputs removes the time, duration and quantities from the request", async ({
+  page,
+}) => {
+  await page.goto("/models/openai/example-a");
+  await page.getByRole("button", { name: "Estimate cost" }).click();
+  await page.getByRole("button", { name: "Cache and usage" }).click();
+  const duration = page.getByLabel("Cache duration");
+  const at = page.getByLabel("Execution time (UTC)");
+  const input = page.getByLabel("Uncached input tokens");
+  await duration.selectOption("12h");
+  await at.fill("2027-01-01T03:45");
+  const calculate = page.getByRole("button", { name: "Calculate" });
+  const endpoint = getEstimateCostUrl(sample).split("?")[0];
+  const submitted = () =>
+    page.waitForRequest((req) => new URL(req.url()).pathname === endpoint);
+  const first = submitted();
+  await calculate.click();
+  const params = new URL((await first).url()).searchParams;
+  expect(params.get("cache_ttl")).toBe("12h");
+  expect(params.get("at")).toBe("2027-01-01T03:45Z");
+  await duration.selectOption("");
+  await at.clear();
+  await input.clear();
+  const next = submitted();
+  await calculate.click();
+  const cleared = new URL((await next).url()).searchParams;
+  for (const key of ["cache_ttl", "input_tokens", "at"])
+    expect(cleared.has(key), key).toBe(false);
+});
+
+test("clearing a required video variant explains why an estimate is unavailable", async ({
+  page,
+}) => {
+  await page.goto("/models/vercel/sample/tokens");
+  await page.getByRole("button", { name: "Estimate cost" }).click();
+  const resolution = page.getByLabel("Resolution");
+  const input = page.getByRole("combobox", {
+    name: "Input video",
+    exact: true,
+  });
+  await resolution.selectOption("720p");
+  await input.selectOption("false");
+  await resolution.selectOption("");
+  await input.selectOption("");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(
+    page.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("Estimate unavailable");
+});

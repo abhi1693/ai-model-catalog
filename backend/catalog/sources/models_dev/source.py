@@ -1,13 +1,13 @@
 """Collect the detailed directory when available, falling back to the stable feed."""
 
-import json
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 
 import httpx
+from pydantic import TypeAdapter
 
-from ...schemas.catalog import Catalog
+from ...schemas.catalog import Catalog, ModelMetadata
 from ...schemas.snapshots import Snapshot
 from ..cache import download
 from ..feeds import json_models
@@ -16,10 +16,12 @@ from .directory import refresh_directory
 from .endpoints import LABS, STABLE
 from .schemas import Labs
 
+LAB_MODELS = TypeAdapter(dict[str, ModelMetadata])
+
 
 def parse_labs(body: bytes) -> Labs:
-    data = json.loads(body)
-    if any(k != v["id"] for k, v in data.items()):
+    data = LAB_MODELS.validate_json(body)
+    if any(k != v.id for k, v in data.items()):
         raise ValueError("Lab ID mismatch")
     return Labs(checked_at=datetime.now(UTC), models=data)
 

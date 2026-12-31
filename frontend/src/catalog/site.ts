@@ -39,7 +39,11 @@ export const listing = cache(async (provider: string, upstream_id: string) => {
 export async function origin() {
   if (process.env.CATALOG_SITE_URL)
     return new URL(process.env.CATALOG_SITE_URL).origin;
-  return localOrigin((await headers()).get("host")) ?? "http://localhost:3000";
+  const incoming = await headers();
+  return (
+    localOrigin(incoming.get("host"), incoming.get("x-forwarded-proto")) ??
+    "http://localhost:3000"
+  );
 }
 
 export function docsUrl(site: string) {
@@ -94,6 +98,11 @@ export async function metadata(
       siteName: "AI Model Catalog",
       images: [image],
     },
-    twitter: { card: "summary_large_image", title, description, images: [image] },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [image],
+    },
   };
 }

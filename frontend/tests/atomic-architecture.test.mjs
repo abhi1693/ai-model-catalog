@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -31,7 +31,7 @@ function imports(file) {
   );
 }
 
-test("the application composes all four shared UI layers", () => {
+await test("the application composes all four shared UI layers", () => {
   const files = modules(src);
   const tree = new Map(
     files.map((file) => [file.replace(/\.[cm]?[jt]sx?$/, ""), file]),
@@ -56,7 +56,7 @@ test("the application composes all four shared UI layers", () => {
   }
 });
 
-test("shared controls depend only on their own or lower layers and have no data clients", () => {
+await test("shared controls depend only on their own or lower layers and have no data clients", () => {
   const violations = [];
   for (const file of modules(ui)) {
     const [layer] = relative(ui, file).split(sep);

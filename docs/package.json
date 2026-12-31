@@ -5,8 +5,12 @@
     "start": "docusaurus start",
     "build": "docusaurus build && node scripts/publish.cjs",
     "serve": "node scripts/serve.cjs",
-    "ci:coverage": "DOCS_COVERAGE=1 DOCUSAURUS_NO_PERSISTENT_CACHE=1 c8 --include='scripts/*.cjs' --include='site.cjs' --include='src/parseServer.js' --include='src/openapi/generate.js' --include='src/openapi/guide.js' --reporter=json --reports-dir=../artifacts/docs-node npm test && node tests/report.cjs",
-    "test": "node --test tests/*.test.cjs && playwright test"
+    "ci:coverage": "DOCS_COVERAGE=1 DOCUSAURUS_NO_PERSISTENT_CACHE=1 c8 --include='scripts/*.cjs' --include='site.cjs' --include='docusaurus.config.js' --include='sidebars.js' --include='src/parseServer.js' --include='src/releases.js' --include='src/openapi/generate.js' --include='src/openapi/guide.js' --reporter=json --reports-dir=../artifacts/docs-node npm test && node tests/report.cjs",
+    "test": "node --test tests/*.test.cjs && playwright test",
+    "lint": "oxlint --deny-warnings && npm run format:check",
+    "lint:fix": "oxlint --fix --deny-warnings",
+    "format": "prettier --write src tests scripts content/documentation content/api-reference \"*.cjs\" \"*.js\" package.json .oxlintrc.json",
+    "format:check": "prettier --check src tests scripts content/documentation content/api-reference \"*.cjs\" \"*.js\" package.json .oxlintrc.json"
   },
   "engines": {
     "node": ">=22"
@@ -22,6 +26,7 @@
     "compression": "1.8.2",
     "express": "5.3.0",
     "lucide-static": "1.96.0",
+    "mdast-util-from-markdown": "2.1.0",
     "prism-react-renderer": "^2.4.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -34,6 +39,8 @@
     "c8": "12.0.0",
     "istanbul-lib-coverage": "3.2.2",
     "istanbul-lib-report": "3.0.1",
-    "istanbul-reports": "3.2.0"
+    "istanbul-reports": "3.2.0",
+    "oxlint": "1.100.0",
+    "prettier": "3.10.3"
   }
 }

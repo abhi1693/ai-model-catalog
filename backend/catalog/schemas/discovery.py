@@ -1,14 +1,14 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, NonNegativeInt
 
-from .base import Record
+from .base import Record, bounds
 from .catalog import Access, Catalog, Offering, ProviderInfo, Source, Status
 from .pricing import BaseRate
 
-PageSize = Annotated[int, Field(ge=1, le=50)]
-Offset = Annotated[int, Field(ge=0)]
+PageSize = Annotated[int, bounds(1, 50)]
+Offset = NonNegativeInt
 
 
 SortColumn = Literal["Model", "Provider", "Input", "Output", "Context", "Status"]
@@ -94,7 +94,7 @@ class BrowseFilters(Record):
     output: list[str] = Field(default_factory=list)
     parameter: list[str] = Field(default_factory=list)
     protocol: str | None = None
-    min_context: int | None = Field(default=None, ge=1)
+    min_context: Annotated[int, bounds(1)] | None = None
     open_weights: bool | None = None
     priced: bool | None = None
     canonical_id: str | None = None

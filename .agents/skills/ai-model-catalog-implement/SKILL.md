@@ -19,8 +19,8 @@ Write the first failing test at the layer that owns the decision.
   Check [snapshot safety](../ai-model-catalog-snapshots/SKILL.md) if persistence changes.
 - Put merge policy in `services/merge.py`. Exercise a missing rate, a real zero, a stale source and
   a conflicting directory record. Match the provider's channel and service tier exactly.
-- Trace changes in `services/publication.py` through the index, shard, catalog and
-  `backend/examples/gateway_feed.py`. Confirm a consumer can refresh independently of a gateway release.
+- Trace changes in `services/publication.py` through the catalog, index and provider shards.
+  Verify hashes and conditional requests in `backend/tests/test_rich.py`.
 
 ## HTTP, agents and UI
 

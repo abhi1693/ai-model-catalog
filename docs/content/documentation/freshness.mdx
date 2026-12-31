@@ -7,6 +7,7 @@ sidebar_label: Sync and freshness
 ---
 
 import ServerCode from "@site/src/ServerCode";
+import { CatalogLink } from "@site/src/server";
 
 The backend checks its sources **at startup and 30 minutes after each refresh finishes**. It fetches direct feeds, the directory and retirement notices concurrently. While a scheduled refresh runs, readers continue to see the previous catalog.
 
@@ -14,27 +15,47 @@ The backend checks its sources **at startup and 30 minutes after each refresh fi
 
 Suppose a refresh finishes at 10:00 UTC and a provider publishes a price at 10:02. The next check starts at 10:30. If the source now reports the new rate and validation succeeds, the API can serve it when that refresh completes.
 
+Published schedules can change the displayed price between checks. The catalog reevaluates them at known UTC boundaries. The change log records what a refresh observed, so its timestamp can be later than a rate’s effective time.
+
 An open catalog tab has a separate 30-minute refresh interval for active queries. Reopening the page reads the latest published data. Reading the API, opening a model or refreshing the browser never starts an upstream check.
 
 The interval is a polling schedule. A provider can publish late, a directory can lag behind a provider and a failed check can leave the previous data in use. There is no fixed maximum age.
 
+## Follow changes
+
+Open <CatalogLink path="/changes">Changes</CatalogLink>. Search by model name or ID and choose a provider and change type. Each row groups updates to one listing in one refresh. **Pricing** covers changes to published charges. **Scheduled rates** covers the current price moving under an unchanged tariff. Availability, limits, capabilities and source changes have their own filters.
+
+Select **RSS feed** or copy its URL into your reader. The [RSS feed](/api-reference/models/subscribe-to-changes/) contains the latest 50 matching updates and keeps your filters. To follow one model, open its full specification, select **Price history** and copy the **Model RSS feed** link. That feed covers all changes for this listing.
+
+<ServerCode
+  language="bash"
+  title="Read the latest observed price changes on Cerebras"
+>{`curl -fsS '{server}/v1/changes?provider=cerebras&kind=price&compact=true&limit=5'`}</ServerCode>
+
+Use [List changes](/api-reference/models/list-changes/) to page through older updates with `before` and the last item’s `id`. For incremental polling, save `latest_id` after your initial sync. Pass it as `after` to read newer items in ascending order. Advance to the last item you processed and repeat while `has_more` is true. Omit `compact=true` to inspect the complete before and after records.
+
+The first refresh establishes a baseline. Later checks record observed changes to public API listings. A missing listing alone does not generate a retirement. With both `provider` and `upstream_id`, you can read `first_observed_at` and `last_price_change`. A null change date means no price change has been recorded on this installation.
+
 ## Check freshness yourself
 
-<ServerCode language="bash" title="Inspect all source checks with jq">{`curl -fsS '{server}/v1/index.json' | jq '.sources[] | {name, checked_at, stale}'`}</ServerCode>
+<ServerCode
+  language="bash"
+  title="Inspect all source checks with jq"
+>{`curl -fsS '{server}/v1/index.json' | jq '.sources[] | {name, checked_at, stale}'`}</ServerCode>
 
 To check just one price, use [Get model](/api-reference/models/get-model/) and match the listing’s `price_source` to `sources[].url`. For a migration, repeat the check with `notice_source`. Those feeds can succeed or fail independently.
 
-| What you see | Meaning |
-| --- | --- |
-| `stale: false` with a timestamp | The last check succeeded. The timestamp can advance even when the content is identical. |
-| `stale: true` with a timestamp | The latest refresh failed for that source. The catalog has retained an earlier validated copy. |
-| `stale: true` with `checked_at: null` | The source has no usable snapshot. Data from other sources may still be available. |
+| What you see                          | Meaning                                                                                        |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `stale: false` with a timestamp       | The last check succeeded. The timestamp can advance even when the content is identical.        |
+| `stale: true` with a timestamp        | The latest refresh failed for that source. The catalog has retained an earlier validated copy. |
+| `stale: true` with `checked_at: null` | The source has no usable snapshot. Data from other sources may still be available.             |
 
 `checked_at` is the time the catalog successfully checked the feed. A listing’s `last_updated` describes the model information supplied upstream. Neither field tells you when a new price first took effect.
 
 ## What happens on a failure?
 
-The collector writes validated source data to a temporary file and replaces the previous file in one operation. On a network, parsing or validation failure it tries to load the previous valid snapshot. Reuse preserves its original check time.
+The collector writes validated source data to a temporary file and replaces the previous file in one operation. On a network, parsing or validation failure it tries to load the previous valid snapshot. Reuse after failure preserves the original check time. A successful conditional HTTP check can advance it without downloading the same document again.
 
 - One stale source can coexist with fresh listings from another source. Check each source relevant to your decision.
 - An unavailable feed with no valid copy contributes no records. The [change index](/api-reference/downloads/get-change-index/) shows all source checks, including those outside a single model response.

@@ -95,7 +95,8 @@ test("discovery and direct MCP follow the current private IPv4 address", async (
     const host = address + ":3000";
     const origin = "http://" + host;
     const card = await request.get("/mcp/server-card", { headers: { host } });
-    expect((await card.json()).remotes[0].url).toBe(
+    expect(await card.json()).toHaveProperty(
+      "remotes.0.url",
       "http://" + address + ":8100/mcp",
     );
     const response = await request.post(apiOrigin + "/mcp", {
@@ -103,8 +104,11 @@ test("discovery and direct MCP follow the current private IPv4 address", async (
       data: requestBody,
     });
     expect(response.status(), origin).toBe(200);
-    expect((await response.json()).result.tools).toContainEqual(
-      expect.objectContaining({ name: "search_models" }),
+    expect(await response.json()).toHaveProperty(
+      "result.tools",
+      expect.arrayContaining([
+        expect.objectContaining({ name: "search_models" }),
+      ]),
     );
   }
 });
@@ -142,7 +146,8 @@ test("only literal private addresses can supply LAN links or a browser origin", 
   ]) {
     const origin = "http://" + host;
     const card = await request.get("/mcp/server-card", { headers: { host } });
-    expect((await card.json()).remotes[0].url).toBe(
+    expect(await card.json()).toHaveProperty(
+      "remotes.0.url",
       "http://localhost:8100/mcp",
     );
     const response = await request.post(apiOrigin + "/mcp", {
@@ -195,4 +200,21 @@ test("the browser calls FastAPI directly and Next does not relay backend routes"
     await request.get("/models/cerebras/inkling-2-small.md")
   ).text();
   expect(markdown).toContain(apiOrigin + "/v1/model?");
+});
+
+test("local links use the incoming HTTPS scheme and reject invalid protocols", async ({
+  request,
+}) => {
+  const host = "172.16.0.23:3000";
+  for (const [value, expected] of [
+    ["https", "https"],
+    ["file", "http"],
+  ]) {
+    const guide = await request.get("/llms.txt", {
+      headers: { host, "x-forwarded-proto": value },
+    });
+    expect(await guide.text()).toContain(
+      expected + "://172.16.0.23:3100/models/llms.txt",
+    );
+  }
 });

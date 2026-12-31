@@ -1,16 +1,19 @@
+from collections.abc import Callable
 from datetime import date
+from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from catalog.api import application as api
+from catalog.schemas.snapshots import Notice
 from catalog.sources.notices.anthropic import parse as claude_notices
 from catalog.sources.notices.gemini import parse as gemini_notices
 from tests.notice_fixtures import CLAUDE, GOOGLE
 
 
-def test_claude_confirms_dates_and_replacements_from_retirement_history():
+def test_claude_confirms_dates_and_replacements_from_retirement_history() -> None:
     results = claude_notices(CLAUDE)
     assert set(results) == {"claude-old", "claude-preview", "claude-older"}
     assert results["claude-old"].status == "retired"
@@ -20,7 +23,7 @@ def test_claude_confirms_dates_and_replacements_from_retirement_history():
     assert results["claude-older"].retirement is None
 
 
-def test_gemini_does_not_mistake_redirects_or_general_recommendations_for_retirements():
+def test_gemini_redirects_and_recommendations_do_not_imply_retirement() -> None:
     results = gemini_notices(GOOGLE)
     assert set(results) == {
         "gemini-old",
@@ -37,9 +40,9 @@ def test_gemini_does_not_mistake_redirects_or_general_recommendations_for_retire
 
 
 def test_global_notices_are_scoped_by_host_and_survive_bad_upstream_tables(
-    monkeypatch, tmp_path
-):
-    def handle(request):
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
         if request.url.host == "models.dev" and request.url.path == "/api.json":
             return httpx.Response(
                 200,
@@ -81,6 +84,8 @@ def test_global_notices_are_scoped_by_host_and_survive_bad_upstream_tables(
 
 
 @pytest.mark.parametrize("collector", [claude_notices, gemini_notices])
-def test_invalid_notice_formats_do_not_replace_verified_snapshots(collector):
+def test_invalid_notice_formats_do_not_replace_verified_snapshots(
+    collector: Callable[[str], dict[str, Notice]],
+) -> None:
     with pytest.raises(ValueError):
         collector("# Notices\nNot available")

@@ -26,6 +26,27 @@ module.exports = {
         ],
       },
     },
+    getChangesRss: {
+      title: "Subscribe to changes",
+      inputs: { provider: "cerebras", kind: "price" },
+      excerpt:
+        '<rss version="2.0">\n  <channel>\n    <title>AI Model Catalog · cerebras · Pricing</title>\n    <link>https://models.wardnai.dev/changes?provider=cerebras&amp;kind=price</link>\n    <description>Observed changes to public model prices, capabilities, limits and availability.</description>\n  </channel>\n</rss>',
+    },
+    listChanges: {
+      title: "List changes",
+      inputs: { ...inkling, kind: "price", limit: 5 },
+      excerpt: { items: [], has_more: false, last_price_change: null },
+    },
+    estimateCost: {
+      title: "Estimate cost",
+      inputs: { ...inkling, input_tokens: 1000, output_tokens: 200 },
+      excerpt: {
+        ...inkling,
+        currency: "USD",
+        total: "0.00049000",
+        warnings: [],
+      },
+    },
     compareModels: {
       title: "Compare models",
       inputs: { ids: comparison.map((m) => m.provider + "/" + m.upstream_id) },

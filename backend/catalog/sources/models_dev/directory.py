@@ -7,21 +7,20 @@ import logging
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
 
 import httpx
 
 from ...schemas.catalog import Source
 from ..cache import FETCH_ERRORS, save
 from .endpoints import BASE, CATALOG, INCLUDE, INDEX
-from .parser import block, provider_id
-from .schemas import Directory, ProviderBlock, ProviderIndexEntry
+from .parser import ProviderData, block, provider_id
+from .schemas import Directory, ProviderBlock, ProviderIndex, ProviderIndexEntry
 
 log = logging.getLogger(__name__)
 
 
 def checked_block(
-    key: str, provider: dict[str, Any], entry: ProviderIndexEntry
+    key: str, provider: ProviderData, entry: ProviderIndexEntry
 ) -> ProviderBlock:
     result = block(key, provider)
     if (
@@ -36,7 +35,7 @@ def checked_block(
 def bulk(
     body: bytes, entries: dict[str, ProviderIndexEntry]
 ) -> dict[str, ProviderBlock]:
-    data = json.loads(body, parse_float=Decimal)
+    data: dict[str, ProviderData] = json.loads(body, parse_float=Decimal)
     if data.keys() != entries.keys():
         raise ValueError("Provider set mismatch")
     return {key: checked_block(key, data[key], entry) for key, entry in entries.items()}
@@ -55,7 +54,7 @@ def load_cached(file: Path) -> Directory | None:
 async def refresh_directory(
     client: httpx.AsyncClient, path: Path
 ) -> tuple[Source, Directory] | None:
-    file = path / "models-v2.json"
+    file = path / "models-tariffs.json"
     cached = await asyncio.to_thread(load_cached, file)
     try:
         headers = {"If-None-Match": cached.etag} if cached and cached.etag else {}
@@ -64,13 +63,7 @@ async def refresh_directory(
             snapshot = cached.model_copy(update={"checked_at": datetime.now(UTC)})
         else:
             response.raise_for_status()
-            index = response.json()
-            if index.get("version") != 1 or not index.get("providers"):
-                raise ValueError("Bad manifest")
-            entries = {
-                key: ProviderIndexEntry.model_validate(entry)
-                for key, entry in index["providers"].items()
-            }
+            entries = ProviderIndex.model_validate_json(response.content).providers
             if any(k != v.id for k, v in entries.items()) or len(
                 {provider_id(k) for k in entries}
             ) != len(entries):
@@ -100,9 +93,8 @@ async def refresh_directory(
                         or hashlib.sha256(body).hexdigest()[:16] != entry.hash
                     ):
                         raise ValueError("Shard checksum mismatch")
-                    blocks[key] = checked_block(
-                        key, json.loads(body, parse_float=Decimal), entry
-                    )
+                    provider: ProviderData = json.loads(body, parse_float=Decimal)
+                    blocks[key] = checked_block(key, provider, entry)
 
                 await asyncio.gather(*(update(key) for key in changed))
             snapshot = Directory(
@@ -119,6 +111,9 @@ async def refresh_directory(
             return None
         snapshot = cached
         stale = True
-    return Source(
-        name="Models.dev", url=CATALOG, checked_at=snapshot.checked_at, stale=stale
-    ), snapshot
+    return (
+        Source(
+            name="Models.dev", url=CATALOG, checked_at=snapshot.checked_at, stale=stale
+        ),
+        snapshot,
+    )

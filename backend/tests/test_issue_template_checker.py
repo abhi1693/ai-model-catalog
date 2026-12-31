@@ -29,7 +29,7 @@ Simulate a timeout after a successful refresh.
         (TASK.replace("### Goal", "### Summary"), "field labels and order"),
     ],
 )
-def test_task_submission(tmp_path, body, error):
+def test_task_submission(tmp_path: Path, body: str, error: str | None) -> None:
     path = tmp_path / "task.md"
     path.write_text(body)
     result = subprocess.run(
@@ -55,7 +55,7 @@ def test_task_submission(tmp_path, body, error):
         assert result.returncode == 0, result.stdout
 
 
-def test_issue_template_rejects_sibling_input(tmp_path):
+def test_issue_template_rejects_sibling_input(tmp_path: Path) -> None:
     work = tmp_path / "draft"
     work.mkdir()
     other = tmp_path / "drafts"

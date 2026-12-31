@@ -1,13 +1,13 @@
 import {
-  Specifications,
   ModelEvidence,
+  Specifications,
 } from "../../../../catalog/details/specifications";
 import Link from "next/link";
-import { ChevronRight, FileText, Braces } from "lucide-react";
+import { Braces, ChevronRight, FileText } from "lucide-react";
 import { getGetModelUrl } from "../../../../api/catalog";
 import { publicApiOrigin } from "../../../../api/endpoints";
 import { ModelArticle } from "../../../../catalog/details/model-article";
-import { modelPath, describe } from "../../../../catalog/format";
+import { describe, modelPath } from "../../../../catalog/format";
 import { CatalogLayout } from "../../../../catalog/layout";
 import {
   listing,
@@ -31,11 +31,14 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function Page({ params }: Props) {
   const { provider, id } = await params;
+  // Next encodes page segments but passes decoded IDs to generateMetadata
+  // and route handlers. Decode only here to preserve literal percent signs.
+  const upstreamId = id.map(decodeURIComponent).join("/");
   const {
     models: [model],
     sources,
     metadata: labs,
-  } = await listing(provider, id.join("/"));
+  } = await listing(provider, upstreamId);
   const lab = model.canonical_id ? labs?.[model.canonical_id] : undefined;
   const path = modelPath(model);
   const base = await origin();
@@ -115,12 +118,15 @@ export default async function Page({ params }: Props) {
           </p>
         )}
         <ModelArticle
+          apiOrigin={api}
           model={model}
           sources={sources}
           models={related}
           description={model.details?.description ?? lab?.description}
-          sidebar={<Specifications model={model} metadata={lab} />}
-          extra={<ModelEvidence model={model} metadata={lab} />}
+          sidebar={
+            <Specifications model={model} sources={sources} metadata={lab} />
+          }
+          extra={<ModelEvidence metadata={lab} />}
         />
       </CatalogLayout>
     </>

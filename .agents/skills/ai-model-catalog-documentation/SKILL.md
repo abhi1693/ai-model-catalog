@@ -12,7 +12,7 @@ sidebar, configuration and API reference in a browser. Compare task order, navig
 readability. Keep catalog content, examples and artwork original.
 
 Trace a changed option or operation from its owner in `backend/catalog/` through the exported
-OpenAPI, Orval client, agent discovery surfaces and gateway consumer. Check defaults against
+OpenAPI, Orval client, agent discovery surfaces and provider feeds. Check defaults against
 `compose.yaml`, `.env.example` and executable tests. Flag gaps rather than promising unverified
 behavior. Record why public instructions remain accurate when no update is required.
 
@@ -36,7 +36,6 @@ behavior. Record why public instructions remain accurate when no update is requi
 
 Run `npm --prefix docs run ci:coverage` and `npm --prefix docs run build`. Test the mounted site
 at the configured docs URL. Run changed examples with the documented prerequisites. Use an isolated API and local upstream
-fixtures for deterministic success and failure cases. Validate local links, generated references
-and [the gateway example](../../../backend/examples/gateway_feed.py) when affected. Check the
+fixtures for deterministic success and failure cases. Validate local links and generated references. Check the
 rendered pages, discovery links and code blocks on mobile and desktop. Compare the result with
 the reference and retain internal screenshots under `artifacts/`. Report missing checks explicitly.

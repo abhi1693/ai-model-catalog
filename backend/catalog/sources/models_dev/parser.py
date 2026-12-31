@@ -1,12 +1,89 @@
 """Translate a Models.dev provider file into normalized offerings."""
 
 import re
-from typing import Any
+from typing import NotRequired, Required, TypedDict
 
-from ...schemas.catalog import Details, Offering, ProviderInfo, Status
+from ...schemas.catalog import Details, Offering, Protocol, ProviderInfo, Status
+from ...schemas.pricing import Multiplier, Tariff
+from ...services.tariffs import token_prices
 from .endpoints import ALIASES, CATALOG, PLANS
-from .pricing import rich_rates, token_prices
+from .pricing import RichCost, rich_rates
 from .schemas import ProviderBlock
+
+
+class Support(TypedDict):
+    supported: bool
+
+
+class Reasoning(Support):
+    toggle: NotRequired[bool]
+    effort: NotRequired[list[str]]
+
+
+class Capabilities(TypedDict, total=False):
+    reasoning: Required[Reasoning]
+    tools: Required[Support]
+    temperature: bool
+    top_p: bool
+    top_k: bool
+    store: bool
+    prompt_cache_key: bool
+    batch: bool
+    stream_usage: bool
+    system_updates: bool
+    effort_updates: bool
+    structured_output: bool
+    cache: bool | dict[str, object]
+    service_tier: list[str]
+
+
+class Limits(TypedDict, total=False):
+    context: int
+    input: int
+    output: int
+    request_bytes: int
+    image: dict[str, int]
+    pdf: dict[str, int]
+
+
+class ProtocolData(TypedDict):
+    base_url: str
+    sdk: dict[str, str]
+    path: NotRequired[str | None]
+    capabilities: NotRequired[dict[str, object]]
+    compatibility: NotRequired[dict[str, object]]
+
+
+class ModelOptions(TypedDict, total=False):
+    status: str
+    cost: RichCost
+    knowledge: str
+    release_date: str
+    last_updated: str
+    canonical_id: str
+    family: str
+    open_weights: bool
+    experimental: dict[str, dict[str, dict[str, object]]]
+
+
+class ModelData(ModelOptions):
+    id: str
+    name: str
+    type: str
+    description: str
+    capabilities: Capabilities
+    limit: Limits
+    modalities: dict[str, list[str]]
+    recommended_api: str
+    api: dict[str, ProtocolData]
+
+
+class ProviderData(TypedDict):
+    id: str
+    name: str
+    env: list[str]
+    doc: str
+    models: dict[str, ModelData]
 
 
 def modalities(values: list[str]) -> list[str]:
@@ -20,15 +97,15 @@ def modalities(values: list[str]) -> list[str]:
     return list(dict.fromkeys(category(value) for value in values))
 
 
-def offering(info: ProviderInfo, model: dict[str, Any]) -> Offering:
+def offering(info: ProviderInfo, model: ModelData) -> Offering:
     caps = model["capabilities"]
     reason = caps["reasoning"]
-    params = {
+    params: dict[str, bool] = {
         k: caps[k]
         for k in ("temperature", "top_p", "top_k", "store", "prompt_cache_key")
         if k in caps
     }
-    flags = {
+    flags: dict[str, bool] = {
         k: caps[k]
         for k in ("batch", "stream_usage", "system_updates", "effort_updates")
         if k in caps
@@ -50,16 +127,12 @@ def offering(info: ProviderInfo, model: dict[str, Any]) -> Offering:
     if model["recommended_api"] not in model["api"]:
         raise ValueError("Unknown recommended API")
     phase = model.get("status")
-    status: Status = (
-        "preview"
-        if phase in {"alpha", "beta"}
-        else "deprecated"
-        if phase == "deprecated"
-        else "listed"
-    )
+    status: Status = "preview" if phase in {"alpha", "beta"} else "listed"
+    if phase == "deprecated":
+        status = "deprecated"
     # Subscription credits and zero placeholders are not a per-token API tariff.
     plan = info.id in PLANS
-    cost = {} if plan else model.get("cost", {})
+    cost = RichCost() if plan else model.get("cost", RichCost())
     rates = rich_rates(cost)
     details = Details(
         description=model["description"],
@@ -73,12 +146,10 @@ def offering(info: ProviderInfo, model: dict[str, Any]) -> Offering:
         file_limits={k: limits[k] for k in ("image", "pdf") if k in limits},
         service_tiers=caps.get("service_tier", []),
         cache=caps.get("cache"),
-        reasoning=reason,
-        protocols=model["api"],
+        reasoning=dict(reason),
+        protocols={k: Protocol.model_validate(v) for k, v in model["api"].items()},
         recommended_api=model["recommended_api"],
         modes=model.get("experimental", {}).get("modes", {}),
-        rates=rates,
-        multipliers=cost.get("multipliers", []),
     )
     return Offering(
         provider=info.id,
@@ -100,6 +171,17 @@ def offering(info: ProviderInfo, model: dict[str, Any]) -> Offering:
         inputs=inputs,
         outputs=outputs,
         open_weights=model.get("open_weights"),
+        tariff=(
+            Tariff(
+                rates=rates,
+                multipliers=[
+                    Multiplier.model_validate(item)
+                    for item in cost.get("multipliers", [])
+                ],
+            )
+            if rates
+            else None
+        ),
         prices=token_prices(rates),
         has_rates=bool(rates),
         source=CATALOG,
@@ -113,7 +195,7 @@ def provider_id(key: str) -> str:
     return ALIASES.get(key, key)
 
 
-def block(key: str, provider: dict[str, Any]) -> ProviderBlock:
+def block(key: str, provider: ProviderData) -> ProviderBlock:
     if key != provider["id"]:
         raise ValueError("Provider ID mismatch")
     info = ProviderInfo(

@@ -301,7 +301,7 @@ def upstreams(*, previous: bool = False) -> httpx.MockTransport:
                         "max_context_length": 64000,
                         "max_completion_tokens": 4096,
                     },
-                    "capabilities": {"tools": True, "vision": True},
+                    "capabilities": {"tools": True, "vision": True, "citations": True},
                     "supported_parameters": {"max_completion_tokens": True},
                 },
                 {

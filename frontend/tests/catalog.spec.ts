@@ -573,6 +573,41 @@ test("custom provider picker is keyboard accessible and stays within the screen"
   ).toBeVisible();
 });
 
+test("capability icons keep labels and selection distinct on narrow screens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto("/");
+  const picker = page.getByRole("combobox", { name: "Capabilities" });
+  await expect(picker).toBeEnabled();
+  await picker.press("Enter");
+  const vision = page.getByRole("option", { name: "Vision", exact: true });
+  const tools = page.getByRole("option", { name: "Tools", exact: true });
+  const citations = page.getByRole("option", { name: "Citations" });
+  const icons = 'svg[aria-hidden="true"]';
+  await expect(vision.locator(icons)).toBeVisible();
+  await expect(tools.locator(icons)).toBeVisible();
+  await expect(citations.locator(icons)).toBeVisible();
+  expect(await vision.locator(icons).innerHTML()).not.toBe(
+    await tools.locator(icons).innerHTML(),
+  );
+  const structured = page.getByRole("option", { name: "Structured outputs" });
+  const menu = page.getByRole("listbox");
+  const width = await menu.evaluate((node) => node.clientWidth);
+  await structured.click();
+  await expect(structured).toHaveAttribute("aria-selected", "true");
+  await expect(structured.locator(icons)).toHaveCount(2);
+  expect(await menu.evaluate((node) => node.clientWidth)).toBe(width);
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeFocused();
+  await expect(picker).toHaveText("Capabilities (1)");
+  expect(
+    await picker
+      .getByText("Capabilities (1)")
+      .evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+});
+
 test("multiple capabilities require every selection and can be removed separately", async ({
   page,
 }) => {
@@ -586,11 +621,14 @@ test("multiple capabilities require every selection and can be removed separatel
   await expect(
     page.getByRole("button", { name: "Command A Reasoning", exact: true }),
   ).toBeVisible();
-  await page.getByRole("combobox", { name: /Capabilit/ }).click();
+  const picker = page.getByRole("combobox", { name: "Capabilities" });
+  const initialWidth = await picker.evaluate((node) => node.clientWidth);
+  await picker.click();
   await page.getByRole("option", { name: "Vision", exact: true }).click();
   await expect(page.getByRole("listbox")).toBeVisible();
   await page.getByRole("option", { name: "Tools", exact: true }).click();
   await expect(page.getByRole("option", { selected: true })).toHaveCount(2);
+  expect(await picker.evaluate((node) => node.clientWidth)).toBe(initialWidth);
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", { name: "Command A Plus" }),

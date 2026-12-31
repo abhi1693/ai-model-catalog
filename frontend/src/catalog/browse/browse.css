@@ -6,6 +6,14 @@
   min-width: 0;
 }
 
+.choice:has(> .capability-icon) {
+  display: grid;
+  grid-template-columns: auto 1fr 15px;
+}
+.choice:not([data-selected]) > .capability-icon {
+  color: var(--muted);
+}
+
 .resultline {
   gap: 12px;
   margin: 24px 0 11px;
@@ -241,6 +249,11 @@
 .sort-mobile {
   display: none;
 }
+@media (min-width: 841px) {
+  .controls [aria-label="Capabilities"] {
+    min-width: 176px;
+  }
+}
 @media (max-width: 840px) {
   .picker {
     flex: 1;
@@ -280,6 +293,15 @@
   .resultline {
     flex-wrap: wrap;
     gap: 4px 9px;
+  }
+}
+@media (max-width: 360px) {
+  .controls {
+    grid-template-columns: 1fr minmax(146px, 1fr);
+  }
+  .controls .picker {
+    padding-inline: 6px;
+    gap: 4px;
   }
 }
 

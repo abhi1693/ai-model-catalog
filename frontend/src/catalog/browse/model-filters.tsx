@@ -17,6 +17,7 @@ import {
   AdvancedFilters,
   MoreFilters,
 } from "./advanced";
+import { CapabilityIcon } from "./capability-icon";
 import { ProviderIcon } from "../providers/provider-icon";
 import { Picker } from "../../ui/molecules/picker";
 import {
@@ -95,6 +96,7 @@ export function ModelFilters({
           multiple
           name="Capabilities"
           icon={SlidersHorizontal}
+          renderIcon={(name) => <CapabilityIcon name={name} />}
           value={required}
           options={[...features]}
           choose={(v) => filter({ capability: v.length ? v : undefined })}

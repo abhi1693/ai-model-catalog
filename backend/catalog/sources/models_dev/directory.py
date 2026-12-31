@@ -3,7 +3,6 @@
 import asyncio
 import hashlib
 import json
-import logging
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -12,11 +11,10 @@ import httpx
 
 from ...schemas.catalog import Source
 from ..cache import FETCH_ERRORS, save
+from ..diagnostics import get, sync_failed
 from .endpoints import BASE, CATALOG, INCLUDE, INDEX
 from .parser import ProviderData, block, provider_id
 from .schemas import Directory, ProviderBlock, ProviderIndex, ProviderIndexEntry
-
-log = logging.getLogger(__name__)
 
 
 def checked_block(
@@ -58,7 +56,7 @@ async def refresh_directory(
     cached = await asyncio.to_thread(load_cached, file)
     try:
         headers = {"If-None-Match": cached.etag} if cached and cached.etag else {}
-        response = await client.get(INDEX + INCLUDE, headers=headers)
+        response = await get(client, INDEX + INCLUDE, headers=headers)
         if response.status_code == 304 and cached:
             snapshot = cached.model_copy(update={"checked_at": datetime.now(UTC)})
         else:
@@ -73,7 +71,7 @@ async def refresh_directory(
                 k for k in entries if not cached or cached.hashes.get(k) != hashes[k]
             ]
             if not cached or len(changed) > 12:
-                response_all = await client.get(CATALOG + INCLUDE)
+                response_all = await get(client, CATALOG + INCLUDE)
                 response_all.raise_for_status()
                 blocks = await asyncio.to_thread(bulk, response_all.content, entries)
             else:
@@ -82,8 +80,8 @@ async def refresh_directory(
 
                 async def update(key: str) -> None:
                     async with semaphore:
-                        response_one = await client.get(
-                            BASE + "/providers/" + key + ".json"
+                        response_one = await get(
+                            client, BASE + "/providers/" + key + ".json"
                         )
                     response_one.raise_for_status()
                     entry = entries[key]
@@ -106,7 +104,11 @@ async def refresh_directory(
         await asyncio.to_thread(save, file, snapshot)
         stale = False
     except FETCH_ERRORS as error:
-        log.warning("Experimental index refresh failed (%s)", type(error).__name__)
+        sync_failed(
+            "Models.dev" if cached else "Models.dev index",
+            error,
+            "cache" if cached else "stable_feed",
+        )
         if not cached:
             return None
         snapshot = cached

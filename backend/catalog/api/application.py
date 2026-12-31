@@ -3,7 +3,7 @@ import logging
 import os
 import sqlite3
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, nullcontext, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
@@ -32,7 +32,9 @@ from ..services.history import History
 from ..services.publication import Document, Publication
 from ..services.refresh import refresh
 from .mcp import agent_app
+from .monitoring import RequestTelemetry, active
 from .origins import BrowserAccess, docs_origin, local_address
+from .telemetry import Telemetry, monitoring, task_reason
 
 DATA = Path("data")
 OVERRIDES = Path(__file__).resolve().parents[2] / "overrides" / "prices.json"
@@ -40,37 +42,77 @@ transport: httpx.AsyncBaseTransport | None = None
 
 
 async def collect(service: FastAPI) -> None:
-    service.state.catalog = await refresh(DATA, transport)
+    telemetry = active(service)
     try:
-        current = await asyncio.to_thread(publication)
-        history = History(DATA)
-        await asyncio.to_thread(history.record, current.catalog, current.started)
-        service.state.history = history
-    except (OSError, ValueError, HTTPException, sqlite3.Error) as exc:
+        with telemetry.task("refresh") if telemetry else nullcontext():
+            service.state.catalog = await refresh(DATA, transport)
+            if telemetry:
+                telemetry.assembled(service.state.catalog)
+            current = await asyncio.to_thread(publication)
+    except HTTPException as exc:
         service.state.history = None
+        logging.getLogger(__name__).warning("Catalog unavailable (%s)", exc.detail)
+    else:
+        service.state.history = await record_history(current, telemetry)
+    if telemetry:
+        telemetry.history.set(int(service.state.history is not None))
+
+
+async def record_history(
+    current: Publication, telemetry: Telemetry | None
+) -> History | None:
+    try:
+        with telemetry.task("history") if telemetry else nullcontext():
+            history = History(DATA)
+            await asyncio.to_thread(history.record, current.catalog, current.started)
+            return history
+    except (OSError, ValueError, sqlite3.Error) as exc:
         logging.getLogger(__name__).warning(
             "Change history unavailable (%s)", type(exc).__name__
         )
+        return None
 
 
 def changes(query: ChangeQuery) -> ChangePage:
+    telemetry = active(app)
     history: History | None = getattr(app.state, "history", None)
     if not history:
         raise HTTPException(503, "Change history unavailable")
     try:
-        return history.read(query)
+        page = history.read(query)
     except (sqlite3.Error, ValueError, OSError) as exc:
+        if telemetry:
+            telemetry.history.set(0)
         raise HTTPException(503, "Change history unavailable") from exc
+    if telemetry:
+        telemetry.history.set(1)
+    return page
 
 
 async def update(service: FastAPI) -> None:
     while True:
         await asyncio.sleep(1800)
-        await collect(service)
+        # A failed run must not terminate the scheduler. Cancellation still propagates.
+        (result,) = await asyncio.gather(collect(service), return_exceptions=True)
+        if isinstance(result, Exception):
+            logging.getLogger(__name__).error(
+                "Scheduled catalog update failed (%s)", task_reason(result)
+            )
 
 
 @asynccontextmanager
 async def lifespan(service: FastAPI) -> AsyncGenerator[None, None]:
+    with monitoring() as telemetry:
+        service.state.telemetry = telemetry
+        try:
+            async with serving(service):
+                yield
+        finally:
+            del service.state.telemetry
+
+
+@asynccontextmanager
+async def serving(service: FastAPI) -> AsyncGenerator[None, None]:
     await collect(service)
     mcp = agent_app(publication, changes)
     service.state.mcp = mcp
@@ -90,6 +132,7 @@ async def lifespan(service: FastAPI) -> AsyncGenerator[None, None]:
 
 app = FastAPI(title="AI Model Catalog", lifespan=lifespan)
 app.add_middleware(BrowserAccess)
+app.add_middleware(RequestTelemetry)
 
 
 type Responses = dict[int | str, dict[str, object]]
@@ -102,6 +145,19 @@ _publication_lock = Lock()
 
 
 def publication() -> Publication:
+    telemetry = active(app)
+    try:
+        current = current_publication()
+    except HTTPException:
+        if telemetry:
+            telemetry.ready.set(0)
+        raise
+    if telemetry:
+        telemetry.ready.set(1)
+    return current
+
+
+def current_publication() -> Publication:
     catalog: Catalog | None = getattr(app.state, "catalog", None)
     if not catalog or not catalog.models:
         raise HTTPException(503, "Catalog unavailable")

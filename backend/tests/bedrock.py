@@ -1,8 +1,16 @@
 """A small AWS regional On-Demand price list, including a deliberately incomplete ID."""
 
+from catalog.sources.bedrock import PriceDimension, RegionalOffer, Term
 
-def pricelist(region="us-east-1", model="openai.gpt-oss-120b"):
-    data = {"offerCode": "AmazonBedrock", "products": {}, "terms": {"OnDemand": {}}}
+
+def pricelist(
+    region: str = "us-east-1", model: str = "openai.gpt-oss-120b"
+) -> RegionalOffer:
+    data: RegionalOffer = {
+        "offerCode": "AmazonBedrock",
+        "products": {},
+        "terms": {"OnDemand": {}},
+    }
     for i, (key, charge, tier, amount) in enumerate(
         [
             (model, "input-tokens", "standard", "0.00015"),
@@ -26,17 +34,17 @@ def pricelist(region="us-east-1", model="openai.gpt-oss-120b"):
             },
         }
         data["terms"]["OnDemand"][sku] = {
-            "offer": {
-                "sku": sku,
-                "effectiveDate": "2027-01-01T00:00:00Z",
-                "priceDimensions": {
-                    "price": {
-                        "beginRange": "0",
-                        "endRange": "Inf",
-                        "unit": "1K tokens",
-                        "pricePerUnit": {"USD": amount},
-                    }
+            "offer": Term(
+                sku=sku,
+                effectiveDate="2027-01-01T00:00:00Z",
+                priceDimensions={
+                    "price": PriceDimension(
+                        beginRange="0",
+                        endRange="Inf",
+                        unit="1K tokens",
+                        pricePerUnit={"USD": amount},
+                    )
                 },
-            }
+            )
         }
     return data

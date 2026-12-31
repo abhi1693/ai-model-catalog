@@ -21,6 +21,7 @@ dev = [
     "black>=26.12.0",
     "isort>=9.0.2",
     "flake8>=7.5.0",
+    "httpx2>=2.18,<3",
 ]
 
 [tool.pytest.ini_options]
@@ -36,7 +37,8 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 disallow_any_explicit = true
-files = ["catalog", "export_openapi.py", "../scripts/sync-provider-icons.py"]
+explicit_package_bases = true
+files = ["catalog", "tests", "export_openapi.py", "../scripts/sync-provider-icons.py"]
 
 [tool.black]
 target-version = ["py312", "py313"]

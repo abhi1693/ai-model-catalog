@@ -38,7 +38,7 @@ Validate every verification row.
 """
 
 
-def test_pr_template_rejects_malformed_verification_row(tmp_path):
+def test_pr_template_rejects_malformed_verification_row(tmp_path: Path) -> None:
     body = tmp_path / "pr.md"
     body.write_text(
         VALID_BODY.replace(
@@ -59,7 +59,7 @@ def test_pr_template_rejects_malformed_verification_row(tmp_path):
     assert "verification" in result.stdout.lower()
 
 
-def test_pr_template_accepts_complete_verification_table(tmp_path):
+def test_pr_template_accepts_complete_verification_table(tmp_path: Path) -> None:
     body = tmp_path / "pr.md"
     body.write_text(VALID_BODY)
 
@@ -74,7 +74,7 @@ def test_pr_template_accepts_complete_verification_table(tmp_path):
     assert result.returncode == 0
 
 
-def test_pr_template_rejects_symlink_outside_working_directory(tmp_path):
+def test_pr_template_rejects_symlink_outside_working_directory(tmp_path: Path) -> None:
     work = tmp_path / "review"
     work.mkdir()
     outside = tmp_path / "pr.md"
@@ -94,7 +94,7 @@ def test_pr_template_rejects_symlink_outside_working_directory(tmp_path):
 @pytest.mark.parametrize(
     ("body", "draft", "code"), [(VALID_BODY, False, 0), ("", False, 1), (None, True, 0)]
 )
-def test_pr_event_uses_workflow_input(body, draft, code):
+def test_pr_event_uses_workflow_input(body: str | None, draft: bool, code: int) -> None:
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--event"],
         input=json.dumps({"pull_request": {"draft": draft, "body": body}}),

@@ -1,13 +1,20 @@
+from collections.abc import Iterator, Mapping
+from pathlib import Path
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from mcp import types
 
 from catalog.api import application as api
+from catalog.api.origins import local_address
+from catalog.schemas.catalog import Catalog
+from catalog.schemas.discovery import Page, ReplacementInfo
 
 
 @pytest.fixture
-def client(monkeypatch, tmp_path):
-    def handle(request):
+def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[TestClient]:
+    def handle(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.cerebras.ai":
             return httpx.Response(
                 200,
@@ -36,7 +43,7 @@ def client(monkeypatch, tmp_path):
         yield test_client
 
 
-def test_search_and_provider_lookup(client):
+def test_search_and_provider_lookup(client: TestClient) -> None:
     response = client.get("/v1/search", params={"q": "Example", "limit": 1})
     assert response.status_code == 200
     page = response.json()
@@ -62,19 +69,21 @@ def test_search_and_provider_lookup(client):
     assert "models" in client.get("/v1/schema.json").json()["properties"]
 
 
-def rpc(client, method, params=None):
+def rpc(
+    client: TestClient, method: str, params: Mapping[str, object] | None = None
+) -> dict[str, object]:
     response = client.post(
         "/mcp",
         headers={"Accept": "application/json, text/event-stream"},
         json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}},
     )
     assert response.status_code == 200, response.text[:300]
-    return response.json()["result"]
+    return types.JSONRPCResponse.model_validate_json(response.content).result
 
 
-def test_agent_calls(client):
-    tools = rpc(client, "tools/list")["tools"]
-    assert {t["name"] for t in tools} == {
+def test_agent_calls(client: TestClient) -> None:
+    tools = types.ListToolsResult.model_validate(rpc(client, "tools/list")).tools
+    assert {t.name for t in tools} == {
         "search_models",
         "get_model",
         "find_replacements",
@@ -82,31 +91,26 @@ def test_agent_calls(client):
         "estimate_cost",
         "list_changes",
     }
-    assert all(t["annotations"]["readOnlyHint"] for t in tools)
+    assert all(
+        t.annotations is not None and t.annotations.read_only_hint for t in tools
+    )
 
-    def call(name, **arguments):
-        return rpc(client, "tools/call", {"name": name, "arguments": arguments})
+    def call(name: str, **arguments: object) -> types.CallToolResult:
+        response = rpc(client, "tools/call", {"name": name, "arguments": arguments})
+        return types.CallToolResult.model_validate(response)
 
-    found = call("search_models", query="example", limit=1)["structuredContent"]
-    assert found["total"] == 2 and found["has_more"]
+    search = call("search_models", query="example", limit=1)
+    found = Page.model_validate(search.structured_content)
+    assert found.total == 2 and found.has_more
     result = call("get_model", provider="cerebras", upstream_id="org/model")
-    assert result["structuredContent"]["models"][0]["prices"]["input"]
-    assert call("get_model", provider="other", upstream_id="org/model")["isError"]
-    assert call("search_models", limit=500)["isError"]
-    assert (
-        call("find_replacements", provider="cerebras", upstream_id="other")[
-            "structuredContent"
-        ]["replacements"]
-        == []
-    )
-    assert (
-        len(
-            call("compare_models", ids=["cerebras/org/model", "cerebras/other"])[
-                "structuredContent"
-            ]["models"]
-        )
-        == 2
-    )
+    prices = Catalog.model_validate(result.structured_content).models[0].prices
+    assert prices is not None and prices.input
+    assert call("get_model", provider="other", upstream_id="org/model").is_error
+    assert call("search_models", limit=500).is_error
+    info = call("find_replacements", provider="cerebras", upstream_id="other")
+    assert ReplacementInfo.model_validate(info.structured_content).replacements == []
+    comparison = call("compare_models", ids=["cerebras/org/model", "cerebras/other"])
+    assert len(Catalog.model_validate(comparison.structured_content).models) == 2
     assert rpc(client, "resources/list")["resources"]
     assert rpc(client, "prompts/list")["prompts"]
     assert (
@@ -122,7 +126,7 @@ def test_agent_calls(client):
     )
 
 
-def test_identity_matches_discovery_and_read_only_tools(client):
+def test_identity_matches_discovery_and_read_only_tools(client: TestClient) -> None:
     result = rpc(
         client,
         "initialize",
@@ -132,11 +136,14 @@ def test_identity_matches_discovery_and_read_only_tools(client):
             "clientInfo": {"name": "test", "version": "1"},
         },
     )
-    assert result["serverInfo"]["name"] == "io.github.abhi1693/ai-model-catalog"
-    assert result["serverInfo"]["version"] == "1.0.0"
+    server = types.InitializeResult.model_validate(result).server_info
+    assert server.name == "io.github.abhi1693/ai-model-catalog"
+    assert server.version == "1.0.0"
 
 
-def test_comparison_and_replacement_lookups_share_agent_results(client):
+def test_comparison_and_replacement_lookups_share_agent_results(
+    client: TestClient,
+) -> None:
     ids = ["cerebras/org/model", "cerebras/other"]
     response = client.get("/v1/compare", params={"ids": ids})
     assert response.status_code == 200
@@ -169,7 +176,7 @@ def test_comparison_and_replacement_lookups_share_agent_results(client):
     )
 
 
-def test_browse_is_bounded_and_filters_before_pagination(client):
+def test_browse_is_bounded_and_filters_before_pagination(client: TestClient) -> None:
     page = client.get("/v1/browse?limit=1").json()
     assert page["total"] == 2
     assert len(page["models"]) == 1
@@ -208,13 +215,15 @@ def test_browse_is_bounded_and_filters_before_pagination(client):
     )
 
 
-def test_mcp_matches_the_requested_browser_origin_without_fixed_ports(client):
-    def call(host, origin, **headers):
+def test_mcp_matches_the_requested_browser_origin_without_fixed_ports(
+    client: TestClient,
+) -> None:
+    def call(authority: str, origin: str, **headers: str) -> int:
         return client.post(
             "/mcp",
             headers={
                 "accept": "application/json, text/event-stream",
-                "host": host,
+                "host": authority,
                 "origin": origin,
                 **headers,
             },
@@ -224,7 +233,7 @@ def test_mcp_matches_the_requested_browser_origin_without_fixed_ports(client):
     assert call("localhost:49152", "http://localhost:49152") == 200
     assert call("127.0.0.1:8100", "http://localhost:3000") == 403
     for host in ("localhost", "127.0.0.1", "172.19.4.5"):
-        assert call(host + ":8100", "http://" + host + ":3000") == 200
+        assert call(f"{host}:8100", f"http://{host}:3000") == 200
         assert (
             call(
                 host + ":8100",
@@ -241,10 +250,12 @@ def test_mcp_matches_the_requested_browser_origin_without_fixed_ports(client):
         "169.254.1.1",
         "192.168.1.1:65536",
     ):
-        assert call(host, "http://" + host) == 403
+        assert call(host, f"http://{host}") == 403
 
 
-def test_native_mcp_still_validates_the_host_and_browser_origin(client, monkeypatch):
+def test_native_mcp_still_validates_the_host_and_browser_origin(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("CATALOG_SITE_URL", "https://catalog.example.org/")
     monkeypatch.setenv("CATALOG_API", "https://api.example.org/")
     headers = {"Accept": "application/json, text/event-stream"}
@@ -264,7 +275,7 @@ def test_native_mcp_still_validates_the_host_and_browser_origin(client, monkeypa
 
 
 @pytest.mark.parametrize("port", [3000, 3100, 8100])
-def test_lan_origins_match_the_api_transport(client, port):
+def test_lan_origins_match_the_api_transport(client: TestClient, port: int) -> None:
     path = "https://192.168.42.16:8100/v1/search"
     origin = f"https://192.168.42.16:{port}"
     valid = client.get(path, headers={"origin": origin})
@@ -283,7 +294,9 @@ def test_lan_origins_match_the_api_transport(client, port):
         assert "access-control-allow-origin" not in response.headers
 
 
-def test_docs_can_read_catalog_data_without_granting_mcp_access(client, monkeypatch):
+def test_docs_can_read_catalog_data_without_granting_mcp_access(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path = "/v1/search"
     local = {"host": "192.168.42.16:8100", "origin": "http://192.168.42.16:3100"}
     assert client.get(path, headers=local).status_code == 200
@@ -322,8 +335,8 @@ def test_docs_can_read_catalog_data_without_granting_mcp_access(client, monkeypa
 
 
 def test_browser_cors_uses_the_requested_host_and_exposes_revalidation_headers(
-    client, monkeypatch
-):
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path = "/v1/index.json"
     site = "http://192.168.42.16:3000"
     headers = {"host": "192.168.42.16:8100", "origin": site}
@@ -372,7 +385,7 @@ def test_browser_cors_uses_the_requested_host_and_exposes_revalidation_headers(
     ],
 )
 def test_allow_exact_lan_network_boundaries(host: str) -> None:
-    assert api.local_address(host + ":3000") == host
+    assert local_address(host + ":3000") == host
 
 
 @pytest.mark.parametrize(
@@ -388,4 +401,4 @@ def test_allow_exact_lan_network_boundaries(host: str) -> None:
     ],
 )
 def test_reject_addresses_outside_the_lan_ranges(host: str) -> None:
-    assert api.local_address(host + ":3000") is None
+    assert local_address(host + ":3000") is None

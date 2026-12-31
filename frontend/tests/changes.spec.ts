@@ -151,18 +151,26 @@ test("change cursors keep the filter, focus and matching model across pages", as
     exact: true,
   });
   await expect(updates).toHaveCount(20);
+  await expect(updates.first()).toContainText("Router 0");
+  await expect(
+    updates.nth(1).getByText("openrouter", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    updates.nth(1).getByText("test/model-0", { exact: true }),
+  ).toHaveCount(1);
   const first = page.getByRole("listitem").filter({ has: updates }).first();
   await first.getByRole("button", { name: /Show \d+ more/ }).click();
   await expect(first).toContainText("Unpriced");
   await first.getByRole("button", { name: "Show less" }).click();
   const rss = page.getByRole("link", { name: "RSS feed", exact: true });
   const subscription = await rss.getAttribute("href");
+  if (!subscription) throw new Error("Expected a filtered RSS URL");
   await page.getByRole("button", { name: "Older changes" }).click();
   await expect(
     page.getByRole("heading", { name: "Catalog changes" }),
   ).toBeFocused();
   await expect(updates).toHaveCount(3);
-  await expect(rss).toHaveAttribute("href", subscription!);
+  await expect(rss).toHaveAttribute("href", subscription);
   await expect(
     page.getByRole("link", { name: "Changes JSON" }),
   ).toHaveAttribute("href", /before=/);

@@ -1,31 +1,53 @@
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
+from typing import Unpack
 
+import pytest
 from fastapi.testclient import TestClient
 
 from catalog.api import application as api
-from catalog.schemas.catalog import Catalog, Source
-from catalog.sources.listings import listing, tokens
+from catalog.schemas.catalog import Catalog, Offering, Source, Status
+from catalog.schemas.pricing import CacheCost, Multiplier
+from catalog.sources.listings import ListingFields, listing, tokens
 from tests.test_discovery import rpc
+from tests.test_rich import Remote
 
 START = datetime(2027, 1, 5, tzinfo=UTC)
 URL = "https://rates.example.org"
 
 
-def sample(price="0", key="a/B", **fields):
+def sample(
+    price: str = "0",
+    key: str = "a/B",
+    *,
+    name: str | None = None,
+    status: Status = "listed",
+    **fields: Unpack[ListingFields],
+) -> Offering:
     return listing(
-        "alpha", "Alpha", URL, key, tokens(Decimal(price), Decimal(3)), **fields
+        "alpha",
+        "Alpha",
+        URL,
+        key,
+        tokens(Decimal(price), Decimal(3)),
+        name=name,
+        status=status,
+        **fields,
     )
 
 
-def book(*models, stale=False):
+def book(*models: Offering, stale: bool = False) -> Catalog:
     return Catalog(
         models=list(models),
         sources=[Source(name="A", url=URL, checked_at=START, stale=stale)],
     )
 
 
-def test_history_establishes_a_baseline_once_and_preserves_exact_prices(tmp_path):
+def test_history_establishes_a_baseline_once_and_preserves_exact_prices(
+    tmp_path: Path,
+) -> None:
     from catalog.schemas.changes import ChangeQuery
     from catalog.services.history import History
 
@@ -50,8 +72,11 @@ def test_history_establishes_a_baseline_once_and_preserves_exact_prices(tmp_path
     assert [d.label for d in page.items[0].details] == ["Input", "Context window"]
     assert page.items[0].details[0].before == "$0.00"
     assert page.items[0].details[0].after == "$1.23"
-    assert page.items[0].before.prices.input == 0
-    assert page.items[0].after.prices.input == Decimal("1.23")
+    before, after = page.items[0].before, page.items[0].after
+    assert before is not None and before.prices is not None
+    assert before.prices.input == Decimal(0)
+    assert after is not None and after.prices is not None
+    assert after.prices.input == Decimal("1.23")
     first = store.read(ChangeQuery(limit=1))
     assert first.has_more and first.items[0].kinds == ["listed"]
     rest = store.read(ChangeQuery(before=first.items[0].id))
@@ -68,59 +93,61 @@ def test_history_establishes_a_baseline_once_and_preserves_exact_prices(tmp_path
     ]
 
 
-def test_history_detects_cache_only_changes_and_ignores_plans(tmp_path):
+def test_history_detects_cache_only_changes_and_ignores_plans(tmp_path: Path) -> None:
     from catalog.schemas.changes import ChangeQuery
-    from catalog.schemas.pricing import CacheCost
     from catalog.services.history import History
 
     store = History(tmp_path)
     store.record(book(sample()), START)
     item = sample()
+    assert item.tariff is not None
     item.tariff.rates[0].cache = CacheCost(write={"30m": Decimal("2.5")})
     store.record(
         book(item, sample(key="plan", access="oauth_plan")), START + timedelta(hours=1)
     )
     (event,) = store.read(ChangeQuery()).items
     assert event.details[0].label == "Cache write · 30m"
-    assert event.kinds == ["price"] and event.after.tariff.rates[0].cache.write[
-        "30m"
-    ] == Decimal("2.5")
+    assert event.after is not None
+    assert event.after.tariff is not None
+    cache = event.after.tariff.rates[0].cache
+    assert cache is not None
+    assert event.kinds == ["price"]
+    assert cache.write == {"30m": Decimal("2.5")}
 
 
-def test_change_feed_http_and_mcp_read_the_same_durable_data(remote):
+def test_change_feed_http_and_mcp_read_the_same_durable_data(remote: Remote) -> None:
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
         path = "/v1/changes"
         params = {"provider": "alpha", "upstream_id": "org/model"}
         first = client.get(path, params=params)
         assert first.status_code == 200 and first.json()["first_observed_at"]
         assert first.json()["items"] == []
-        for invalid in [
+        bad_queries: Sequence[Mapping[str, str | int]] = [
             {"limit": 0},
             {"limit": 51},
             {"after": -1},
             {"kind": "nonsense"},
             {"since": "2027-01-05"},
             {"extra": "no"},
-        ]:
+        ]
+        for invalid in bad_queries:
             assert client.get(path, params=invalid).status_code == 422
         result = rpc(
             client, "tools/call", {"name": "list_changes", "arguments": params}
         )
-        assert result["structuredContent"]["items"] == []
-        assert (
-            result["structuredContent"]["first_observed_at"]
-            == first.json()["first_observed_at"]
-        )
+        assert result["structuredContent"] == first.json()
 
 
-def test_bad_history_file_isolated_from_catalog_requests(remote):
+def test_bad_history_file_isolated_from_catalog_requests(remote: Remote) -> None:
     (api.DATA / "history.sqlite3").write_bytes(b"bad database")
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
         assert client.get("/v1/browse").is_success
         assert client.get("/v1/changes").status_code == 503
 
 
-def test_change_groups_are_atomic_for_filters_cursors_and_search(tmp_path):
+def test_change_groups_are_atomic_for_filters_cursors_and_search(
+    tmp_path: Path,
+) -> None:
     from catalog.schemas.changes import ChangeQuery
     from catalog.services.history import History
 
@@ -164,9 +191,9 @@ def test_change_groups_are_atomic_for_filters_cursors_and_search(tmp_path):
 
 
 def test_change_rss_is_filterable_conditional_and_escapes_untrusted_labels(
-    remote, monkeypatch
-):
-    from xml.etree import ElementTree as xml
+    remote: Remote, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from xml.etree import ElementTree
 
     monkeypatch.setenv("CATALOG_SITE_URL", "https://catalog.example")
     monkeypatch.setenv("CATALOG_API", "https://api.example")
@@ -175,7 +202,7 @@ def test_change_rss_is_filterable_conditional_and_escapes_untrusted_labels(
         empty = client.get(path)
         assert empty.status_code == 200
         assert empty.headers["content-type"].startswith("application/rss+xml")
-        assert xml.fromstring(empty.content).findall("./channel/item") == []
+        assert ElementTree.fromstring(empty.content).findall("./channel/item") == []
         store = api.app.state.history
         key = "lab/a&b ?#+"
         name = "A & B <test>"
@@ -186,28 +213,32 @@ def test_change_rss_is_filterable_conditional_and_escapes_untrusted_labels(
         )
         params = {"provider": "alpha", "q": "a&b", "kind": "price"}
         response = client.get(path, params=params)
-        root = xml.fromstring(response.content)
+        root = ElementTree.fromstring(response.content)
         assert root.attrib["version"] == "2.0"
         channel = root.find("channel")
-        assert channel.findtext("link").startswith("https://catalog.example/changes")
-        assert (
-            channel.find("{http://www.w3.org/2005/Atom}link")
-            .attrib["href"]
-            .startswith("https://api.example/v1/changes.rss?")
+        assert channel is not None
+        assert channel.findtext("link", "").startswith(
+            "https://catalog.example/changes"
+        )
+        self_link = channel.find("{http://www.w3.org/2005/Atom}link")
+        assert self_link is not None
+        assert self_link.attrib["href"].startswith(
+            "https://api.example/v1/changes.rss?"
         )
         (item,) = channel.findall("item")
-        assert name in item.findtext("title")
+        assert name in item.findtext("title", "")
         assert (
             item.findtext("link")
             == "https://catalog.example/models/alpha/lab/a%26b%20%3F%23%2B"
         )
-        assert "Input" in item.findtext("description") and "$0.45" in item.findtext(
-            "description"
-        )
-        assert "Context window" in item.findtext("description")
+        description = item.findtext("description", "")
+        assert "Input" in description and "$0.45" in description
+        assert "Context window" in description
         assert item.findtext("pubDate") == "Tue, 05 Jan 2027 01:00:00 GMT"
-        assert item.find("guid").attrib["isPermaLink"] == "false"
-        assert item.findtext("guid") == xml.fromstring(
+        guid = item.find("guid")
+        assert guid is not None
+        assert guid.attrib["isPermaLink"] == "false"
+        assert item.findtext("guid") == ElementTree.fromstring(
             client.get(path).content
         ).findtext("channel/item/guid")
         assert (
@@ -221,14 +252,16 @@ def test_change_rss_is_filterable_conditional_and_escapes_untrusted_labels(
         )
         assert client.get(path + "?kind=unknown").status_code == 422
         assert client.get(path + "?before=3").status_code == 422
-        assert not xml.fromstring(client.get(path + "?provider=other").content).findall(
-            "channel/item"
-        )
+        assert not ElementTree.fromstring(
+            client.get(path + "?provider=other").content
+        ).findall("channel/item")
         api.app.state.history = None
         assert client.get(path).status_code == 503
 
 
-def test_rss_links_do_not_reflect_an_untrusted_host(remote, monkeypatch):
+def test_rss_links_do_not_reflect_an_untrusted_host(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.delenv("CATALOG_SITE_URL", raising=False)
     monkeypatch.delenv("CATALOG_API", raising=False)
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
@@ -241,27 +274,29 @@ def test_rss_links_do_not_reflect_an_untrusted_host(remote, monkeypatch):
 
 
 def test_compact_history_reports_changes_to_conditional_rates_and_explicit_cache(
-    tmp_path,
-):
+    tmp_path: Path,
+) -> None:
     from catalog.schemas.changes import ChangeQuery
-    from catalog.schemas.pricing import CacheCost, CacheRates, Multiplier, RateOverride
+    from catalog.schemas.pricing import CacheRates, RateOverride
     from catalog.services.history import History
 
     row = sample()
+    assert row.tariff is not None
     rate = row.tariff.rates[0]
     rate.overrides = [
         RateOverride(
             when={"batch": {"equals": True}, "context": {"gt": 10000}}, price=Decimal(2)
         )
     ]
-    rate.cache = CacheCost(explicit=CacheRates(read=Decimal("0.5")))
+    explicit = CacheRates(read=Decimal("0.5"))
+    rate.cache = CacheCost(explicit=explicit)
     row.tariff.multipliers = [
-        Multiplier(when={"region": {"equals": "us"}}, factor={"text": "1.1"})
+        Multiplier.text(when={"region": {"equals": "us"}}, factor=Decimal("1.1"))
     ]
     store = History(tmp_path)
     store.record(book(row), START)
     rate.overrides[0].price = Decimal(4)
-    rate.cache.explicit.read = Decimal(0)
+    explicit.read = Decimal(0)
     row.tariff.multipliers[0].factor = {"text": "1.2"}
     store.record(book(row), START + timedelta(hours=1))
     (event,) = store.read(ChangeQuery(compact=True)).items
@@ -276,7 +311,9 @@ def test_compact_history_reports_changes_to_conditional_rates_and_explicit_cache
     assert updates["Region us · Text"] == ("1.1×", "1.2×", None)
 
 
-def test_unverified_additional_charge_cannot_create_a_price_event(tmp_path):
+def test_unverified_additional_charge_cannot_create_a_price_event(
+    tmp_path: Path,
+) -> None:
     from catalog.schemas.changes import ChangeQuery
     from catalog.schemas.pricing import Rate
     from catalog.services.history import History
@@ -285,6 +322,7 @@ def test_unverified_additional_charge_cannot_create_a_price_event(tmp_path):
     row = sample()
     store.record(book(row), START)
     url = "https://media.example"
+    assert row.tariff is not None
     row.tariff.rates.append(
         Rate(
             modality="image",
@@ -305,8 +343,8 @@ def test_unverified_additional_charge_cannot_create_a_price_event(tmp_path):
 
 
 def test_rss_keeps_the_local_https_scheme_for_links_and_subscription(
-    remote, monkeypatch
-):
+    remote: Remote, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.delenv("CATALOG_SITE_URL", raising=False)
     monkeypatch.delenv("CATALOG_API", raising=False)
     with TestClient(api.app, base_url="https://127.0.0.1:8100") as client:
@@ -315,7 +353,7 @@ def test_rss_keeps_the_local_https_scheme_for_links_and_subscription(
         assert "https://127.0.0.1:8100/v1/changes.rss" in feed
 
 
-def test_history_read_failure_does_not_break_the_catalog(remote):
+def test_history_read_failure_does_not_break_the_catalog(remote: Remote) -> None:
     with TestClient(api.app) as client:
         assert client.get("/v1/changes").is_success
         (api.DATA / "history.sqlite3").write_bytes(b"broken after startup")
@@ -323,7 +361,9 @@ def test_history_read_failure_does_not_break_the_catalog(remote):
         assert client.get("/v1/browse").is_success
 
 
-def test_periodic_refresh_records_an_updated_publication(remote, monkeypatch):
+def test_periodic_refresh_records_an_updated_publication(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import asyncio
 
     import pytest
@@ -335,18 +375,19 @@ def test_periodic_refresh_records_an_updated_publication(remote, monkeypatch):
         assert client.get("/v1/changes").json()["items"] == []
         items["alpha"] = provider(price="4")
         version["version"] = "v2"
-        ticks = []
+        ticks: list[float] = []
         sleep = asyncio.sleep
 
-        async def tick(seconds):
+        async def tick(seconds: float) -> None:
             if seconds != 1800:
-                return await sleep(seconds)
+                await sleep(seconds)
+                return
             if ticks:
                 raise asyncio.CancelledError
             ticks.append(seconds)
 
         with monkeypatch.context() as clock:
-            clock.setattr(asyncio, "sleep", tick)
+            clock.setattr("asyncio.sleep", tick)
             with pytest.raises(asyncio.CancelledError):
                 asyncio.run(api.update(api.app))
         assert ticks == [1800]
@@ -354,18 +395,21 @@ def test_periodic_refresh_records_an_updated_publication(remote, monkeypatch):
         assert event["after"]["prices"]["input"] == "4"
 
 
-def test_history_preserves_nested_conditions_add_ons_and_cache_units(tmp_path):
+def test_history_preserves_nested_conditions_add_ons_and_cache_units(
+    tmp_path: Path,
+) -> None:
     from catalog.schemas.changes import ChangeQuery
-    from catalog.schemas.pricing import CacheCost, Multiplier, RateOverride
+    from catalog.schemas.pricing import RateOverride
     from catalog.services.history import History
 
     store = History(tmp_path)
     row = sample()
     store.record(book(row), START)
+    assert row.tariff is not None
     incoming, outgoing = row.tariff.rates
-    incoming.cache = CacheCost(write=1, storage=2)
+    incoming.cache = CacheCost(write=Decimal(1), storage=Decimal(2))
     incoming.multipliers = [
-        Multiplier(when={"not": {"batch": {"equals": True}}}, factor=2)
+        Multiplier(when={"not": {"batch": {"equals": True}}}, factor=Decimal(2))
     ]
     outgoing.require_match = True
     outgoing.overrides = [
@@ -376,8 +420,8 @@ def test_history_preserves_nested_conditions_add_ons_and_cache_units(tmp_path):
                     {"batch": {"equals": False}},
                 ]
             },
-            add=1,
-            reasoning=3,
+            add=Decimal(1),
+            reasoning=Decimal(3),
         )
     ]
     store.record(book(row), START + timedelta(hours=1))
@@ -392,13 +436,16 @@ def test_history_preserves_nested_conditions_add_ons_and_cache_units(tmp_path):
     assert amounts[scope + "Reasoning"][0] == "$3.00"
 
 
-def test_history_distinguishes_scheduled_prices_from_base_price_edits(tmp_path):
+def test_history_distinguishes_scheduled_prices_from_base_price_edits(
+    tmp_path: Path,
+) -> None:
     from catalog.schemas.changes import ChangeQuery
     from catalog.services.history import History
 
     store = History(tmp_path)
     row = sample("1")
     store.record(book(row), START)
+    assert row.prices is not None
     row.prices.input = Decimal("0.5")
     later = START + timedelta(hours=1)
     store.record(book(row), later)
@@ -415,7 +462,9 @@ def test_history_distinguishes_scheduled_prices_from_base_price_edits(tmp_path):
     assert changed.details[0].after == "$2.00"
 
 
-def test_history_describes_routes_rule_updates_and_source_disagreements(tmp_path):
+def test_history_describes_routes_rule_updates_and_source_disagreements(
+    tmp_path: Path,
+) -> None:
     from catalog.schemas.catalog import Route
     from catalog.schemas.changes import ChangeQuery
     from catalog.schemas.pricing import PriceEvidence
@@ -425,14 +474,19 @@ def test_history_describes_routes_rule_updates_and_source_disagreements(tmp_path
     row = sample()
     store.record(book(row), START)
 
-    def refresh(hour):
+    def refresh(hour: int) -> dict[str, str | None]:
         store.record(book(row), START + timedelta(hours=hour))
         event = store.read(ChangeQuery(limit=1, compact=True)).items[0]
         return {detail.label: detail.after for detail in event.details}
 
     row.routes = [Route(id="west", source=URL)]
     row.comparisons = [
-        PriceEvidence(source="https://other.example", input=0, output=3, differences=[])
+        PriceEvidence(
+            source="https://other.example",
+            input=Decimal(0),
+            output=Decimal(3),
+            differences=[],
+        )
     ]
     assert refresh(1) == {
         "west route": "Added",
@@ -451,6 +505,7 @@ def test_history_describes_routes_rule_updates_and_source_disagreements(tmp_path
         "west route": "Removed",
         "other.example comparison": "Removed",
     }
+    assert row.tariff is not None
     row.tariff.notes.append("Additional limits apply.")
     assert refresh(4) == {"Pricing rules": "Updated"}
 

@@ -3,7 +3,7 @@
 from decimal import Decimal
 from typing import TypedDict, Unpack
 
-from ..schemas.catalog import Offering, Route, Status
+from ..schemas.catalog import Access, Offering, Route, Status
 from ..schemas.pricing import CacheCost, Multiplier, Rate, Tariff
 from ..services.tariffs import token_prices
 
@@ -11,6 +11,9 @@ MILLION = 1_000_000
 
 
 class ListingFields(TypedDict, total=False):
+    access: Access
+    replacements: list[str]
+    notice_source: str | None
     inputs: list[str]
     outputs: list[str]
     routes: list[Route]

@@ -54,8 +54,15 @@ GROQ = """| MODEL ID | SPEED (T/SEC) | PRICE PER 1M TOKENS | RATE LIMITS | CONTE
 """
 
 
-def gemini_table(name, incoming, outgoing, cache, search="Not available", maps=None):
-    rows = [
+def gemini_table(
+    name: str,
+    incoming: str,
+    outgoing: str,
+    cache: str,
+    search: str = "Not available",
+    maps: str | None = None,
+) -> str:
+    rows: list[tuple[str, str]] = [
         ("Feature", "Paid Tier, per 1M tokens in USD"),
         ("Input price", incoming),
         ("Output price (including thinking tokens)", outgoing),
@@ -161,12 +168,12 @@ def promotion(model: str) -> str:
         "| $1 | $5 | $0 | $1.25 | $2.50 | $2 | $7.50 | $0.20 | $2.50 | $5 |",
         "| $3 | $15 | $0 | $3.75 | $7.50 | $6 | $22.50 | $0.60 | $7.50 | $15 |",
     )
-    promotion = """
+    terms = """
 Promotional Ultrafast pricing for GPT-6.2 Astra and Sol ends February 28, 2027 (Pacific time). Starting March 1, Ultrafast costs 6× the Standard rate for these models.
 For GPT‑6.3 Astra, GPT‑6.2 Astra, GPT‑6.2 Sol, GPT‑6.1 Terra, and GPT‑6 Luna, model token rates for [eligible background requests](https://example.org) are 30% below Standard for the 2‑hour completion window and 40% below Standard for the 8‑hour completion window.
 ### Batch pricing data
 """
-    return top + "\n" + fast + promotion + rest
+    return top + "\n" + fast + terms + rest
 
 
 def dated(price: int, unit: str = "") -> str:

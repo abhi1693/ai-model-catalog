@@ -1,19 +1,21 @@
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 
 import pytest
 
+from catalog.schemas.catalog import Offering
 from catalog.sources.registry import DEFAULT_SOURCES
 from tests.documents import CLAUDE, DEEPSEEK, GROQ, OPENAI, TOGETHER, promotion
 from tests.test_estimates import quote
 
 
-def parse(provider, text):
+def parse(provider: str, text: str) -> list[Offering]:
     docs = {f.provider: f for f in DEFAULT_SOURCES.providers}
     assert provider in docs
     return docs[provider].parse(text.encode())
 
 
-def test_openai_full_request_threshold_includes_hits_and_resets_tier_cache():
+def test_openai_full_request_threshold_includes_hits_and_resets_tier_cache() -> None:
     (row,) = parse("openai", OPENAI)
     assert quote(row, input_tokens=271000, cache_read_tokens=1000).total == Decimal(
         "0.271"
@@ -35,7 +37,7 @@ def test_openai_full_request_threshold_includes_hits_and_resets_tier_cache():
         parse("openai", OPENAI.replace("272,000", "unspecified"))
 
 
-def test_deepseek_schedule_comes_from_the_document():
+def test_deepseek_schedule_comes_from_the_document() -> None:
     (row,) = parse("deepseek", DEEPSEEK)
     assert row.upstream_id == "sample-flash" and row.context == 1000000
     for instant, amount in [
@@ -50,7 +52,7 @@ def test_deepseek_schedule_comes_from_the_document():
         parse("deepseek", DEEPSEEK.replace("Monday", "Tuesday"))
 
 
-def test_claude_reviewed_ids_and_stacking_exclude_tools():
+def test_claude_reviewed_ids_and_stacking_exclude_tools() -> None:
     (row,) = parse("anthropic", CLAUDE)
     assert row.upstream_id == "claude-haiku-5-5"
     assert quote(
@@ -66,16 +68,17 @@ def test_claude_reviewed_ids_and_stacking_exclude_tools():
     )
 
 
-def test_provider_tables_use_api_identifiers_and_explicit_units():
+def test_provider_tables_use_api_identifiers_and_explicit_units() -> None:
     (model,) = parse("together", TOGETHER)
     assert model.upstream_id == "lab/Case-Sensitive" and model.context == 32768
+    assert model.prices is not None
     assert model.prices.cache_read is None
     text, sound = parse("groq", GROQ)
     assert text.upstream_id == "lab/t" and text.output_limit == 4096
     assert quote(sound, audio_input_seconds=20).total == Decimal("0.002")
 
 
-def test_gemini_cache_write_start_and_shared_search_free_quota():
+def test_gemini_cache_write_start_and_shared_search_free_quota() -> None:
     from tests.documents import GEMINI
 
     (row,) = parse("gemini", GEMINI)
@@ -90,7 +93,7 @@ def test_gemini_cache_write_start_and_shared_search_free_quota():
     assert quote(row, explicit_cache=True, cache_read_tokens=1).total is None
 
 
-def test_gemini_published_dates_and_storage_are_distinct_from_context():
+def test_gemini_published_dates_and_storage_are_distinct_from_context() -> None:
     from tests.documents import gemini_table
 
     header = "## Gemini Sample\n\n*[`gemini-check`](/docs/models/gemini-check)*\n\n"
@@ -125,7 +128,7 @@ def test_gemini_published_dates_and_storage_are_distinct_from_context():
     ).total == Decimal("0.8154")
 
 
-def test_gemini_escaped_markdown_line_breaks_in_price_cells():
+def test_gemini_escaped_markdown_line_breaks_in_price_cells() -> None:
     from tests.documents import gemini_table
 
     header = "## Gemini Sample\n\n*[`gemini-check`](/docs/models/gemini-check)*\n\n"
@@ -136,7 +139,7 @@ def test_gemini_escaped_markdown_line_breaks_in_price_cells():
     )
 
 
-def test_openai_grouped_modalities_keep_units_and_cache_protocol():
+def test_openai_grouped_modalities_keep_units_and_cache_protocol() -> None:
     from tests.documents import OPENAI_MEDIA
 
     rows = {m.upstream_id: m for m in parse("openai", OPENAI_MEDIA)}
@@ -174,10 +177,10 @@ def test_openai_grouped_modalities_keep_units_and_cache_protocol():
     assert quote(rows["embed-test"], input_tokens=10000).total == Decimal("0.0002")
 
 
-def test_gemini_grounding_periods_and_quotas_are_independent():
+def test_gemini_grounding_periods_and_quotas_are_independent() -> None:
     from tests.documents import gemini_table
 
-    def table(search, maps):
+    def table(search: str, maps: str) -> Offering:
         header = "## Gemini Sample\n\n*[`gemini-check`](/docs/models/gemini-check)*\n\n"
         text = header + gemini_table("Standard", "$1", "$2", "$0.10", search, maps)
         (model,) = parse("gemini", text)
@@ -209,7 +212,7 @@ def test_gemini_grounding_periods_and_quotas_are_independent():
     ).total == Decimal("0.06")
 
 
-def test_openai_promotion_uses_pacific_midnight_and_background_is_standard_only():
+def test_openai_pacific_midnight_promotion_and_standard_background() -> None:
     text = promotion("gpt-6.2-sol")
     (row,) = parse("openai", text)
     assert quote(
@@ -224,14 +227,19 @@ def test_openai_promotion_uses_pacific_midnight_and_background_is_standard_only(
     assert quote(row, input_tokens=10000, completion_window="8h").total == Decimal(
         "0.006"
     )
-    for extra in [{"batch": True}, {"service_tier": "ultrafast"}, {"streaming": True}]:
+    options: Sequence[Mapping[str, object]] = [
+        {"batch": True},
+        {"service_tier": "ultrafast"},
+        {"streaming": True},
+    ]
+    for extra in options:
         assert (
             quote(row, input_tokens=10000, completion_window="2h", **extra).total
             is None
         )
 
 
-def test_gemini_per_modality_prices_only_when_the_table_names_them():
+def test_gemini_per_modality_prices_only_when_the_table_names_them() -> None:
     from tests.documents import gemini_table
 
     header = "## Gemini Sample\n\n*[`gemini-check`](/docs/models/gemini-check)*\n\n"
@@ -266,7 +274,7 @@ def test_gemini_per_modality_prices_only_when_the_table_names_them():
     assert quote(simple, video_input_tokens=1000).total is None
 
 
-def test_background_windows_reject_malformed_discounts_and_duration():
+def test_background_windows_reject_malformed_discounts_and_duration() -> None:
     from catalog.sources.documents.openai import windows
 
     text = promotion("gpt-6.2-sol")
@@ -279,7 +287,7 @@ def test_background_windows_reject_malformed_discounts_and_duration():
         assert remaining.when["completion_window"] == {"equals": "8h"}
 
 
-def test_claude_fast_mode_requires_consistent_multipliers_and_contiguous_rows():
+def test_claude_fast_mode_requires_consistent_multipliers_and_contiguous_rows() -> None:
     fast = """
 ## Fast mode pricing
 | Model | Input | Output |
@@ -303,7 +311,7 @@ def test_claude_fast_mode_requires_consistent_multipliers_and_contiguous_rows():
             parse("anthropic", text)
 
 
-def test_ignore_unrelated_tables_but_reject_ambiguous_prices():
+def test_ignore_unrelated_tables_but_reject_ambiguous_prices() -> None:
     unpriced = "| Column | Value |\n| --- | --- |\n| Notes | n/a |\n\n"
     for source, text in [
         ("deepseek", DEEPSEEK),
@@ -313,6 +321,7 @@ def test_ignore_unrelated_tables_but_reject_ambiguous_prices():
         assert parse(source, unpriced + text) == parse(source, text)
     vision = TOGETHER.replace("Chat models", "Vision models")
     (combined,) = parse("together", TOGETHER + vision)
+    assert combined.prices is not None
     assert combined.inputs == ["text", "image"] and combined.prices.input == Decimal(
         "1.50"
     )
@@ -326,7 +335,7 @@ def test_ignore_unrelated_tables_but_reject_ambiguous_prices():
         parse("deepseek", DEEPSEEK.replace("sample-flash", "Sample Flash"))
 
 
-def test_gemini_requires_matching_paid_dates_and_a_base_before_other_tiers():
+def test_gemini_requires_matching_paid_dates_and_a_base_before_other_tiers() -> None:
     from tests.documents import dated, gemini_table
 
     heading = "## Gemini Sample\n\n*[`gemini-check`](/docs/models/gemini-check)*\n\n"
@@ -346,7 +355,7 @@ def test_gemini_requires_matching_paid_dates_and_a_base_before_other_tiers():
             parse("gemini", heading + gemini_table("Standard", cell, "$5", "$0.2"))
 
 
-def test_openai_rejects_unrecognized_promotions_and_malformed_models():
+def test_openai_rejects_unrecognized_promotions_and_malformed_models() -> None:
     text = promotion("gpt-6.2-sol")
     with pytest.raises(ValueError, match="Unknown Ultrafast promotion"):
         parse("openai", text.replace("ends February", "through February"))
@@ -360,7 +369,7 @@ def test_openai_rejects_unrecognized_promotions_and_malformed_models():
     assert quote(row, input_tokens=1000, batch=True).total is None
 
 
-def test_openai_media_rejects_unpaired_tiers_and_unknown_session_units():
+def test_openai_media_rejects_unpaired_tiers_and_unknown_session_units() -> None:
     from tests.documents import OPENAI_MEDIA
 
     rows = parse("openai", OPENAI_MEDIA.replace("$0.07 / minute", "-"))

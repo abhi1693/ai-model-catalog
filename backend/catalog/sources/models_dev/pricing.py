@@ -1,10 +1,11 @@
 """Translate native pricing rules and derive complete text token tables."""
 
+from collections.abc import Mapping, Sequence
 from typing import TypedDict
 
 from ...schemas.pricing import Rate
 
-type RateTable = dict[str, dict[str, object]]
+type RateTable = Mapping[str, Mapping[str, object]]
 
 
 class RichCost(TypedDict, total=False):
@@ -12,8 +13,8 @@ class RichCost(TypedDict, total=False):
     image: RateTable
     audio: RateTable
     video: RateTable
-    web_search: dict[str, object]
-    multipliers: list[dict[str, object]]
+    web_search: Mapping[str, object]
+    multipliers: Sequence[Mapping[str, object]]
 
 
 def rich_rates(cost: RichCost) -> list[Rate]:

@@ -1,25 +1,29 @@
 from decimal import Decimal
+from pathlib import Path
 
+import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from catalog.api import app
 from tests.market import market
 
 
-def test_cold_catalog_is_unavailable_not_empty():
+def test_cold_catalog_is_unavailable_not_empty() -> None:
     response = TestClient(app).get("/v1/catalog.json")
     assert response.status_code == 503
     assert response.json()["detail"]
 
 
-def test_browser_reads_never_start_an_upstream_refresh(tmp_path, monkeypatch):
-    import httpx
+def test_browser_reads_never_start_an_upstream_refresh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     from catalog.api import application as api
 
     requests = []
 
-    def collect(request):
+    def collect(request: httpx.Request) -> httpx.Response:
         requests.append(request.url)
         if request.url.host == "api.cerebras.ai":
             return httpx.Response(
@@ -43,12 +47,13 @@ def test_browser_reads_never_start_an_upstream_refresh(tmp_path, monkeypatch):
         assert requests == after_startup
 
 
-def test_public_snapshots_and_provider_isolation(tmp_path, monkeypatch):
-    import httpx
+def test_public_snapshots_and_provider_isolation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     from catalog.api import application as api
 
-    def handle(request):
+    def handle(request: httpx.Request) -> httpx.Response:
         if extra := market(str(request.url)):
             return extra
         if request.url.host == "openrouter.ai":
@@ -165,10 +170,10 @@ def test_public_snapshots_and_provider_isolation(tmp_path, monkeypatch):
         ]
 
 
-def test_documented_price_correction_is_scoped_and_auditable(tmp_path, monkeypatch):
+def test_documented_price_correction_is_scoped_and_auditable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import json
-
-    import httpx
 
     from catalog.api import application as api
 
@@ -201,9 +206,9 @@ def test_documented_price_correction_is_scoped_and_auditable(tmp_path, monkeypat
     path.write_text(json.dumps([rule]))
     monkeypatch.setattr(api, "OVERRIDES", path, raising=False)
     monkeypatch.setattr(api, "DATA", tmp_path)
-    listing = {"id": "shared", "name": "Shared"}
+    listing: dict[str, object] = {"id": "shared", "name": "Shared"}
 
-    def handle(request):
+    def handle(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.cerebras.ai":
             return httpx.Response(200, json={"data": [listing]})
         return httpx.Response(
@@ -237,12 +242,13 @@ def test_documented_price_correction_is_scoped_and_auditable(tmp_path, monkeypat
         assert model["price_review"] is None
 
 
-def test_openrouter_expiration_and_variable_token_pricing(tmp_path, monkeypatch):
-    import httpx
+def test_openrouter_expiration_and_variable_token_pricing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     from catalog.api import application as api
 
-    def handle(request):
+    def handle(request: httpx.Request) -> httpx.Response:
         if request.url.host != "openrouter.ai":
             return httpx.Response(503)
         return httpx.Response(
@@ -290,12 +296,13 @@ def test_openrouter_expiration_and_variable_token_pricing(tmp_path, monkeypatch)
         assert [m["retirement"] for m in expired] == ["2099-01-02"]
 
 
-def test_deprecation_notice_only_attaches_to_exact_offering(tmp_path, monkeypatch):
-    import httpx
+def test_deprecation_notice_only_attaches_to_exact_offering(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     from catalog.api import application as api
 
-    def handle(request):
+    def handle(request: httpx.Request) -> httpx.Response:
         if request.url.host == "developers.openai.com":
             return httpx.Response(
                 200,

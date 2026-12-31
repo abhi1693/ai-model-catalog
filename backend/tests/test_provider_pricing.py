@@ -1,19 +1,23 @@
 import json
 from decimal import Decimal
+from pathlib import Path
 
+import httpx
 import pytest
 
-from catalog.sources.registry import DEFAULT_SOURCES
+from catalog.schemas.catalog import Catalog, Offering
+from catalog.sources import deepinfra, vercel as gateway
+from catalog.sources.registry import DEFAULT_SOURCES, SourceRegistry
 from tests.test_estimates import quote
 
 
-def parsed(provider, data):
+def parsed(provider: str, data: object) -> list[Offering]:
     feeds = {feed.provider: feed for feed in DEFAULT_SOURCES.providers}
     assert provider in feeds
     return feeds[provider].parse(json.dumps(data).encode())
 
 
-def di(key, **price):
+def di(key: str, **price: object) -> dict[str, object]:
     return {
         "model_name": key,
         "type": "text-generation",
@@ -28,7 +32,7 @@ def di(key, **price):
     }
 
 
-def test_deepinfra_handles_discounts_flex_explicit_cache_and_no_private_rows():
+def test_deepinfra_handles_discounts_flex_explicit_cache_and_no_private_rows() -> None:
     rows = parsed(
         "deepinfra",
         [
@@ -50,7 +54,9 @@ def test_deepinfra_handles_discounts_flex_explicit_cache_and_no_private_rows():
         ],
     )
     assert [m.upstream_id for m in rows] == ["org/id", "stt"]
-    assert rows[0].prices.input == Decimal("1.90")
+    prices = rows[0].prices
+    assert prices is not None
+    assert prices.input == Decimal("1.90")
     assert quote(rows[0], input_tokens=1000, service_tier="priority").total == Decimal(
         "0.00285"
     )
@@ -66,7 +72,7 @@ def test_deepinfra_handles_discounts_flex_explicit_cache_and_no_private_rows():
         parsed("deepinfra", [di("bad", discount=2)])
 
 
-def test_deepinfra_context_tier_and_unstructured_fee_are_distinct():
+def test_deepinfra_context_tier_and_unstructured_fee_are_distinct() -> None:
     rows = parsed(
         "deepinfra",
         [
@@ -78,12 +84,14 @@ def test_deepinfra_context_tier_and_unstructured_fee_are_distinct():
             di("unknown", full="custom pricing"),
         ],
     )
-    assert rows[0].prices.tiers[0].above_tokens == 32000
-    assert rows[0].prices.tiers[0].cache_read == Decimal("0.4")
+    prices = rows[0].prices
+    assert prices is not None
+    assert prices.tiers[0].above_tokens == 32000
+    assert prices.tiers[0].cache_read == Decimal("0.4")
     assert rows[1].prices is None
 
 
-def vercel(key, kind, pricing):
+def vercel(key: str, kind: str, pricing: object) -> dict[str, object]:
     return {
         "id": key,
         "name": key,
@@ -93,7 +101,7 @@ def vercel(key, kind, pricing):
     }
 
 
-def test_vercel_normalizes_per_token_tiers_regional_prices_and_structured_media():
+def test_vercel_normalizes_token_tiers_regions_and_media() -> None:
     rows = parsed(
         "vercel",
         {
@@ -148,7 +156,9 @@ def test_vercel_normalizes_per_token_tiers_regional_prices_and_structured_media(
             ]
         },
     )
-    assert rows[0].prices.tiers[0].above_tokens == 200000
+    prices = rows[0].prices
+    assert prices is not None
+    assert prices.tiers[0].above_tokens == 200000
     assert quote(rows[0], input_tokens=200001, searches=1).total == Decimal("0.410002")
     assert quote(rows[0], input_tokens=200000, region="us").total == Decimal("0.22")
     assert quote(rows[0], output_tokens=1000, service_tier="flex").total == Decimal(
@@ -169,7 +179,7 @@ def test_vercel_normalizes_per_token_tiers_regional_prices_and_structured_media(
     )
 
 
-def test_huggingface_requires_exact_live_route_and_never_combines_rates():
+def test_huggingface_requires_exact_live_route_and_never_combines_rates() -> None:
     row = parsed(
         "huggingface",
         {
@@ -212,14 +222,15 @@ def test_huggingface_requires_exact_live_route_and_never_combines_rates():
     assert quote(row, input_tokens=9000, route="a").total is None
 
 
-def test_cache_tier_can_start_at_first_override_but_not_skip_an_explicit_bound():
-    p = {
+def test_cache_tiers_allow_first_override_and_respect_explicit_bounds() -> None:
+    p: gateway.Pricing = {
         "input": "0.000001",
         "output": "0.000002",
         "input_cache_read": "0.0000002",
         "input_cache_read_tiers": [{"min": 200001, "cost": "0.0000004"}],
     }
     item = parsed("vercel", {"data": [vercel("org/m", "language", p)]})[0]
+    assert item.prices is not None
     assert item.prices.cache_read == Decimal("0.2")
     assert item.prices.tiers[0].cache_read == Decimal("0.4")
     p["input_cache_read_tiers"].insert(
@@ -229,8 +240,8 @@ def test_cache_tier_can_start_at_first_override_but_not_skip_an_explicit_bound()
         parsed("vercel", {"data": [vercel("org/m", "language", p)]})
 
 
-def test_fixed_image_unit_is_not_a_variable_resolution_quote():
-    bria = {
+def test_fixed_image_unit_is_not_a_variable_resolution_quote() -> None:
+    bria: deepinfra.Model = {
         "model_name": "Bria/remove_background_guided",
         "type": "text-to-image",
         "description": "Remove a background with a prompt.",
@@ -260,7 +271,7 @@ def test_fixed_image_unit_is_not_a_variable_resolution_quote():
     assert quote(sized, images=3).total is None
 
 
-def test_vercel_video_uses_provider_billed_tokens_and_requires_both_selectors():
+def test_vercel_video_uses_provider_billed_tokens_and_requires_both_selectors() -> None:
     (model,) = parsed(
         "vercel",
         {
@@ -298,7 +309,7 @@ def test_vercel_video_uses_provider_billed_tokens_and_requires_both_selectors():
     )
 
 
-def test_vercel_session_time_and_messages_are_separate_charges():
+def test_vercel_session_time_and_messages_are_separate_charges() -> None:
     (model,) = parsed(
         "vercel",
         {
@@ -320,7 +331,7 @@ def test_vercel_session_time_and_messages_are_separate_charges():
     assert quote(model, client_messages=3).total is None
 
 
-def test_vercel_transcription_options_replace_base_or_add_to_it_only_when_available():
+def test_vercel_transcription_options_replace_or_add_to_base_rates() -> None:
     options = [
         {
             "cost_per_second": "0.0001",
@@ -377,8 +388,10 @@ def test_vercel_transcription_options_replace_base_or_add_to_it_only_when_availa
     )
 
 
-def test_deepinfra_uses_billed_video_direction_and_checks_resolutions():
-    def video(key, summary, columns, rows):
+def test_deepinfra_uses_billed_video_direction_and_checks_resolutions() -> None:
+    def video(
+        key: str, summary: str, columns: list[str], rows: list[list[str]]
+    ) -> dict[str, object]:
         return {
             "model_name": key,
             "type": "text-to-video",
@@ -434,18 +447,18 @@ def test_deepinfra_uses_billed_video_direction_and_checks_resolutions():
     ).total == Decimal("1.20")
 
 
-def test_deepinfra_notices_mark_exact_directory_id_from_the_same_snapshot(tmp_path):
+def test_deepinfra_notices_mark_exact_directory_id_from_the_same_snapshot(
+    tmp_path: Path,
+) -> None:
     import asyncio
 
-    import httpx
-
-    from catalog.schemas.catalog import Catalog
     from catalog.services.refresh import refresh
     from catalog.sources.deepinfra import feed
     from catalog.sources.listings import listing
-    from catalog.sources.registry import SourceRegistry
 
-    async def directory(client, path, direct):
+    async def directory(
+        _client: httpx.AsyncClient, _path: Path, _direct: frozenset[str]
+    ) -> Catalog:
         return Catalog(
             models=[
                 listing("deepinfra", "DeepInfra", "https://example.com", "old", [])
@@ -453,7 +466,9 @@ def test_deepinfra_notices_mark_exact_directory_id_from_the_same_snapshot(tmp_pa
             sources=[],
         )
 
-    def fetch(req):
+    count = 0
+
+    def fetch(_request: httpx.Request) -> httpx.Response:
         nonlocal count
         count += 1
         return (
@@ -469,7 +484,6 @@ def test_deepinfra_notices_mark_exact_directory_id_from_the_same_snapshot(tmp_pa
             else httpx.Response(500)
         )
 
-    count = 0
     for i in range(2):
         catalog = asyncio.run(
             refresh(
@@ -486,7 +500,7 @@ def test_deepinfra_notices_mark_exact_directory_id_from_the_same_snapshot(tmp_pa
         assert new.status == "listed"
 
 
-def test_price_floor_in_preview_retains_its_variant_requirement():
+def test_price_floor_in_preview_retains_its_variant_requirement() -> None:
     from catalog.services.discovery import preview
 
     (row,) = parsed(

@@ -1,5 +1,6 @@
 import asyncio
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 
@@ -11,27 +12,31 @@ from tests.bedrock import pricelist
 from tests.test_estimates import quote
 
 
-def test_bedrock_routes_keep_sku_effective_terms_and_channels_separate(tmp_path):
+def test_bedrock_routes_keep_sku_effective_terms_and_channels_separate(
+    tmp_path: Path,
+) -> None:
     assert DEFAULT_SOURCES.regions
     east = next(feed for feed in DEFAULT_SOURCES.regions if "/us-east-1/" in feed.url)
     key = "openai.gpt-oss-120b"
 
-    async def directory(client, path, direct):
+    async def directory(
+        _client: httpx.AsyncClient, _path: Path, _direct: frozenset[str]
+    ) -> Catalog:
         rows = [
             listing(
                 "amazon-bedrock",
                 "Bedrock",
                 "https://example.org",
-                model,
+                upstream_id,
                 tokens(Decimal(2), Decimal(3)),
             )
-            for model in [key, key + "-1:0", "global." + key]
+            for upstream_id in [key, key + "-1:0", "global." + key]
         ]
         return Catalog(models=rows, sources=[])
 
     sources = SourceRegistry(regions=(east,), directories=(directory,))
 
-    def read(data):
+    def read(data: object) -> Catalog:
         return asyncio.run(
             refresh(
                 tmp_path,
@@ -81,12 +86,14 @@ def test_bedrock_routes_keep_sku_effective_terms_and_channels_separate(tmp_path)
         assert cached.sources[0].stale and cached.models == book.models
 
 
-def test_aws_million_token_prices_are_never_scaled_twice():
+def test_aws_million_token_prices_are_never_scaled_twice() -> None:
     import json
 
     feed = DEFAULT_SOURCES.regions[0]
     raw = pricelist()
     charge = raw["terms"]["OnDemand"]["SKU0"]["offer"]["priceDimensions"]["price"]
-    charge.update(unit="1M tokens", pricePerUnit={"USD": "1.25"})
+    charge["unit"] = "1M tokens"
+    charge["pricePerUnit"] = {"USD": "1.25"}
     (row,) = feed.parse(json.dumps(raw).encode())
+    assert row.routes[0].tariff is not None
     assert row.routes[0].tariff.rates[0].price == Decimal("1.25")

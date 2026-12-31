@@ -40,7 +40,9 @@ def build(
 
 
 @pytest.mark.parametrize("annotated", [False, True])
-def test_release_images_use_one_immutable_revision(tmp_path, annotated):
+def test_release_images_use_one_immutable_revision(
+    tmp_path: Path, annotated: bool
+) -> None:
     builds = build(tmp_path, TAG, TAG, annotated=annotated)
     assert len(builds) == 3
     for service, subdir in (("api", ":backend"), ("web", ":frontend"), ("docs", "")):
@@ -54,7 +56,9 @@ def test_release_images_use_one_immutable_revision(tmp_path, annotated):
 @pytest.mark.parametrize(
     "tag,published", [("master", "master"), (TAG, ""), (TAG, "v0.0.2")]
 )
-def test_branch_or_unpublished_tag_never_builds_images(tmp_path, tag, published):
+def test_branch_or_unpublished_tag_never_builds_images(
+    tmp_path: Path, tag: str, published: str
+) -> None:
     with pytest.raises(subprocess.CalledProcessError):
         build(tmp_path, tag, published)
     assert not (tmp_path / "images").exists()

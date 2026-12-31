@@ -62,7 +62,11 @@ void test("paginating then searching resets the cursor, restores focus and scope
   );
   client.setQueryData(
     getListChangesQueryKey({ ...selection, compact: true, before: 8 }),
-    empty,
+    {
+      ...first,
+      has_more: false,
+      items: [{ ...first.items[0], id: 7, name: identity.upstream_id }],
+    } satisfies ChangePage,
   );
   client.setQueryData(
     getListChangesQueryKey({ ...selection, compact: true, q: "pro" }),
@@ -80,6 +84,8 @@ void test("paginating then searching resets the cursor, restores focus and scope
     screen.getByRole("heading", { name: "Catalog changes" }),
   );
   assert.ok(screen.getByRole("button", { name: "Newer changes" }));
+  assert.ok(screen.getByText(identity.upstream_id));
+  assert.ok(screen.getByText(identity.provider));
   const search = screen.getByRole("searchbox");
   fireEvent.change(search, { target: { value: " pro " } });
   assert.equal(screen.queryByRole("button", { name: "Newer changes" }), null);

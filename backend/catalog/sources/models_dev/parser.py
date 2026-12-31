@@ -16,6 +16,7 @@ class Support(TypedDict):
 
 
 class Reasoning(Support):
+    toggle: NotRequired[bool]
     effort: NotRequired[list[str]]
 
 
@@ -45,7 +46,27 @@ class Limits(TypedDict, total=False):
     pdf: dict[str, int]
 
 
-class ModelData(TypedDict):
+class ProtocolData(TypedDict):
+    base_url: str
+    sdk: dict[str, str]
+    path: NotRequired[str | None]
+    capabilities: NotRequired[dict[str, object]]
+    compatibility: NotRequired[dict[str, object]]
+
+
+class ModelOptions(TypedDict, total=False):
+    status: str
+    cost: RichCost
+    knowledge: str
+    release_date: str
+    last_updated: str
+    canonical_id: str
+    family: str
+    open_weights: bool
+    experimental: dict[str, dict[str, dict[str, object]]]
+
+
+class ModelData(ModelOptions):
     id: str
     name: str
     type: str
@@ -54,16 +75,7 @@ class ModelData(TypedDict):
     limit: Limits
     modalities: dict[str, list[str]]
     recommended_api: str
-    api: dict[str, dict[str, object]]
-    status: NotRequired[str]
-    cost: NotRequired[RichCost]
-    knowledge: NotRequired[str]
-    release_date: NotRequired[str]
-    last_updated: NotRequired[str]
-    canonical_id: NotRequired[str]
-    family: NotRequired[str]
-    open_weights: NotRequired[bool]
-    experimental: NotRequired[dict[str, dict[str, dict[str, object]]]]
+    api: dict[str, ProtocolData]
 
 
 class ProviderData(TypedDict):

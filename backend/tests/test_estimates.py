@@ -1,19 +1,24 @@
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from catalog.api import application as api
-from catalog.schemas.catalog import Source
+from catalog.schemas.catalog import Catalog, Offering, Source
+from catalog.schemas.estimates import Estimate
+from catalog.schemas.pricing import Multiplier
 from catalog.sources import openrouter
 from catalog.sources.models_dev.parser import block
-from tests.test_rich import provider
+from catalog.sources.models_dev.pricing import RichCost
+from tests.test_rich import Remote, provider
 
 TIME = "2027-01-28T07:30:00Z"
 
 
-def example(cost=None):
+def example(cost: RichCost | None = None) -> Offering:
     data = provider(price="2")
     if cost is not None:
         data["models"]["org/model"]["cost"] = cost
@@ -21,17 +26,17 @@ def example(cost=None):
 
 
 @pytest.fixture
-def client(remote):
+def client(remote: Remote) -> Iterator[TestClient]:
     with TestClient(api.app, base_url="http://localhost:8100") as test:
         yield test
 
 
-def get(client, **kwargs):
+def get(client: TestClient, **kwargs: str | bool | float | None) -> Response:
     params = {"provider": "alpha", "upstream_id": "org/model", "at": TIME, **kwargs}
     return client.get("/v1/estimate", params=params)
 
 
-def quote(model, **kwargs):
+def quote(model: Offering, **kwargs: object) -> Estimate:
     from catalog.schemas.estimates import Workload
     from catalog.services.estimates import estimate
 
@@ -41,7 +46,7 @@ def quote(model, **kwargs):
     return estimate(model, Workload.model_validate({"at": TIME, **kwargs}), [source])
 
 
-def test_exact_boundary_cache_tier_and_scoped_batch(client):
+def test_exact_boundary_cache_tier_and_scoped_batch(client: TestClient) -> None:
     response = get(
         client,
         input_tokens=90000,
@@ -66,29 +71,31 @@ def test_exact_boundary_cache_tier_and_scoped_batch(client):
     ) == Decimal("0.04")
 
 
-def test_no_false_quotes_or_lost_zero(client):
-    for params in [
+def test_no_false_quotes_or_lost_zero(client: TestClient) -> None:
+    invalid: Sequence[Mapping[str, str | int | bool]] = [
         {"input_tokens": -1},
         {"at": "2027-02-01T00:00:00"},
         {"extra": True},
         {"output_tokens": 10**16},
-    ]:
+    ]
+    for params in invalid:
         assert get(client, **params).status_code == 422
     assert get(client, provider="wrong").status_code == 404
-    for params in [
+    unpriced: Sequence[Mapping[str, str | int | bool]] = [
         {"cache_write_tokens": 20},
         {"input_tokens": 1000, "service_tier": "unexpected"},
         {"audio_input_tokens": 1},
         {"input_tokens": 1, "region": "unknown"},
         {"output_tokens": 999999},
-    ]:
+    ]
+    for params in unpriced:
         result = get(client, **params).json()
         assert result["total"] is None and result["warnings"]
     free = example({"text": {"input": {"price": 0}, "output": {"price": 1}}})
-    assert quote(free, input_tokens=2000).total == 0
+    assert quote(free, input_tokens=2000).total == Decimal(0)
 
 
-def test_composite_time_condition_chinese_holidays_and_missing_calendar():
+def test_composite_time_condition_chinese_holidays_and_missing_calendar() -> None:
     windows = [
         {"all": [{"utc_hours": {"gte": start}}, {"utc_hours": {"lt": end}}]}
         for start, end in [("01:00", "04:00"), ("06:00", "10:00")]
@@ -120,7 +127,7 @@ def test_composite_time_condition_chinese_holidays_and_missing_calendar():
     assert quote(m, at="2030-01-01T02:00:00Z", input_tokens=1).total is None
 
 
-def test_schedule_cache_storage_search_quota_and_service_tier():
+def test_schedule_cache_storage_search_quota_and_service_tier() -> None:
     m = example(
         {
             "text": {
@@ -142,6 +149,7 @@ def test_schedule_cache_storage_search_quota_and_service_tier():
             ],
         }
     )
+    assert m.tariff is not None
     m.tariff.rates[2].included_monthly = 5000
     args = {
         "service_tier": "priority",
@@ -157,7 +165,7 @@ def test_schedule_cache_storage_search_quota_and_service_tier():
     assert quote(m, searches=10).total is None
 
 
-def test_media_rule_requires_resolution_and_uses_units():
+def test_media_rule_requires_resolution_and_uses_units() -> None:
     m = example(
         {
             "video": {
@@ -186,7 +194,7 @@ def test_media_rule_requires_resolution_and_uses_units():
     ).total == Decimal("1.25")
 
 
-def test_router_overnight_fee_and_reasoning_breakdown():
+def test_router_overnight_fee_and_reasoning_breakdown() -> None:
     m = openrouter.parse(
         {
             "data": [
@@ -227,7 +235,7 @@ def test_router_overnight_fee_and_reasoning_breakdown():
     )
 
 
-def test_mcp_supports_same_quote(client):
+def test_mcp_supports_same_quote(client: TestClient) -> None:
     from tests.test_discovery import rpc
 
     params = {
@@ -239,8 +247,7 @@ def test_mcp_supports_same_quote(client):
     assert result["structuredContent"] == get(client, input_tokens=5000).json()
 
 
-def test_published_prices_sort_and_roll_over_without_repricing_a_custom_workload():
-    from catalog.schemas.catalog import Catalog
+def test_published_rates_roll_over_without_repricing_custom_workloads() -> None:
     from catalog.schemas.discovery import SearchFilters
     from catalog.services.discovery import search
     from catalog.services.publication import Publication
@@ -263,6 +270,8 @@ def test_published_prices_sort_and_roll_over_without_repricing_a_custom_workload
     data = Catalog(models=[alternative, item], sources=[])
     today = Publication(data, b"[]", datetime.fromisoformat(TIME))
     current = today.catalog.models[1]
+    assert current.prices is not None
+    assert current.tariff is not None
     assert current.prices.input == Decimal("0.75")
     assert current.prices.tiers[0].input == Decimal("1.5")
     assert current.tariff.rates[0].price == Decimal("1.50")
@@ -277,11 +286,12 @@ def test_published_prices_sort_and_roll_over_without_repricing_a_custom_workload
         current, input_tokens=1000, at="2027-02-01T00:00:00Z"
     ).total == Decimal("0.0015")
     tomorrow = Publication(data, b"[]", datetime.fromisoformat("2027-02-01T00:00:00Z"))
+    assert tomorrow.catalog.models[1].prices is not None
     assert tomorrow.catalog.models[1].prices.input == Decimal("1.50")
     assert today.shard("alpha")[0].sha256 != tomorrow.shard("alpha")[0].sha256
 
 
-def test_correction_replaces_entire_tariff_and_expires():
+def test_correction_replaces_entire_tariff_and_expires() -> None:
     import json
     from datetime import date
 
@@ -292,6 +302,7 @@ def test_correction_replaces_entire_tariff_and_expires():
     old = example()
     old.discount = Decimal("0.5")
     old.cache_block_tokens = 100
+    assert old.prices is not None
     old.comparisons = [
         compare(
             old.prices,
@@ -300,6 +311,20 @@ def test_correction_replaces_entire_tariff_and_expires():
         )
     ]
     assert old.comparisons[0].differences
+    rates: list[dict[str, object]] = [
+        {
+            "modality": "text",
+            "direction": "input",
+            "quantity": 1000000,
+            "price": "1",
+        },
+        {
+            "modality": "text",
+            "direction": "output",
+            "quantity": 1000000,
+            "price": "2",
+        },
+    ]
     rule = {
         "provider": "alpha",
         "upstream_id": old.upstream_id,
@@ -309,20 +334,7 @@ def test_correction_replaces_entire_tariff_and_expires():
         "source": "https://alpha.example/prices",
         "reason": "Table update",
         "tariff": {
-            "rates": [
-                {
-                    "modality": "text",
-                    "direction": "input",
-                    "quantity": 1000000,
-                    "price": "1",
-                },
-                {
-                    "modality": "text",
-                    "direction": "output",
-                    "quantity": 1000000,
-                    "price": "2",
-                },
-            ],
+            "rates": rates,
             "multipliers": [{"when": {"batch": {"equals": True}}, "factor": "0.25"}],
         },
     }
@@ -330,16 +342,17 @@ def test_correction_replaces_entire_tariff_and_expires():
     new = corrected([old], blob, date(2027, 1, 28))[0]
     assert quote(new, batch=True, input_tokens=1000).total == Decimal("0.00025")
     assert corrected([old], blob, date(2027, 2, 1)) == [old]
+    assert new.tariff is not None
     assert not new.tariff.rates[0].cache
     assert new.discount is None and new.cache_block_tokens is None
     assert new.comparisons[0].differences == []
     assert old.comparisons[0].differences
-    rule["tariff"]["rates"][0]["source"] = "http://unreviewed.example"
+    rates[0]["source"] = "http://unreviewed.example"
     with pytest.raises(ValueError):
         corrected([old], json.dumps([rule]).encode(), date(2027, 1, 28))
 
 
-def test_standard_price_uses_non_batch_calendar_and_inclusive_tiers():
+def test_standard_price_uses_non_batch_calendar_and_inclusive_tiers() -> None:
     from catalog.services.schedule import schedule
 
     row = example(
@@ -363,8 +376,13 @@ def test_standard_price_uses_non_batch_calendar_and_inclusive_tiers():
         }
     )
     current = schedule([row], datetime.fromisoformat(TIME))[0][0]
-    assert current.prices.input == 1 and current.prices.tiers[0].above_tokens == 50000
-    assert current.prices.tiers[0].input == 2
+    assert current.prices is not None
+    assert row.prices is not None
+    assert (
+        current.prices.input == Decimal(1)
+        and current.prices.tiers[0].above_tokens == 50000
+    )
+    assert current.prices.tiers[0].input == Decimal(2)
     assert row.prices.tiers[0].above_tokens == 50000
     assert quote(row, input_tokens=50001, batch=True).total is None
 
@@ -381,22 +399,21 @@ def test_standard_price_uses_non_batch_calendar_and_inclusive_tiers():
         {"quality": {"in": [{}]}},
     ],
 )
-def test_bad_rules_are_rejected_before_snapshot_publication(condition):
-    from catalog.schemas.pricing import Multiplier
+def test_bad_rules_are_rejected_before_snapshot_publication(
+    condition: dict[str, object],
+) -> None:
 
     with pytest.raises(ValueError):
         Multiplier(when=condition, factor=Decimal("1.1"))
 
 
-def test_malformed_nested_factors_and_distinct_context_units():
-    from catalog.schemas.pricing import Multiplier
+def test_malformed_nested_factors_and_distinct_context_units() -> None:
 
-    for value in (-3, "NaN", {}, "not a number"):
+    values: list[object] = [-3, "NaN", {}, "not a number"]
+    for value in values:
+        factors: dict[str, object] = {"text": {"input": {"price": value}}}
         with pytest.raises(ValueError):
-            Multiplier(
-                when={"region": {"equals": "us"}},
-                factor={"text": {"input": {"price": value}}},
-            )
+            Multiplier(when={"region": {"equals": "us"}}, factor=factors)
     row = example(
         {
             "image": {
@@ -408,10 +425,10 @@ def test_malformed_nested_factors_and_distinct_context_units():
             }
         }
     )
-    assert quote(row, images=3, megapixels=4).total == 6
+    assert quote(row, images=3, megapixels=4).total == Decimal(6)
 
 
-def test_all_media_token_directions_count_towards_the_right_limit():
+def test_all_media_token_directions_count_towards_the_right_limit() -> None:
     model = example(
         {
             "video": {"input": {"price": "5"}, "output": {"price": "10"}},
@@ -427,7 +444,7 @@ def test_all_media_token_directions_count_towards_the_right_limit():
     assert quote(model, video_output_tokens=300).total is None
 
 
-def test_reject_unpublished_combinations_and_unmatched_any_branches():
+def test_reject_unpublished_combinations_and_unmatched_any_branches() -> None:
     table = example(
         {
             "text": {
@@ -462,14 +479,17 @@ def test_reject_unpublished_combinations_and_unmatched_any_branches():
     assert quote(table, input_tokens=100, region="us").total == Decimal("0.00005")
 
 
-def test_explicit_storage_uses_its_own_rate_even_when_free():
-    cache = {"read": "0.2", "storage": 3, "explicit": {"read": "0.1", "storage": 0}}
+def test_explicit_storage_uses_its_own_rate_even_when_free() -> None:
+    explicit = {"read": "0.1", "storage": 0}
+    cache = {"read": "0.2", "storage": 3, "explicit": explicit}
     model = example(
         {"text": {"input": {"price": 2, "cache": cache}, "output": {"price": 5}}}
     )
     assert quote(model, storage_token_hours=1000000).total == Decimal(3)
-    assert quote(model, storage_token_hours=1000000, explicit_cache=True).total == 0
-    del cache["explicit"]["storage"]
+    assert quote(
+        model, storage_token_hours=1000000, explicit_cache=True
+    ).total == Decimal(0)
+    del explicit["storage"]
     model = example(
         {"text": {"input": {"price": 2, "cache": cache}, "output": {"price": 5}}}
     )
@@ -478,7 +498,7 @@ def test_explicit_storage_uses_its_own_rate_even_when_free():
     ).total == Decimal(3)
 
 
-def test_current_context_tiers_replace_cache_even_when_the_new_table_is_empty():
+def test_current_context_tiers_replace_cache_even_when_the_new_table_is_empty() -> None:
     from catalog.services.schedule import schedule
 
     model = example(
@@ -501,8 +521,10 @@ def test_current_context_tiers_replace_cache_even_when_the_new_table_is_empty():
         }
     )
     current = schedule([model], datetime.fromisoformat(TIME))[0][0]
+    assert current.prices is not None
+    assert current.current_rates is not None
     assert current.prices.cache_read == Decimal("0.05")
-    assert current.prices.tiers[0].input == 1
+    assert current.prices.tiers[0].input == Decimal(1)
     assert current.prices.tiers[0].cache_read is None
     assert current.prices.tiers[0].cache_write is None
     assert current.current_rates[0].overrides[0].replace_cache

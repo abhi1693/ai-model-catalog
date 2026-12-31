@@ -283,6 +283,8 @@ void test("activity keeps deleted prices distinct from withdrawn listings", () =
     "per token",
   ])
     assert.ok(html.includes(text), text);
+  const named = render(<Activity items={[{ ...item, name: "Pro" }]} />);
+  assert.ok(named.includes("<code>example/lab/pro</code>"));
 });
 
 void test("search allowances stay attached to the corresponding billing period", () => {

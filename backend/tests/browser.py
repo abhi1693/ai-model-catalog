@@ -4,9 +4,11 @@ import asyncio
 import hashlib
 import json
 import os
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Unpack
 
 import httpx
 import uvicorn
@@ -16,18 +18,46 @@ from catalog.schemas.catalog import Catalog
 from catalog.services.history import History
 from catalog.sources import cerebras, openrouter
 from catalog.sources.models_dev import endpoints
+from catalog.sources.models_dev.parser import (
+    Capabilities,
+    ModelData,
+    ModelOptions,
+    ProtocolData,
+    ProviderData,
+)
 from catalog.sources.notices import anthropic, gemini, openai
 from tests.market import market
 from tests.notice_fixtures import CLAUDE, GOOGLE
 
 CHAT = "chat-completions"
 GPT_OSS = "openai/gpt-oss-120b"
-BATCH = {"when": {"batch": {"equals": True}}, "factor": 0.5}
+BATCH: dict[str, object] = {"when": {"batch": {"equals": True}}, "factor": 0.5}
 LARGE = {"context": {"gt": 272000}}
-OPENAI = {"base_url": "https://api.openai.com/v1", "sdk": {}}
+OPENAI = ProtocolData(base_url="https://api.openai.com/v1", sdk={})
 
 
-def model(key, name, *, kind="chat", vision=False, tools=True, output="text", **fields):
+def model(
+    key: str,
+    name: str,
+    *,
+    kind: str = "chat",
+    vision: bool = False,
+    tools: bool = True,
+    output: str = "text",
+    api: dict[str, ProtocolData] | None = None,
+    recommended_api: str = CHAT,
+    capabilities: Capabilities | None = None,
+    **fields: Unpack[ModelOptions],
+) -> ModelData:
+    if capabilities is None:
+        capabilities = Capabilities(
+            tools={"supported": tools},
+            reasoning={"supported": True, "effort": ["low", "high", "max"]},
+            structured_output=True,
+            temperature=True,
+        )
+    if api is None:
+        api = {CHAT: ProtocolData(base_url="https://example.org/v1", sdk={})}
     return {
         "id": key,
         "name": name,
@@ -38,19 +68,20 @@ def model(key, name, *, kind="chat", vision=False, tools=True, output="text", **
             "output": [output],
         },
         "limit": {"context": 131072, "output": 4096},
-        "capabilities": {
-            "tools": {"supported": tools},
-            "reasoning": {"supported": True, "effort": ["low", "high", "max"]},
-            "structured_output": True,
-            "temperature": True,
-        },
-        "recommended_api": CHAT,
-        "api": {CHAT: {"base_url": "https://example.org/v1", "sdk": {}}},
+        "capabilities": capabilities,
+        "recommended_api": recommended_api,
+        "api": api,
         **fields,
     }
 
 
-def provider(key, name, *models, doc="https://example.org/docs", env=()):
+def provider(
+    key: str,
+    name: str,
+    *models: ModelData,
+    doc: str = "https://example.org/docs",
+    env: Sequence[str] = (),
+) -> ProviderData:
     return {
         "id": key,
         "name": name,
@@ -60,7 +91,7 @@ def provider(key, name, *models, doc="https://example.org/docs", env=()):
     }
 
 
-def directory():
+def directory() -> dict[str, ProviderData]:
     sol = model(
         "gpt-6.2-sol",
         "GPT-6.2 Sol",
@@ -139,14 +170,14 @@ def directory():
         canonical_id=GPT_OSS,
         cost={"text": {"input": {"price": "0.35"}, "output": {"price": "0.75"}}},
         api={
-            CHAT: {
-                "base_url": "https://api.cerebras.ai/v1",
-                "sdk": {"aisdk": "@ai-sdk/cerebras"},
-                "capabilities": {
+            CHAT: ProtocolData(
+                base_url="https://api.cerebras.ai/v1",
+                sdk={"aisdk": "@ai-sdk/cerebras"},
+                capabilities={
                     "json_mode": True,
                     "tools": {"choice": ["auto", "none", "required", "tool"]},
                 },
-            }
+            )
         },
     )
     providers = [
@@ -225,19 +256,22 @@ def directory():
     return {item["id"]: item for item in providers}
 
 
-def index_entry(item):
+def index_entry(item: ProviderData) -> dict[str, object]:
     body = json.dumps(item).encode()
     models = item["models"]
     return {
-        **{key: item[key] for key in ("id", "name", "env", "doc")},
-        "types": sorted({model["type"] for model in models.values()}),
+        "id": item["id"],
+        "name": item["name"],
+        "env": item["env"],
+        "doc": item["doc"],
+        "types": sorted({row["type"] for row in models.values()}),
         "model_count": len(models),
         "bytes": len(body),
         "hash": hashlib.sha256(body).hexdigest()[:16],
     }
 
 
-def upstreams(*, previous=False):
+def upstreams(*, previous: bool = False) -> httpx.MockTransport:
     providers = directory()
     entries = {key: index_entry(item) for key, item in providers.items()}
     feeds = {
@@ -273,7 +307,10 @@ def upstreams(*, previous=False):
                 {
                     "id": "gpt-oss-120b",
                     "name": "OpenAI GPT OSS",
-                    "pricing": {"prompt": "0.00000035", "completion": "0.00000075"},
+                    "pricing": {
+                        "prompt": "0.0000005" if previous else "0.00000035",
+                        "completion": "0.00000075",
+                    },
                 },
             ]
         },
@@ -289,10 +326,7 @@ def upstreams(*, previous=False):
         },
     }
 
-    if previous:
-        feeds[cerebras.URL]["data"][1]["pricing"]["prompt"] = "0.0000005"
-
-    def respond(request):
+    def respond(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         if url == anthropic.feed.document_url:
             return httpx.Response(200, text=CLAUDE)
@@ -315,13 +349,13 @@ def upstreams(*, previous=False):
     return httpx.MockTransport(respond)
 
 
-def price_history(directory: Path) -> None:
+def price_history(snapshot_dir: Path) -> None:
     """Exercise both cursor sizes using verified, multi-field OpenRouter changes."""
-    history = History(directory)
+    history = History(snapshot_dir)
     for step in range(1, 23):
         record = {
             "id": "test/model-0",
-            "name": "Router 0",
+            "name": "test/model-0",
             "architecture": {"output_modalities": ["text"]},
             "pricing": {
                 "prompt": f"0.{step:06d}",

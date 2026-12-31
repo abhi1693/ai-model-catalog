@@ -1,9 +1,11 @@
 import asyncio
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 
 from catalog.schemas.catalog import Catalog, Source
+from catalog.schemas.pricing import Multiplier
 from catalog.services.discovery import select
 from catalog.services.merge import enrich
 from catalog.services.refresh import refresh
@@ -13,12 +15,14 @@ from tests.test_estimates import quote
 
 
 def test_reference_map_preserves_id_case_and_never_creates_or_prices_a_listing(
-    tmp_path,
-):
+    tmp_path: Path,
+) -> None:
     assert DEFAULT_SOURCES.comparisons
     (feed,) = DEFAULT_SOURCES.comparisons
 
-    async def source(client, path, direct):
+    async def source(
+        _client: httpx.AsyncClient, _path: Path, _direct: frozenset[str]
+    ) -> Catalog:
         url = "https://example.org/v1"
         rows = [
             listing("groq", "Groq", url, "lab/Test", tokens(Decimal(1), Decimal(5))),
@@ -37,7 +41,7 @@ def test_reference_map_preserves_id_case_and_never_creates_or_prices_a_listing(
         "output_cost_per_token": "0.000005",
     }
 
-    def fetch(data):
+    def fetch(data: object) -> Catalog:
         return asyncio.run(
             refresh(
                 tmp_path,
@@ -55,24 +59,30 @@ def test_reference_map_preserves_id_case_and_never_creates_or_prices_a_listing(
         }
     )
     direct, missing, unrelated = result.models
-    assert direct.upstream_id == "lab/Test" and direct.prices.input == 1
+    assert direct.prices is not None
+    assert direct.upstream_id == "lab/Test" and direct.prices.input == Decimal(1)
     (evidence,) = direct.comparisons
-    assert evidence.input == 0 and evidence.output == 5 and evidence.source == feed.url
+    assert (
+        evidence.input == Decimal(0)
+        and evidence.output == Decimal(5)
+        and evidence.source == feed.url
+    )
     assert evidence.differences == ["input"]
     assert missing.prices is None and not missing.has_rates and not missing.comparisons
     assert not unrelated.comparisons and len(select(result, [direct]).sources) == 2
-    stale = fetch({"groq/invalid": {**record, "output_cost_per_token": -1}})
-    assert stale.models[0].comparisons == direct.comparisons
-    assert next(s for s in stale.sources if s.url == feed.url).stale
-    assert quote(stale.models[0], input_tokens=1000).total == Decimal("0.001")
+    fallback = fetch({"groq/invalid": {**record, "output_cost_per_token": -1}})
+    assert fallback.models[0].comparisons == direct.comparisons
+    assert next(s for s in fallback.sources if s.url == feed.url).stale
+    assert quote(fallback.models[0], input_tokens=1000).total == Decimal("0.001")
 
 
-def test_direct_evidence_preserves_directory_metadata_and_independent_rules():
-    from catalog.schemas.pricing import Multiplier, Rate
+def test_direct_evidence_preserves_directory_metadata_and_independent_rules() -> None:
+    from catalog.schemas.pricing import Rate
     from catalog.sources.documents import openai
     from tests.documents import OPENAI
 
     (row,) = openai.parse(OPENAI.encode())
+    image_discount: dict[str, object] = {"image": Decimal("0.5")}
     other = listing(
         "openai",
         "OpenAI",
@@ -89,9 +99,7 @@ def test_direct_evidence_preserves_directory_metadata_and_independent_rules():
             ),
         ],
         multipliers=[
-            Multiplier(
-                when={"batch": {"equals": True}}, factor={"image": Decimal("0.5")}
-            )
+            Multiplier(when={"batch": {"equals": True}}, factor=image_discount)
         ],
         name="Detailed",
         status="preview",
@@ -103,16 +111,17 @@ def test_direct_evidence_preserves_directory_metadata_and_independent_rules():
         and model.status == "preview"
         and "image" in model.inputs
     )
-    assert model.price_source == row.source and model.prices.input == 1
+    assert model.prices is not None
+    assert model.price_source == row.source and model.prices.input == Decimal(1)
     assert model.comparisons[0].differences == ["input", "output"]
     assert quote(model, input_tokens=1000, batch=True, images=1).total == Decimal(
         "0.1005"
     )
-    assert other.prices.input == 9 and not other.comparisons
+    assert other.prices is not None
+    assert other.prices.input == Decimal(9) and not other.comparisons
 
 
-def test_use_an_intact_richer_table_when_a_basic_document_confirms_its_base_pair():
-    from catalog.schemas.pricing import Multiplier
+def test_retain_richer_rates_when_a_document_confirms_the_base_pair() -> None:
     from catalog.sources.documents import together
     from tests.documents import TOGETHER
 
@@ -136,8 +145,8 @@ def test_use_an_intact_richer_table_when_a_basic_document_confirms_its_base_pair
     assert quote(model, input_tokens=1000, region="us").total == Decimal("0.00195")
 
 
-def test_supplemental_charge_carries_only_factors_that_can_affect_it():
-    from catalog.schemas.pricing import Multiplier, Rate
+def test_supplemental_charge_carries_only_factors_that_can_affect_it() -> None:
+    from catalog.schemas.pricing import Rate
 
     direct = listing(
         "example",
@@ -146,6 +155,11 @@ def test_supplemental_charge_carries_only_factors_that_can_affect_it():
         "test",
         tokens(Decimal(2), Decimal(5)),
     )
+    batch: dict[str, object] = {
+        "text": "0.5",
+        "image": {"input": "0.25", "output": "0.75"},
+    }
+    fast: dict[str, object] = {"text": "2", "image": {"input": "1.5"}}
     extra = listing(
         "example",
         "Example",
@@ -174,15 +188,16 @@ def test_supplemental_charge_carries_only_factors_that_can_affect_it():
         multipliers=[
             Multiplier(
                 when={"batch": {"equals": True}},
-                factor={"text": "0.5", "image": {"input": "0.25", "output": "0.75"}},
+                factor=batch,
             ),
             Multiplier(
                 when={"service_tier": {"equals": "fast"}},
-                factor={"text": "2", "image": {"input": "1.5"}},
+                factor=fast,
             ),
         ],
     )
     model = enrich(direct, extra)
+    assert model.tariff is not None
     search, image = model.tariff.rates[-2:]
     assert not search.multipliers
     assert [r.factor for r in image.multipliers] == [
@@ -191,10 +206,12 @@ def test_supplemental_charge_carries_only_factors_that_can_affect_it():
     ]
     assert quote(model, images=1, batch=True, region="us").total == Decimal("0.15")
     assert quote(model, images=1, service_tier="fast").total is None
-    assert "text" in extra.tariff.multipliers[0].factor
+    assert extra.tariff is not None
+    factor = extra.tariff.multipliers[0].factor
+    assert isinstance(factor, dict) and "text" in factor
 
 
-def test_timed_rates_retain_the_standard_basis_for_price_comparisons():
+def test_timed_rates_retain_the_standard_basis_for_price_comparisons() -> None:
     from datetime import UTC, datetime
 
     from catalog.services.schedule import schedule
@@ -211,9 +228,10 @@ def test_timed_rates_retain_the_standard_basis_for_price_comparisons():
     )
     model = enrich(row, other, pricing_only=True)
     (active,), _ = schedule([model], datetime(2027, 1, 5, 2, tzinfo=UTC))
-    assert active.prices.input == 1 and active.prices.output == 4
-    assert (
-        active.comparison_basis.input == Decimal("0.5")
-        and active.comparison_basis.output == 2
-    )
+    assert active.prices is not None
+    assert active.comparison_basis is not None
+    assert active.prices.input == Decimal(1) and active.prices.output == Decimal(4)
+    assert active.comparison_basis.input == Decimal(
+        "0.5"
+    ) and active.comparison_basis.output == Decimal(2)
     assert active.comparisons[0].differences == []

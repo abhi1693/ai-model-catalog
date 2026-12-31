@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { chooseOption } from "./choices";
 import { getEstimateCostUrl, getListChangesUrl } from "../src/api/catalog";
 
 const sample = { provider: "openai", upstream_id: "example-a" };
@@ -24,7 +25,7 @@ test("inspect estimates, tier boundaries, comparison evidence and history by key
   await expect(result).toContainText("$0.551502");
   await page.getByRole("button", { name: "Cache and usage" }).click();
   await page.getByLabel("Cache write tokens").fill("500");
-  await page.getByLabel("Cache duration").selectOption("12h");
+  await chooseOption(page, "Cache duration", "12h");
   await page.getByRole("button", { name: "Calculate" }).click();
   await expect(result).toContainText("Partial estimate");
   await page.getByLabel("Batch processing").uncheck();
@@ -49,7 +50,7 @@ test("estimate on a narrow screen with a resolution variant and a routed provide
   await page.goto("/models/vercel/sample/render");
   await page.getByRole("button", { name: "Estimate cost" }).click();
   await page.getByLabel("Video seconds").fill("3");
-  await page.getByLabel("Resolution").selectOption("1080p");
+  await chooseOption(page, "Resolution", "1080p");
   await page.getByRole("button", { name: "Calculate" }).click();
   await expect(
     page.getByRole("region", { name: "Cost breakdown" }),
@@ -59,7 +60,7 @@ test("estimate on a narrow screen with a resolution variant and a routed provide
   ).toBeLessThanOrEqual(360);
   await page.goto("/models/huggingface/sample/rapid");
   await page.getByRole("button", { name: "Estimate cost" }).click();
-  await page.getByLabel("Route").selectOption("cloud");
+  await chooseOption(page, "Route", "cloud");
   await page.getByLabel("Uncached input tokens").fill("1000");
   await page.getByLabel("Output tokens", { exact: true }).fill("0");
   await page.getByRole("button", { name: "Calculate" }).click();
@@ -171,10 +172,8 @@ test("transcription options, realtime duration and video tokens have separate un
   await expect(result).toContainText("$0.03868");
   await open("tokens");
   await page.getByLabel("Billable video tokens").fill("5000");
-  await page.getByLabel("Resolution").selectOption("720p");
-  await page
-    .getByRole("combobox", { name: "Input video", exact: true })
-    .selectOption("true");
+  await chooseOption(page, "Resolution", "720p");
+  await chooseOption(page, "Input video", "Yes");
   await calculate.click();
   await expect(result).toContainText("$0.0215");
 });
@@ -325,10 +324,9 @@ test("clearing advanced inputs removes the time, duration and quantities from th
   await page.goto("/models/openai/example-a");
   await page.getByRole("button", { name: "Estimate cost" }).click();
   await page.getByRole("button", { name: "Cache and usage" }).click();
-  const duration = page.getByLabel("Cache duration");
   const at = page.getByLabel("Execution time (UTC)");
   const input = page.getByLabel("Uncached input tokens");
-  await duration.selectOption("12h");
+  await chooseOption(page, "Cache duration", "12h");
   await at.fill("2027-01-01T03:45");
   const calculate = page.getByRole("button", { name: "Calculate" });
   const endpoint = getEstimateCostUrl(sample).split("?")[0];
@@ -339,7 +337,7 @@ test("clearing advanced inputs removes the time, duration and quantities from th
   const params = new URL((await first).url()).searchParams;
   expect(params.get("cache_ttl")).toBe("12h");
   expect(params.get("at")).toBe("2027-01-01T03:45Z");
-  await duration.selectOption("");
+  await chooseOption(page, "Cache duration", "Default");
   await at.clear();
   await input.clear();
   const next = submitted();
@@ -354,15 +352,10 @@ test("clearing a required video variant explains why an estimate is unavailable"
 }) => {
   await page.goto("/models/vercel/sample/tokens");
   await page.getByRole("button", { name: "Estimate cost" }).click();
-  const resolution = page.getByLabel("Resolution");
-  const input = page.getByRole("combobox", {
-    name: "Input video",
-    exact: true,
-  });
-  await resolution.selectOption("720p");
-  await input.selectOption("false");
-  await resolution.selectOption("");
-  await input.selectOption("");
+  await chooseOption(page, "Resolution", "720p");
+  await chooseOption(page, "Input video", "No");
+  await chooseOption(page, "Resolution", "Choose");
+  await chooseOption(page, "Input video", "Choose");
   await page.getByRole("button", { name: "Calculate" }).click();
   await expect(
     page.getByRole("region", { name: "Cost breakdown" }),
@@ -412,9 +405,7 @@ test("video estimates use the selected mode and fractional megapixel-seconds", a
   await page.goto("/models/openrouter/lab/scale");
   await page.getByRole("button", { name: "Estimate cost" }).click();
   await page.getByLabel("Video megapixel-seconds").fill("2.5");
-  await page
-    .getByRole("combobox", { name: "Mode", exact: true })
-    .selectOption("creative");
+  await chooseOption(page, "Mode", "creative");
   await page.getByRole("button", { name: "Calculate" }).click();
   await expect(
     page.getByRole("region", { name: "Cost breakdown" }),

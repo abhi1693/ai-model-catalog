@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useRef, useState } from "react";
 import { nextPriceCheck } from "./expiry";
 import { useHydrated } from "../../ui/atoms/use-hydrated";
 import { Calculator, ChevronDown } from "lucide-react";
@@ -12,10 +12,25 @@ import {
   useEstimateCost,
 } from "../../api/catalog";
 import { Button } from "../../ui/atoms/button";
+import { Checkbox } from "../../ui/atoms/checkbox";
+import { ChoiceField } from "../../ui/molecules/choice-field";
+import { Skeleton } from "../../ui/atoms/skeleton";
+import { NumberField } from "../../ui/molecules/number-field";
 import { RetryMessage } from "../../ui/molecules/retry-message";
 import { billingUnit, key, label, price } from "../format";
 import { condition } from "../rules";
-import { choices, flags, switches, type Usage, usageFields } from "./usage";
+import {
+  choices,
+  flags,
+  type Numeric,
+  switches,
+  type Usage,
+  usageFields,
+} from "./usage";
+
+const DateTimeField = lazy(async () => ({
+  default: (await import("../../ui/molecules/date-time-field")).DateTimeField,
+}));
 
 function chargeName(line: Charge) {
   return line.unit === "song" ? "Songs" : label(line.component);
@@ -122,237 +137,228 @@ export function WorkloadEditor({
   const [usage, setUsage] = useState<Usage>(defaults);
   const [routes, setRoutes] = useState<Record<string, string>>({});
   const interactive = useHydrated();
-  const [showMore, setMore] = useState(false);
+  const [showMore, setMore] = useState<boolean>();
+  const advanced = useRef<HTMLFieldSetElement>(null);
   const [submitted, setSubmitted] = useState(false);
   const id = useId();
   function set<K extends keyof Usage>(name: K, value: Usage[K]) {
     setSubmitted(false);
     setUsage({ ...usage, [name]: value });
   }
-  function quantity(name: keyof Usage, title: string) {
+  function quantity(name: Numeric, title: string) {
     const measure = name.endsWith("_seconds") || name.endsWith("megapixels");
     return (
-      <label key={name}>
-        {title}
-        <input
-          type="number"
-          name={name}
-          min={name === "requests" ? 1 : 0}
-          required={!interactive || name === "requests"}
-          step={measure ? "any" : 1}
-          max={
-            name === "requests" ? 1000000 : measure ? 1000000000 : 1000000000000
-          }
-          inputMode={measure ? "decimal" : "numeric"}
-          value={usage[name]?.toString() ?? (interactive ? "" : 0)}
-          placeholder={
-            name === "context_tokens"
-              ? "Automatic"
-              : name.endsWith("_used")
-                ? "Unknown"
-                : "0"
-          }
-          onChange={(e) =>
-            set(
-              name,
-              e.target.value === "" ? undefined : e.target.valueAsNumber,
-            )
-          }
-        />
-      </label>
+      <NumberField
+        key={name}
+        name={name}
+        label={title}
+        min={name === "requests" ? 1 : 0}
+        max={
+          name === "requests" ? 1000000 : measure ? 1000000000 : 1000000000000
+        }
+        decimal={measure}
+        required={!interactive || name === "requests"}
+        value={usage[name] ?? (interactive ? undefined : 0)}
+        placeholder={
+          name === "context_tokens"
+            ? "Automatic"
+            : name.endsWith("_used")
+              ? "Unknown"
+              : "0"
+        }
+        onChange={(value) => set(name, value)}
+      />
     );
   }
-  return (
-    <>
-      <form
-        action={endpoint ? endpoint.origin + endpoint.pathname : undefined}
-        onSubmit={(event) => {
-          event.preventDefault();
-          setSubmitted(true);
-        }}
-        aria-label="Usage per request"
-      >
-        {Object.entries(listing).map(([name, value]) => (
-          <input key={name} type="hidden" name={name} value={value} />
-        ))}
-        {!perSong && (
-          <p>
-            Enter usage per request.
-            {extra.some(([field]) => field.endsWith("_tokens")) &&
-              " Count cached and reasoning tokens separately."}
-          </p>
-        )}
-        <div className="usage-fields">
-          {models
-            .filter((m) => m.routes?.length)
-            .map((m) => (
-              <label className="route-selector" key={key(m)}>
-                {models.length === 1 ? "Route" : m.name + " route"}
-                <select
-                  name="route"
-                  value={routes[key(m)] ?? ""}
-                  required={!m.tariff && !m.prices}
-                  onChange={(e) => {
-                    setSubmitted(false);
-                    setRoutes({ ...routes, [key(m)]: e.target.value });
-                  }}
-                >
-                  <option value="" disabled={!interactive}>
-                    {m.tariff || m.prices ? "Default" : "Select a route"}
-                  </option>
-                  {m.routes?.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.id}
-                      {!r.tariff ? " · Price unknown" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          {inputs.map(([name, title]) => quantity(name, title))}
-          {quantity("requests", perSong ? "Songs" : "Requests")}
-          {choices.map((name) => {
-            const options = dimensions.get(name);
-            if (!options?.size) return null;
-            const base =
-              name === "service_tier"
-                ? "standard"
-                : name === "region"
-                  ? "global"
-                  : name === "completion_window"
-                    ? "soonest"
-                    : "";
-            return (
-              <label key={name}>
-                {label(name)}
-                <select
-                  name={name}
-                  value={usage[name] ?? base}
-                  onChange={(e) => set(name, e.target.value || undefined)}
-                >
-                  <option value={base} disabled={!interactive && !base}>
-                    {base ? label(base) : "Choose"}
-                  </option>
-                  {[...options]
-                    .filter((o) => o !== base)
-                    .map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            );
-          })}
-          {flags
-            .filter((name) => dimensions.has(name))
-            .map((name) => (
-              <label key={name}>
-                {label(name)}
-                <select
-                  name={name}
-                  value={usage[name]?.toString() ?? ""}
-                  onChange={(e) =>
-                    set(
-                      name,
-                      e.target.value === ""
-                        ? undefined
-                        : e.target.value === "true",
-                    )
-                  }
-                >
-                  <option value="" disabled={!interactive}>
-                    Choose
-                  </option>
-                  <option value="true">Yes</option>
-                  <option value="false">No</option>
-                </select>
-              </label>
-            ))}
-        </div>
-        {switches
+  const form = (
+    <form
+      action={endpoint ? endpoint.origin + endpoint.pathname : undefined}
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSubmitted(true);
+      }}
+      aria-label="Usage per request"
+    >
+      {Object.entries(listing).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      {!perSong && (
+        <p>
+          Enter usage per request.
+          {extra.some(([field]) => field.endsWith("_tokens")) &&
+            " Count cached and reasoning tokens separately."}
+        </p>
+      )}
+      <div className="usage-fields">
+        {models.map((m) => {
+          if (!m.routes?.length) return null;
+          const hasDefault = !!(m.tariff || m.prices);
+          return (
+            <ChoiceField
+              className="route-selector"
+              key={key(m)}
+              label={models.length === 1 ? "Route" : m.name + " route"}
+              name="route"
+              value={routes[key(m)] ?? ""}
+              requiredMessage={hasDefault ? undefined : "Select a route."}
+              options={[
+                ["", hasDefault ? "Default" : "Select a route"],
+                ...m.routes.map((r): [string, string] => [
+                  r.id,
+                  r.id + (r.tariff ? "" : " · Price unknown"),
+                ]),
+              ]}
+              choose={(route) => {
+                setSubmitted(false);
+                setRoutes({ ...routes, [key(m)]: route });
+              }}
+            />
+          );
+        })}
+        {inputs.map(([name, title]) => quantity(name, title))}
+        {quantity("requests", perSong ? "Songs" : "Requests")}
+        {choices.map((name) => {
+          const options = dimensions.get(name);
+          if (!options?.size) return null;
+          const base =
+            name === "service_tier"
+              ? "standard"
+              : name === "region"
+                ? "global"
+                : name === "completion_window"
+                  ? "soonest"
+                  : "";
+          return (
+            <ChoiceField
+              key={name}
+              label={label(name)}
+              name={name}
+              value={usage[name] ?? base}
+              options={[
+                [base, base ? label(base) : "Choose"],
+                ...[...options]
+                  .filter((o) => o !== base)
+                  .map((option): [string, string] => [option, option]),
+              ]}
+              choose={(value) => set(name, value || undefined)}
+            />
+          );
+        })}
+        {flags
           .filter((name) => dimensions.has(name))
           .map((name) => (
-            <label className="usage-check" key={name}>
-              <input
-                type="checkbox"
-                name={name}
-                checked={usage[name] ?? false}
-                onChange={(e) => set(name, e.target.checked)}
-              />
-              {name === "batch" ? "Batch processing" : label(name)}
-            </label>
+            <ChoiceField
+              key={name}
+              label={label(name)}
+              name={name}
+              value={usage[name]?.toString() ?? ""}
+              options={[
+                ["", "Choose"],
+                ["true", "Yes"],
+                ["false", "No"],
+              ]}
+              choose={(value) =>
+                set(name, value === "" ? undefined : value === "true")
+              }
+            />
           ))}
-        {inputs.some(([key]) => key === "video_tokens") && (
-          <p>
-            Use the provider’s billed token count, including any video input and
-            minimum duration charge.
-          </p>
-        )}
-        {interactive ? (
-          <Button
-            className="usage-more"
-            aria-expanded={showMore}
-            aria-controls={id}
-            onClick={() => setMore(!showMore)}
-          >
-            {extra.length ? "Cache and usage" : "Execution time"}{" "}
-            <ChevronDown size={15} aria-hidden />
-          </Button>
-        ) : (
-          <p>
-            Calculate opens the estimate as JSON. Enter 0 for unused quantities.
-          </p>
-        )}
-        <fieldset hidden={!showMore} disabled={!showMore} id={id}>
-          <div className="usage-fields">
-            {extra.map(([name, title]) => quantity(name, title))}
-            {durations.length > 0 && (
-              <label>
-                Cache duration
-                <select
-                  value={usage.cache_ttl ?? ""}
-                  onChange={(e) =>
-                    set("cache_ttl", e.target.value || undefined)
-                  }
-                >
-                  <option value="">Default</option>
-                  {durations.map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <label>
-              Execution time (UTC)
-              <input
-                type="datetime-local"
-                value={usage.at?.slice(0, 16) ?? ""}
-                onChange={(e) =>
-                  set("at", e.target.value ? e.target.value + "Z" : undefined)
-                }
-              />
-            </label>
-          </div>
-          {explicit && (
-            <label className="usage-check">
-              <input
-                type="checkbox"
-                checked={usage.explicit_cache ?? false}
-                onChange={(e) => set("explicit_cache", e.target.checked)}
-              />
-              Use explicit cache
-            </label>
-          )}
-          <p>
-            Leave time blank for now. Estimates apply the published rules for
-            the selected time.
-          </p>
-        </fieldset>
-        <Button className="calculate" type="submit">
-          Calculate
+      </div>
+      {switches
+        .filter((name) => dimensions.has(name))
+        .map((name) => (
+          <Checkbox
+            key={name}
+            name={name}
+            checked={usage[name] ?? false}
+            label={name === "batch" ? "Batch processing" : label(name)}
+            onChange={(checked) => set(name, checked)}
+          />
+        ))}
+      {inputs.some(([key]) => key === "video_tokens") && (
+        <p>
+          Use the provider’s billed token count, including any video input and
+          minimum duration charge.
+        </p>
+      )}
+      {interactive ? (
+        <Button
+          className="usage-more"
+          aria-expanded={!!showMore}
+          aria-controls={id}
+          onClick={() => {
+            const invalid =
+              advanced.current?.querySelector<HTMLInputElement>(
+                "input:invalid",
+              );
+            if (invalid) invalid.reportValidity();
+            else setMore(!showMore);
+          }}
+        >
+          {extra.length ? "Cache and usage" : "Execution time"}{" "}
+          <ChevronDown size={15} aria-hidden />
         </Button>
-      </form>
+      ) : (
+        <p>
+          Calculate opens the estimate as JSON. Enter 0 for unused quantities.
+        </p>
+      )}
+      <fieldset ref={advanced} hidden={!showMore} disabled={!showMore} id={id}>
+        <div className="usage-fields">
+          {extra.map(([name, title]) => quantity(name, title))}
+          {durations.length > 0 && (
+            <ChoiceField
+              name="cache_ttl"
+              label="Cache duration"
+              value={usage.cache_ttl ?? ""}
+              options={[
+                ["", "Default"],
+                ...durations.map((value): [string, string] => [value, value]),
+              ]}
+              choose={(value) => set("cache_ttl", value || undefined)}
+            />
+          )}
+          {showMore !== undefined && (
+            <Suspense fallback={<Skeleton className="time-field" />}>
+              <DateTimeField
+                label="Execution time (UTC)"
+                onChange={(value) => set("at", value)}
+              />
+            </Suspense>
+          )}
+        </div>
+        {explicit && (
+          <Checkbox
+            name="explicit_cache"
+            label="Use explicit cache"
+            checked={usage.explicit_cache ?? false}
+            onChange={(checked) => set("explicit_cache", checked)}
+          />
+        )}
+        <p>
+          Leave time blank for now. Estimates apply the published rules for the
+          selected time.
+        </p>
+      </fieldset>
+      <Button className="calculate" type="submit">
+        Calculate
+      </Button>
+    </form>
+  );
+  return (
+    <>
+      {interactive ? (
+        <Suspense
+          fallback={
+            <div className="usage-loading" role="status">
+              Loading estimate options…
+            </div>
+          }
+        >
+          {form}
+        </Suspense>
+      ) : (
+        form
+      )}
       {submitted && (
         <section
           className="cost-results"

@@ -14,17 +14,34 @@ import {
   getGetChangesRssUrl,
   getListChangesUrl,
   type Offering,
+  type PriceEvidence,
+  type Rate,
   type Source,
 } from "../../api/catalog";
 import { Disclosure } from "../../ui/molecules/disclosure";
 import { PriceHistory } from "./price-history";
 import { timestamp } from "../changes/activity";
-import { label, minimumUnit, missingRates, price } from "../format";
+import {
+  label,
+  minimumUnit,
+  missingRates,
+  price,
+  rateLabel,
+  rateUnit,
+} from "../format";
 import { ruleLabel, weeklySchedule } from "./condition-labels";
 import { charges } from "../rules";
 import { WorkloadEditor } from "./calculator";
 
-function SourceLink({ url, sources }: { url: string; sources: Source[] }) {
+function SourceLink({
+  url,
+  sources,
+  additional,
+}: {
+  url: string;
+  sources: Source[];
+  additional?: Rate[];
+}) {
   const source = sources.find((s) => s.url === url);
   return (
     <div className="source-check">
@@ -42,6 +59,17 @@ function SourceLink({ url, sources }: { url: string; sources: Source[] }) {
       {source?.checked_at && (
         <span>Checked {timestamp(source.checked_at)}</span>
       )}
+      {additional?.map((rate) => (
+        <span
+          className="source-charge"
+          key={[rate.modality, rate.direction, rate.unit].join("/")}
+        >
+          {rate.direction === "request" && rate.modality !== "request"
+            ? label(rate.modality)
+            : rateLabel(rate)}{" "}
+          · {price(rate.price)} per {rateUnit(rate)}
+        </span>
+      ))}
     </div>
   );
 }
@@ -125,18 +153,38 @@ export function RateNotes({
 
 type OfferingSources = { model: Offering; sources: Source[] };
 
+type SourceRow = {
+  url: string;
+  comparison?: PriceEvidence;
+  additional: Rate[];
+};
+
+function sourceRows(model: Offering) {
+  const rows = new Map<string, SourceRow>();
+  function row(url: string) {
+    const entry: SourceRow = rows.get(url) ?? { url, additional: [] };
+    rows.set(url, entry);
+    return entry;
+  }
+  if (model.price_source) row(model.price_source);
+  for (const comparison of model.comparisons ?? [])
+    row(comparison.source).comparison = comparison;
+  for (const rate of model.tariff?.rates ?? [])
+    if (rate.source) row(rate.source).additional.push(rate);
+  return [...rows.values()];
+}
+
 function Comparison({
   model,
   sources,
-  additional,
-}: OfferingSources & { additional: string[] }) {
+  rows,
+}: OfferingSources & { rows: SourceRow[] }) {
   const url = model.price_source;
   const reference = sources.find((source) => source.url === url);
-  const rows = model.comparisons ?? [];
   const base = model.comparison_basis ?? model.prices;
   return (
     <div className="price-comparison">
-      {base && url && rows.length > 0 ? (
+      {base && url && model.comparisons?.length ? (
         <div className="pricing">
           <table aria-label="Price comparison">
             <caption>
@@ -153,48 +201,38 @@ function Comparison({
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <th scope="row">
-                  <SourceLink url={url} sources={sources} />
-                </th>
-                <td>{price(base.input)}</td>
-                <td>{price(base.output)}</td>
-                <td>{price(base.cache_read)}</td>
-              </tr>
-              {rows.map((row) => (
-                <tr key={row.source}>
-                  <th scope="row">
-                    <SourceLink url={row.source} sources={sources} />
-                  </th>
-                  {(["input", "output", "cache_read"] as const).map((k) => (
-                    <td
-                      key={k}
-                      className={
-                        row.differences.includes(k) ? "price-conflict" : ""
-                      }
-                    >
-                      {price(row[k])}
-                      {row.differences.includes(k) && (
-                        <AlertTriangle
-                          size={13}
-                          aria-label={"Different " + label(k)}
-                        />
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {rows.map((row) => {
+                const amounts = row.url === url ? base : row.comparison;
+                return (
+                  <tr key={row.url}>
+                    <th scope="row">
+                      <SourceLink {...row} sources={sources} />
+                    </th>
+                    {(["input", "output", "cache_read"] as const).map((k) => {
+                      const differs = row.comparison?.differences.includes(k);
+                      return (
+                        <td key={k} className={differs ? "price-conflict" : ""}>
+                          {price(amounts?.[k])}
+                          {differs && (
+                            <AlertTriangle
+                              size={13}
+                              aria-label={"Different " + label(k)}
+                            />
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       ) : (
-        url && <SourceLink url={url} sources={sources} />
+        rows.map((row) => (
+          <SourceLink key={row.url} {...row} sources={sources} />
+        ))
       )}
-      {additional.map((link) => (
-        <div key={link}>
-          Additional charges <SourceLink url={link} sources={sources} />
-        </div>
-      ))}
     </div>
   );
 }
@@ -222,13 +260,9 @@ export function PriceSources({
 }: OfferingSources & { api: string }) {
   const group = useId();
   if (m.access === "oauth_plan") return null;
-  const additional = Array.from(
-    new Set(m.tariff?.rates.flatMap((r) => (r.source ? [r.source] : []))),
-  );
-  const comparisons = m.comparisons ?? [];
+  const rows = sourceRows(m);
+  const count = rows.length;
   const primary = sources.find((s) => s.url === m.price_source);
-  const count =
-    Number(!!m.price_source) + additional.length + comparisons.length;
   const conflicts = conflictingSources(m, sources);
   const filters = { provider: m.provider, upstream_id: m.upstream_id };
   return (
@@ -236,6 +270,7 @@ export function PriceSources({
       <div className="price-actions">
         {(m.has_rates || m.prices) && (
           <Disclosure
+            defer
             group={group}
             title={
               <>
@@ -260,7 +295,7 @@ export function PriceSources({
                     className="price-conflict"
                     aria-hidden
                   />
-                ) : comparisons.length ? (
+                ) : m.comparisons?.length ? (
                   <Check size={15} className="price-verified" aria-hidden />
                 ) : (
                   <Layers size={15} aria-hidden />
@@ -269,7 +304,7 @@ export function PriceSources({
               </>
             }
           >
-            <Comparison model={m} sources={sources} additional={additional} />
+            <Comparison model={m} sources={sources} rows={rows} />
           </Disclosure>
         )}
         {!!m.routes?.length && (

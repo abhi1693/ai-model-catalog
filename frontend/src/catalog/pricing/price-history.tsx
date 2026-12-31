@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Rss } from "lucide-react";
 import {
   type Change,
@@ -131,8 +131,6 @@ function Groups({
 
 function Update({ item }: { item: Change }) {
   const [all, setAll] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const id = useId();
   const prices = item.details.filter((d) => d.kind === "price");
   const other = item.details.filter((d) => d.kind !== "price");
   const visible = all ? prices : prices.slice(0, preview);
@@ -165,21 +163,7 @@ function Update({ item }: { item: Change }) {
           <ChevronDown size={14} aria-hidden />
         </Button>
       )}
-      {other.length > 0 && (
-        <>
-          <Button
-            aria-expanded={expanded}
-            aria-controls={id}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {other.length} other {other.length === 1 ? "change" : "changes"}
-            <ChevronDown size={14} aria-hidden />
-          </Button>
-          <div id={id} hidden={!expanded}>
-            <Details rows={other} />
-          </div>
-        </>
-      )}
+      {other.length > 0 && <Details rows={other} />}
     </div>
   );
 }

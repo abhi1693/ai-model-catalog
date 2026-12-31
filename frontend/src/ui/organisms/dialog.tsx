@@ -1,5 +1,6 @@
 "use client";
 import { type ReactNode, useEffect, useRef } from "react";
+import { PopupContainer } from "../atoms/popup-container";
 
 type Props = {
   children: ReactNode;
@@ -38,7 +39,7 @@ export function Dialog({
       onCancel={onClose}
       closedby="any"
     >
-      {children}
+      <PopupContainer value={ref}>{children}</PopupContainer>
     </dialog>
   );
 }

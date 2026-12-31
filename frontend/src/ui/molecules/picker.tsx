@@ -1,7 +1,8 @@
 "use client";
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 import { Select } from "@base-ui/react/select";
 import { Check, ChevronDown, type LucideIcon, Search } from "lucide-react";
+import { PopupContainer } from "../atoms/popup-container";
 
 type Props<T extends string> = {
   name: string;
@@ -10,6 +11,12 @@ type Props<T extends string> = {
   search?: { label: string; empty: string };
   renderIcon?: (value: T) => ReactNode;
   caption?: string;
+  field?: {
+    id: string;
+    name: string;
+    required?: boolean;
+    invalid?: boolean;
+  };
 } & (
   | { multiple: true; value: T[]; choose: (selected: T[]) => void }
   | { multiple?: false; value: T; choose: (selected: T) => void }
@@ -17,10 +24,19 @@ type Props<T extends string> = {
 
 export function Picker<T extends string>(props: Props<T>) {
   const { name, icon: Icon, options, search, renderIcon } = props;
+  const container = useContext(PopupContainer);
   const items = options.map(([value, label]) => ({ value, label }));
   const parts = (
     <>
-      <Select.Trigger aria-label={name} className="picker">
+      <Select.Trigger
+        id={props.field?.id}
+        aria-label={name}
+        aria-invalid={props.field?.invalid || undefined}
+        aria-describedby={
+          props.field?.invalid ? props.field.id + "-error" : undefined
+        }
+        className="picker"
+      >
         {Icon && <Icon size={16} />}
         {props.multiple ? (
           <span className="picker-value">
@@ -34,7 +50,7 @@ export function Picker<T extends string>(props: Props<T>) {
           <ChevronDown size={15} />
         </Select.Icon>
       </Select.Trigger>
-      <Select.Portal>
+      <Select.Portal container={container}>
         <Select.Positioner
           className="picker-layer"
           sideOffset={6}
@@ -92,6 +108,8 @@ export function Picker<T extends string>(props: Props<T>) {
     );
   const field = (
     <Select.Root
+      name={props.field?.name}
+      required={props.field?.required}
       value={props.value}
       modal={false}
       items={items}

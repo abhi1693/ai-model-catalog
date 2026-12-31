@@ -127,7 +127,7 @@ def offering(info: ProviderInfo, model: ModelData) -> Offering:
     if model["recommended_api"] not in model["api"]:
         raise ValueError("Unknown recommended API")
     phase = model.get("status")
-    status: Status = "preview" if phase in {"alpha", "beta"} else "listed"
+    status: Status = "preview" if phase in {"alpha", "beta"} else "active"
     if phase == "deprecated":
         status = "deprecated"
     # Subscription credits and zero placeholders are not a per-token API tariff.

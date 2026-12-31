@@ -87,6 +87,7 @@ def test_deprecated_and_missing_prices() -> None:
     old, new = records
     assert old.status == "deprecated" and old.prices is None and old.context is None
     assert old.parameters == {"temperature": False}
+    assert new.status == "active"
     assert new.capabilities["tools"]
     assert new.prices is not None
     assert new.prices.input == Decimal(0) and new.prices.output == Decimal(2)

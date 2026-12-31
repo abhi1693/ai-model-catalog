@@ -295,7 +295,7 @@ def parse(data: ModelList[Model]) -> list[Offering]:
                 prices=token_prices(tariff.rates) if tariff else None,
                 price_source=URL if tariff else None,
                 source=URL,
-                status="deprecated" if retirement else "listed",
+                status="deprecated" if retirement else "active",
                 retirement=date.fromisoformat(retirement) if retirement else None,
                 notice_source=URL if retirement else None,
             )

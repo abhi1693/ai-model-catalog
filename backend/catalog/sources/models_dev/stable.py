@@ -187,7 +187,7 @@ def parse(
                 ),
                 [],
             )
-            status: Status = "listed"
+            status: Status = "active"
             if item.get("status") == "deprecated":
                 status = "deprecated"
             elif item.get("status") in ("alpha", "beta"):

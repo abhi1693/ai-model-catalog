@@ -960,7 +960,6 @@
           "anyOf": [
             {
               "enum": [
-                "listed",
                 "active",
                 "preview",
                 "deprecated",

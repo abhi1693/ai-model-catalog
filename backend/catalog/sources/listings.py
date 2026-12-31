@@ -57,7 +57,7 @@ def listing(
     *,
     name: str | None = None,
     kind: str = "chat",
-    status: Status = "listed",
+    status: Status = "active",
     multipliers: list[Multiplier] | None = None,
     notes: list[str] | None = None,
     **fields: Unpack[ListingFields],

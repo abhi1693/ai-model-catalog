@@ -148,6 +148,14 @@ def test_public_snapshots_and_provider_isolation(
             (provider, key) for provider, keys in expected.items() for key in keys
         )
         assert all(not source["stale"] for source in payload["sources"])
+        active = client.get("/v1/browse?status=active&limit=50").json()
+        assert "active" in active["statuses"] and "listed" not in active["statuses"]
+        assert {m["status"] for m in active["models"]} == {"active"}
+        assert {"cerebras", "openrouter", "vercel"} <= {
+            m["provider"] for m in active["models"]
+        }
+        assert client.get("/v1/browse?status=listed").status_code == 422
+        assert client.get("/v1/search?status=listed").status_code == 422
         models = client.get("/v1/providers/cerebras.json").json()["models"]
         assert len(models) == 1
         assert Decimal(models[0]["prices"]["input"]) == Decimal("0.19")

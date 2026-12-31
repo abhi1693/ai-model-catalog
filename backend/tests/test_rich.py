@@ -203,6 +203,7 @@ def test_v2_types_opt_in_and_advanced_filters(remote: Remote) -> None:
         doc = c.get("/v1/catalog.json")
         assert doc.status_code == 200, doc.text[:100]
         assert {m["provider"] for m in doc.json()["models"]} == {"alpha", "special"}
+        assert c.get("/v1/search?status=active").json()["total"] == 2
         models = c.get(
             "/v1/catalog.json?include=openai-codex,unknown&include=openai-codex&type=chat"
         ).json()["models"]

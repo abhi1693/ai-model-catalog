@@ -13,7 +13,7 @@ export function model(fields: Partial<Offering> = {}): Offering {
     provider_name: provider.name,
     upstream_id: "lab/pro",
     name: "Pro",
-    status: "listed",
+    status: "active",
     source: provider.url,
     ...fields,
   };

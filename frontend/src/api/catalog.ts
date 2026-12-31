@@ -148,7 +148,6 @@ export type BrowsePageStatusesItem =
   (typeof BrowsePageStatusesItem)[keyof typeof BrowsePageStatusesItem];
 
 export const BrowsePageStatusesItem = {
-  listed: "listed",
   active: "active",
   preview: "preview",
   deprecated: "deprecated",
@@ -403,7 +402,6 @@ export type OfferingStatus =
   (typeof OfferingStatus)[keyof typeof OfferingStatus];
 
 export const OfferingStatus = {
-  listed: "listed",
   active: "active",
   preview: "preview",
   deprecated: "deprecated",
@@ -562,7 +560,6 @@ export type ChangeStateStatus =
   (typeof ChangeStateStatus)[keyof typeof ChangeStateStatus];
 
 export const ChangeStateStatus = {
-  listed: "listed",
   active: "active",
   preview: "preview",
   deprecated: "deprecated",
@@ -730,7 +727,6 @@ export const SummaryAccess = {
 export type SummaryStatus = (typeof SummaryStatus)[keyof typeof SummaryStatus];
 
 export const SummaryStatus = {
-  listed: "listed",
   active: "active",
   preview: "preview",
   deprecated: "deprecated",
@@ -768,7 +764,6 @@ export type ReplacementInfoStatus =
   (typeof ReplacementInfoStatus)[keyof typeof ReplacementInfoStatus];
 
 export const ReplacementInfoStatus = {
-  listed: "listed",
   active: "active",
   preview: "preview",
   deprecated: "deprecated",
@@ -830,7 +825,6 @@ export type BrowseCatalogStatus =
   (typeof BrowseCatalogStatus)[keyof typeof BrowseCatalogStatus] | null;
 
 export const BrowseCatalogStatus = {
-  listed: "listed",
   active: "active",
   preview: "preview",
   deprecated: "deprecated",
@@ -1224,7 +1218,6 @@ export type SearchModelsStatus =
   (typeof SearchModelsStatus)[keyof typeof SearchModelsStatus] | null;
 
 export const SearchModelsStatus = {
-  listed: "listed",
   active: "active",
   preview: "preview",
   deprecated: "deprecated",

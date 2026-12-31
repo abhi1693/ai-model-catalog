@@ -17,7 +17,7 @@ from .pricing import (
 )
 
 Access = Literal["api", "oauth_plan"]
-Status = Literal["listed", "active", "preview", "deprecated", "retired", "missing"]
+Status = Literal["active", "preview", "deprecated", "retired", "missing"]
 
 
 class Protocol(Record):

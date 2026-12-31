@@ -17,7 +17,7 @@ function listing(override: RateOverride): Offering {
     provider: "sample",
     provider_name: "Sample",
     source: "https://example.org",
-    status: "listed",
+    status: "active",
     tariff: { rates: [input] },
   };
 }

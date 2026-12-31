@@ -23,7 +23,7 @@ def sample(
     key: str = "a/B",
     *,
     name: str | None = None,
-    status: Status = "listed",
+    status: Status = "active",
     **fields: Unpack[ListingFields],
 ) -> Offering:
     return listing(
@@ -79,6 +79,7 @@ def test_history_establishes_a_baseline_once_and_preserves_exact_prices(
     assert after.prices.input == Decimal("1.23")
     first = store.read(ChangeQuery(limit=1))
     assert first.has_more and first.items[0].kinds == ["listed"]
+    assert first.items[0].details[0].after == "Active"
     rest = store.read(ChangeQuery(before=first.items[0].id))
     assert len(rest.items) == 1 and not rest.has_more
     assert not store.read(ChangeQuery(after=first.latest_id)).items

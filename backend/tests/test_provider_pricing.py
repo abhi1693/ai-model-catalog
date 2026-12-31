@@ -497,7 +497,7 @@ def test_deepinfra_notices_mark_exact_directory_id_from_the_same_snapshot(
         new, old = catalog.models
         assert old.status == "deprecated" and old.replacements == ["new"]
         assert not old.retirement and old.notice_source == feed.url
-        assert new.status == "listed"
+        assert new.status == "active"
 
 
 def test_price_floor_in_preview_retains_its_variant_requirement() -> None:

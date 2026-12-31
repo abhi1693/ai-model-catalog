@@ -291,7 +291,6 @@
           "statuses": {
             "items": {
               "enum": [
-                "listed",
                 "active",
                 "preview",
                 "deprecated",
@@ -839,7 +838,6 @@
           },
           "status": {
             "enum": [
-              "listed",
               "active",
               "preview",
               "deprecated",
@@ -1951,7 +1949,6 @@
           },
           "status": {
             "enum": [
-              "listed",
               "active",
               "preview",
               "deprecated",
@@ -2793,7 +2790,6 @@
           },
           "status": {
             "enum": [
-              "listed",
               "active",
               "preview",
               "deprecated",
@@ -3051,7 +3047,6 @@
           },
           "status": {
             "enum": [
-              "listed",
               "active",
               "preview",
               "deprecated",
@@ -3248,7 +3243,6 @@
               "anyOf": [
                 {
                   "enum": [
-                    "listed",
                     "active",
                     "preview",
                     "deprecated",
@@ -5576,7 +5570,6 @@
               "anyOf": [
                 {
                   "enum": [
-                    "listed",
                     "active",
                     "preview",
                     "deprecated",

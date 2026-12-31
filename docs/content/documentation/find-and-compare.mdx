@@ -64,6 +64,8 @@ Read `results` for compact matches. If `has_more` is true, add `offset=5` to rea
 
 Repeat `capability` or `parameter` to require every selection. Use `type=chat,image` to include either model type. Sort on `Model`, `Provider`, `Input`, `Output`, `Context` or `Status` with optional `descending=true`.
 
+Select **Active** in the status filter or add `status=active` to a search or browse request. Check the [model status](./retirements.mdx#check-a-notice) before choosing a provider.
+
 ## Subscription listings
 
 The default list covers API access. To include subscription channels, use `include=openai-codex,openai-chatgpt,google-ai-plan` or a subset of these IDs. An exact provider lookup also opts in to that channel. A listing with `access=oauth_plan` has no per-token API tariff.

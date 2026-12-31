@@ -139,7 +139,7 @@ test("detail prices occupy one row, including cache reads", async ({
         upstream_id: "example",
         provider: "openai",
         provider_name: "OpenAI",
-        status: "listed",
+        status: "active",
         source: "https://models.dev/api.json",
         prices: { input: "2.5", output: "10", cache_read: "1.25" },
       },
@@ -190,7 +190,7 @@ test("model identity fits in a compact header without repeating the ID", async (
   const dialog = page.getByRole("dialog");
   const identity = dialog.getByRole("group", { name: "Model identity" });
   await expect(identity).toContainText("OpenAI");
-  await expect(identity).toContainText("Listed");
+  await expect(identity).toContainText("Active");
   await expect(identity).toContainText("openai/gpt-6.3-astra-healthcare");
   expect(
     await identity.evaluate((el) => el.getBoundingClientRect().height),
@@ -236,7 +236,7 @@ test("only supported capabilities and parameters appear, without empty headings"
         upstream_id: "partial",
         provider: "openai",
         provider_name: "OpenAI",
-        status: "listed",
+        status: "active",
         source: "https://models.dev/api.json",
         parameters: { temperature: false, seed: true, topP: true, top_k: true },
         capabilities: { tools: true, vision: false },
@@ -246,7 +246,7 @@ test("only supported capabilities and parameters appear, without empty headings"
         upstream_id: "unknown",
         provider: "openai",
         provider_name: "OpenAI",
-        status: "listed",
+        status: "active",
         source: "https://models.dev/api.json",
         parameters: { temperature: false },
       },

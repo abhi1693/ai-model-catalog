@@ -736,3 +736,40 @@ test("the table loads only the requested page with filtering and sorting on the 
   ).toHaveCount(0);
   expect(urls).not.toContain(getGetCatalogUrl());
 });
+
+test("a browser search logs the API request ID without the search term", async ({
+  page,
+}) => {
+  const term = "test-query-console-redaction";
+  const messages: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("api.request")) messages.push(message.text());
+  });
+  await page.goto("/");
+  const browse = getBrowseCatalogUrl();
+  const pending = page.waitForResponse((candidate) => {
+    const request = new URL(candidate.url());
+    return (
+      request.pathname === browse && request.searchParams.get("q") === term
+    );
+  });
+  await page.getByRole("searchbox").fill(term);
+  const response = await pending;
+  expect(response.status()).toBe(200);
+  const id = response.headers()["x-request-id"];
+  expect(id).toMatch(/^[0-9a-f]{32}$/);
+  await expect(page.getByText("No matching models")).toBeVisible();
+  const level = await page.locator("html").getAttribute("data-log-level");
+  if (level === "INFO" || level === "DEBUG") {
+    await expect
+      .poll(() =>
+        messages.some(
+          (message) => message.includes(id) && message.includes("browser"),
+        ),
+      )
+      .toBe(true);
+  } else {
+    expect(messages.join(" ")).not.toContain(id);
+  }
+  expect(messages.join(" ")).not.toContain(term);
+});

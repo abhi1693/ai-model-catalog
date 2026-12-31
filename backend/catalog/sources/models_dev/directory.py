@@ -11,7 +11,7 @@ import httpx
 
 from ...schemas.catalog import Source
 from ..cache import FETCH_ERRORS, recheck, save, stored_payload
-from ..diagnostics import get, sync_failed
+from ..diagnostics import get, sync_checked, sync_failed, sync_started
 from .endpoints import BASE, CATALOG, INCLUDE, INDEX
 from .parser import ProviderData, block, provider_id
 from .schemas import (
@@ -79,6 +79,7 @@ async def load_cached() -> Directory | None:
 async def refresh_directory(
     client: httpx.AsyncClient,
 ) -> tuple[Source, Directory] | None:
+    started = sync_started("Models.dev")
     cached = await load_cached()
     try:
         headers = {"If-None-Match": cached.etag} if cached and cached.etag else {}
@@ -128,12 +129,14 @@ async def refresh_directory(
                 blocks=blocks,
             )
             await save("directory", "index", snapshot)
+        sync_checked("Models.dev", response.status_code, started)
         stale = False
     except FETCH_ERRORS as error:
         sync_failed(
             "Models.dev" if cached else "Models.dev index",
             error,
             "cache" if cached else "stable_feed",
+            started,
         )
         if not cached:
             return None

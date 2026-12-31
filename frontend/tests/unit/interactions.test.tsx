@@ -12,6 +12,7 @@ import {
   type Estimate,
   getEstimateCostQueryKey,
   getListChangesQueryKey,
+  listChanges,
 } from "../../src/api/catalog";
 import { Changes } from "../../src/catalog/changes/changes";
 import { WorkloadEditor } from "../../src/catalog/pricing/calculator";
@@ -537,4 +538,16 @@ void test("the estimator keeps a chosen UTC time when the advanced fields are co
   fireEvent.click(more);
   assert.equal(time.value, "2027-04-30 09:00");
   assert.equal(time.getAttribute("aria-invalid"), null);
+});
+
+void test("a missing browser API origin produces a safe diagnostic", async (context) => {
+  const errors = context.mock.method(console, "error", () => {});
+  await assert.rejects(
+    listChanges({ provider: "private-provider" }),
+    /Missing catalog API origin/,
+  );
+  const message = String(errors.mock.calls[0]?.arguments[0]);
+  assert.match(message, /"outcome":"missing_origin"/);
+  assert.match(message, /"runtime":"browser"/);
+  assert.doesNotMatch(message, /private-/);
 });

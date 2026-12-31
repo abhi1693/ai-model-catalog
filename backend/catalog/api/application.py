@@ -4,14 +4,16 @@ import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, nullcontext, suppress
 from datetime import UTC, datetime
+from time import monotonic
 from typing import Annotated
 from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from sqlalchemy.exc import SQLAlchemyError
-from starlette.types import Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
+from ..console import console, correlate, elapsed_ms, log
 from ..database import close_database
 from ..schemas.catalog import Catalog, ModelMetadata, ReplacementInfo
 from ..schemas.changes import ChangeFilters, ChangePage, ChangeQuery
@@ -77,6 +79,35 @@ class RevisionChecks:
 
 
 async def collect(service: FastAPI) -> None:
+    with correlate("refresh_id"):
+        started = monotonic()
+        log("refresh.started")
+        try:
+            current = await refresh_catalog(service)
+        except asyncio.CancelledError:
+            log("refresh.cancelled", duration_ms=elapsed_ms(started))
+            raise
+        except Exception as exc:
+            log(
+                "refresh.failed",
+                level=logging.ERROR,
+                reason=task_reason(exc),
+                duration_ms=elapsed_ms(started),
+            )
+            if not isinstance(exc, SQLAlchemyError | ValueError | HTTPException):
+                raise
+        else:
+            log(
+                "refresh.finished",
+                listings=len(current.catalog.models),
+                sources=len(current.catalog.sources),
+                stale_sources=sum(source.stale for source in current.catalog.sources),
+                history_available=service.state.history is not None,
+                duration_ms=elapsed_ms(started),
+            )
+
+
+async def refresh_catalog(service: FastAPI) -> Publication:
     telemetry = active(service)
     try:
         with telemetry.task("refresh") if telemetry else nullcontext():
@@ -90,16 +121,18 @@ async def collect(service: FastAPI) -> None:
             del collected
             current = await publication()
     except (SQLAlchemyError, ValueError):
-        logging.getLogger(__name__).warning("Catalog database unavailable")
         if telemetry:
             telemetry.ready.set(0)
-    except HTTPException as exc:
+        raise
+    except HTTPException:
         service.state.history = None
-        logging.getLogger(__name__).warning("Catalog unavailable (%s)", exc.detail)
-    else:
-        service.state.history = await record_history(current, telemetry)
+        if telemetry:
+            telemetry.history.set(0)
+        raise
+    service.state.history = await record_history(current, telemetry)
     if telemetry:
         telemetry.history.set(int(service.state.history is not None))
+    return current
 
 
 async def record_history(
@@ -111,8 +144,11 @@ async def record_history(
             await history.record(current.catalog, current.started)
             return history
     except (OSError, ValueError, SQLAlchemyError) as exc:
-        logging.getLogger(__name__).warning(
-            "Change history unavailable (%s)", type(exc).__name__
+        log(
+            "history.failed",
+            level=logging.ERROR,
+            action="record",
+            reason=task_reason(exc),
         )
         return None
 
@@ -125,6 +161,12 @@ async def changes(query: ChangeQuery) -> ChangePage:
     try:
         page = await history.read(query)
     except (SQLAlchemyError, ValueError, OSError) as exc:
+        log(
+            "history.failed",
+            level=logging.ERROR,
+            action="read",
+            reason=task_reason(exc),
+        )
         if telemetry:
             telemetry.history.set(0)
         raise HTTPException(503, "Change history unavailable") from exc
@@ -139,22 +181,27 @@ async def update(service: FastAPI) -> None:
         # A failed run must not terminate the scheduler. Cancellation still propagates.
         (result,) = await asyncio.gather(collect(service), return_exceptions=True)
         if isinstance(result, Exception):
-            logging.getLogger(__name__).error(
-                "Scheduled catalog update failed (%s)", task_reason(result)
-            )
+            log("refresh.retry_scheduled", level=logging.WARNING, delay_seconds=1800)
 
 
 @asynccontextmanager
 async def lifespan(service: FastAPI) -> AsyncGenerator[None, None]:
-    with monitoring() as telemetry:
+    with console("backend"), monitoring() as telemetry:
+        log("service.starting", telemetry=telemetry is not None)
         service.state.telemetry = telemetry
         try:
             async with serving(service):
+                log(
+                    "service.ready" if service.state.revision else "service.degraded",
+                    level=logging.INFO if service.state.revision else logging.WARNING,
+                    history_available=service.state.history is not None,
+                )
                 yield
         finally:
             await close_database()
             await close_cache()
             del service.state.telemetry
+            log("service.stopped")
 
 
 @asynccontextmanager
@@ -185,9 +232,13 @@ async def serving(service: FastAPI) -> AsyncGenerator[None, None]:
         del service.state.mcp
 
 
-app = FastAPI(title="AI Model Catalog", lifespan=lifespan)
-app.add_middleware(BrowserAccess)
-app.add_middleware(RequestTelemetry)
+class CatalogAPI(FastAPI):
+    def build_middleware_stack(self) -> ASGIApp:
+        # Observe the final response, including 500s generated by ServerErrorMiddleware.
+        return RequestTelemetry(BrowserAccess(super().build_middleware_stack()))
+
+
+app = CatalogAPI(title="AI Model Catalog", lifespan=lifespan)
 
 
 type Responses = dict[int | str, dict[str, object]]
@@ -200,7 +251,8 @@ async def publication() -> Publication:
     telemetry = active(app)
     try:
         current = await current_publication()
-    except HTTPException:
+    except HTTPException as exc:
+        log("catalog.unavailable", level=logging.ERROR, reason=task_reason(exc))
         if telemetry:
             telemetry.ready.set(0)
         raise
@@ -234,6 +286,7 @@ async def current_publication() -> Publication:
             if current := verified(*observed):
                 return current
             existing: Publication | None = getattr(app.state, "publication", None)
+            started = monotonic()
             revision, catalog, rules = await read_catalog(
                 app.state.revision,
                 existing.raw if existing else None,
@@ -247,6 +300,13 @@ async def current_publication() -> Publication:
             )
             app.state.publication = current
             app.state.revision = revision
+            log(
+                "catalog.loaded",
+                revision=str(revision),
+                listings=len(current.catalog.models),
+                corrections=len(rules),
+                duration_ms=elapsed_ms(started),
+            )
             return current
     except LookupError:
         raise HTTPException(503, "Catalog unavailable") from None

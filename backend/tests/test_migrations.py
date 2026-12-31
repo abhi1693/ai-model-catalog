@@ -1,10 +1,12 @@
 """Run the same migrations as Compose against the isolated test schema."""
 
+import json
 import os
 import subprocess
 from pathlib import Path
 
 import psycopg
+import pytest
 
 
 def test_migration_can_repeat_without_losing_rows() -> None:
@@ -14,7 +16,20 @@ def test_migration_can_repeat_without_losing_rows() -> None:
     with psycopg.connect(os.environ["DATABASE_URL"]) as db:
         db.execute("""INSERT INTO snapshots (category,name,checked_at,payload)
                       VALUES ('directory','example',now(),'{}')""")
-    subprocess.run([*command, "upgrade", "head"], cwd=root, check=True)
+    result = subprocess.run(
+        [*command, "upgrade", "head"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    started, finished = [json.loads(line) for line in result.stdout.splitlines()]
+    assert started["event"] == "migration.started"
+    assert finished["event"] == "migration.finished"
+    assert finished["service"] == "migrate"
+    assert finished["revision"] == finished["previous"] and finished["revision"]
+    assert finished["duration_ms"] > 0
+    assert os.environ["DATABASE_URL"] not in result.stdout
     subprocess.run([*command, "check"], cwd=root, check=True)
     with psycopg.connect(os.environ["DATABASE_URL"]) as db:
         assert list(db.execute("SELECT name FROM snapshots")) == [("example",)]
@@ -79,3 +94,23 @@ def test_first_schema_is_relational_and_search_upgrade_keeps_populated_catalog()
     asyncio.run(seed())
     command.upgrade(config, "head")
     asyncio.run(check())
+
+
+def test_invalid_database_logs_migration_failure_without_the_connection_string(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy.exc import ArgumentError
+
+    monkeypatch.setenv("DATABASE_URL", "private-connection")
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    with pytest.raises(ArgumentError):
+        command.upgrade(config, "head")
+    output = capsys.readouterr()
+    first, failed = [json.loads(line) for line in output.out.splitlines()]
+    assert first["event"] == "migration.started"
+    assert failed["event"] == "migration.failed"
+    assert failed["level"] == "ERROR"
+    assert "private-connection" not in output.out + output.err

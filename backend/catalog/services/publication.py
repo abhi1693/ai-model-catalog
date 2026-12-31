@@ -1,14 +1,17 @@
 """One consistent catalog revision, including a conditional index and provider files."""
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
 from threading import RLock
+from time import monotonic
 from urllib.parse import quote
 
 from pydantic import TypeAdapter
 
+from ..console import elapsed_ms, log
 from ..schemas.base import Record
 from ..schemas.catalog import Catalog, ProviderInfo
 from ..schemas.pricing import Correction
@@ -87,16 +90,29 @@ class Publication:
     async def export(self, include: list[str] | None, types: list[str] | None) -> bytes:
         # Keep at most one full payload per revision. A user-selected scope or
         # combination of types must never replace the default public snapshot.
+        started = monotonic()
         if types or self.scope(include):
-            return await asyncio.to_thread(
+            mode = "filtered"
+            body = await asyncio.to_thread(
                 CATALOG.dump_json, self.selected(include, types)
             )
-        async with self._export_lock:
-            if self._export is None:
-                self._export = await asyncio.to_thread(
-                    CATALOG.dump_json, self.view().catalog
-                )
-            return self._export
+        else:
+            async with self._export_lock:
+                mode = "reuse"
+                if self._export is None:
+                    mode = "build"
+                    self._export = await asyncio.to_thread(
+                        CATALOG.dump_json, self.view().catalog
+                    )
+                body = self._export
+        log(
+            "catalog.export",
+            level=logging.DEBUG,
+            mode=mode,
+            bytes=len(body),
+            duration_ms=elapsed_ms(started),
+        )
+        return body
 
     def shard(self, provider: str) -> tuple[Entry, Document]:
         with self._lock:

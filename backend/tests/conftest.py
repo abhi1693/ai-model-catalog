@@ -17,6 +17,8 @@ pytest_plugins = ["tests.test_rich"]
 @pytest.fixture(autouse=True)
 def isolate_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
     """Tests must not contact an operator's collector or open a configured port."""
+    monkeypatch.delenv("CATALOG_LOG_LEVEL", raising=False)
+    monkeypatch.delenv("CATALOG_LOG_FORMAT", raising=False)
     for name in tuple(os.environ):
         if name.startswith(("OTEL_", "VALKEY_")):
             monkeypatch.delenv(name)

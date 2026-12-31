@@ -1,8 +1,10 @@
 """Publish relational catalog revisions atomically and rebuild worker indexes on demand."""
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from itertools import batched
+from time import monotonic
 from uuid import UUID, uuid4
 
 import psycopg
@@ -25,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlmodel import SQLModel, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from ..console import elapsed_ms, log
 from ..database import (
     CatalogRevision,
     CatalogSource,
@@ -218,6 +221,7 @@ class ListingChanges:
 async def publish(catalog: Catalog) -> ListingChanges | None:
     if not catalog.models:
         return None
+    started = monotonic()
     profiles = catalog_rows.providers(catalog)
     names = {str(p["id"]): str(p["name"]) for p in profiles}
     async with (await database()).begin() as db:
@@ -250,6 +254,15 @@ async def publish(catalog: Catalog) -> ListingChanges | None:
             [{"id": 1, "revision": revision, "listing_count": len(catalog.models)}],
             ("id",),
         )
+    log(
+        "catalog.published",
+        revision=str(revision),
+        providers=len(profiles),
+        models=len(model_ids),
+        listings=len(catalog.models),
+        written=len(written),
+        duration_ms=elapsed_ms(started),
+    )
     # Bound the composite IN lists. Large replacements take the full read path.
     if parent is None or len(written) > 2000:
         return None
@@ -302,6 +315,7 @@ async def read_catalog(
     changes: ListingChanges | None = None,
 ) -> tuple[UUID, Catalog | None, list[Correction]]:
     """Read the relations in a fixed number of queries, only for a new revision."""
+    started = monotonic()
     async with AsyncSession(await database()) as db:
         connection = await db.connection(
             execution_options={"isolation_level": "REPEATABLE READ"}
@@ -353,4 +367,12 @@ async def read_catalog(
         items = {(m.provider, m.upstream_id): m for m in previous.models}
         items.update({(m.provider, m.upstream_id): m for m in catalog.models})
         catalog.models = [items[key] for key in order]
+    log(
+        "catalog.read",
+        level=logging.DEBUG,
+        revision=str(revision),
+        mode="full" if keys is None else "incremental",
+        listings_read=len(offers.listings),
+        duration_ms=elapsed_ms(started),
+    )
     return revision, catalog, rules

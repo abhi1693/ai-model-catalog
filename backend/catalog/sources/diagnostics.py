@@ -4,10 +4,13 @@ import logging
 from collections.abc import Awaitable, Callable, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from time import monotonic
 from typing import Literal, NamedTuple
 
 import httpx
 from sqlalchemy.exc import SQLAlchemyError
+
+from ..console import elapsed_ms, log
 
 type Fetch = Callable[
     [httpx.AsyncClient, str, dict[str, str] | None], Awaitable[httpx.Response]
@@ -62,8 +65,32 @@ def reason(error: Exception) -> str:
     return "invalid_data"
 
 
-def sync_failed(name: str, error: Exception, fallback: Fallback) -> None:
+def sync_started(name: str) -> float:
+    log("source.started", level=logging.DEBUG, source=name)
+    return monotonic()
+
+
+def sync_checked(name: str, status: int, started: float) -> None:
+    log(
+        "source.checked",
+        source=name,
+        status=status,
+        outcome="unchanged" if status == 304 else "updated",
+        duration_ms=elapsed_ms(started),
+    )
+
+
+def sync_failed(
+    name: str, error: Exception, fallback: Fallback, started: float
+) -> None:
     failure = Failure(name, reason(error), fallback)
-    logging.getLogger(__name__).warning("%s sync failed (%s, fallback=%s)", *failure)
+    log(
+        "source.failed",
+        level=logging.WARNING,
+        source=name,
+        reason=failure.reason,
+        fallback=fallback,
+        duration_ms=elapsed_ms(started),
+    )
     if sync := _sync.get():
         sync.failures.append(failure)

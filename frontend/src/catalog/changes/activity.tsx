@@ -6,8 +6,8 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronsLeftRight,
-  CirclePlus,
   Clock3,
+  Eye,
   FileText,
   SlidersHorizontal,
 } from "lucide-react";
@@ -22,7 +22,7 @@ import { ProviderIcon } from "../providers/provider-icon";
 import { modelPath } from "../format";
 
 export const types = {
-  listed: { name: "New models", tag: "New model", icon: CirclePlus },
+  listed: { name: "First seen in catalog", tag: "First seen", icon: Eye },
   price: { name: "Pricing", tag: "Pricing", icon: ArrowLeftRight },
   schedule: { name: "Scheduled rates", tag: "Scheduled rate", icon: Clock3 },
   lifecycle: { name: "Availability", tag: "Availability", icon: CheckCircle2 },
@@ -116,12 +116,11 @@ export function ChangeDetails({
   );
 }
 
-function Type({ kind }: { kind: ChangeKindsItem }) {
-  const { tag, icon: Icon } = Object.hasOwn(types, kind)
-    ? types[kind]
-    : { tag: "Update", icon: FileText };
+function Type({ kind }: { kind?: ChangeKindsItem }) {
+  const entry = kind && Object.hasOwn(types, kind) ? types[kind] : undefined;
+  const { tag, icon: Icon } = entry ?? { tag: "Update", icon: FileText };
   return (
-    <span className={"activity-tag tag-" + kind}>
+    <span className={entry ? "activity-tag tag-" + kind : "activity-tag"}>
       <Icon size={13} aria-hidden />
       {tag}
     </span>

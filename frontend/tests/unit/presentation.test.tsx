@@ -440,6 +440,7 @@ void test("an incomplete change keeps its model link and cannot break other upda
   );
   assert.match(row, /openrouter\/lab\/embedding/);
   assert.match(row, /Update/);
+  assert.doesNotMatch(row, /tag-undefined/);
   assert.match(row, /Pricing/);
   const tagged = render(
     <Activity
@@ -454,4 +455,91 @@ void test("an incomplete change keeps its model link and cannot break other upda
     />,
   );
   assert.match(tagged, /Capabilities/);
+});
+
+void test("show actual comparison amounts and their publication date", () => {
+  const source = {
+    ...provider,
+    url: site + "/check",
+    name: "Check",
+    published_on: "2027-01-02",
+  };
+  const second = { ...source, url: site + "/secondary", name: "Secondary" };
+  const row = model({
+    price_source: provider.url,
+    prices: { input: "1", output: "2" },
+    comparisons: [
+      { source: second.url, input: "1", output: "5", differences: ["output"] },
+      {
+        source: source.url,
+        input: "1",
+        output: "5",
+        differences: ["output"],
+      },
+    ],
+  });
+  const html = render(
+    <PriceSources model={row} sources={[provider, source, second]} api={api} />,
+  );
+  assert.match(
+    html,
+    /Published <time dateTime="2027-01-02">2027-01-02<\/time>/i,
+  );
+  for (const expected of ["$1.00", "$2.00", "$5.00"]) {
+    assert.ok(html.includes(expected), expected);
+  }
+  const text = modelText(site, row);
+  assert.match(text, /Different output/);
+  assert.match(text, /Output \$5/);
+  assert.doesNotMatch(html, /Differs|Matches/);
+  assert.equal(html.match(/Different output rate/g)?.length, 1);
+  assert.match(html, /Compared with Example/);
+  assert.match(html, /Secondary and Check/);
+  assert.doesNotMatch(text, /undefined|\$null/);
+});
+
+void test("show the price deadline, missing charges and retained notice in model views", () => {
+  const row = model({
+    notice_source: site + "/notice",
+    notice_retained: true,
+    retirement: "2027-01-09",
+    pricing_status: "partial",
+    missing_components: ["text_input", "text_output"],
+    priced_components: ["image_input"],
+    tariff: { rates: [rate({ modality: "image" })] },
+    current_rates: [rate({ modality: "image" })],
+    valid_until: "2027-01-04T01:00:00Z",
+  });
+  const html = render(
+    <ModelArticle model={row} sources={[provider]} apiOrigin={api} />,
+  );
+  assert.match(html, /Earlier notice/);
+  assert.match(html, /Missing rates · Text input, text output/);
+  assert.match(html, /Recheck prices by/);
+  assert.match(html, /01:00 UTC/);
+  const text = modelText(site, row);
+  assert.match(text, /2027-01-04T01:00:00Z/);
+  assert.match(text, /Missing rates · Text input, text output/);
+  assert.match(text, /Earlier notice/);
+});
+
+void test("discovery is a catalog event even for a deprecated provider listing", () => {
+  const row = render(
+    <Activity
+      items={[
+        {
+          id: 6,
+          provider: "mistral",
+          upstream_id: "mistral-medium-3-5",
+          name: "Medium",
+          observed_at: "2026-12-31T00:00:00Z",
+          kinds: ["listed"],
+          details: [{ kind: "listed", label: "Status", after: "Deprecated" }],
+        },
+      ]}
+    />,
+  );
+  assert.match(row, /First seen/);
+  assert.match(row, /Deprecated/);
+  assert.doesNotMatch(row, /New model/);
 });

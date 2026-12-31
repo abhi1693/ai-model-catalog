@@ -11,7 +11,7 @@ from ..schemas.changes import ChangeDetail, ChangeFilters, ChangePage, Kind
 from .publication import Document
 
 TITLES: dict[Kind, str] = {
-    "listed": "New model",
+    "listed": "First seen in catalog",
     "price": "Pricing",
     "schedule": "Scheduled rates",
     "limits": "Limits",

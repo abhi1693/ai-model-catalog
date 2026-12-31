@@ -48,6 +48,16 @@ export function label(name: string) {
   );
 }
 
+export function missingRates(model: Offering) {
+  if (
+    model.pricing_status !== "partial" ||
+    !model.missing_components?.length ||
+    !model.priced_components?.length
+  )
+    return;
+  return "Missing rates · " + label(model.missing_components.join(", "));
+}
+
 export function key(model: Offering) {
   return model.provider + "/" + model.upstream_id;
 }

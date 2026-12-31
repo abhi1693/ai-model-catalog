@@ -18,7 +18,7 @@ import {
   type Tariff,
 } from "../api/catalog";
 import { charges, condition, factors } from "./rules";
-import { label, modelPath, rateUnit } from "./format";
+import { label, missingRates, modelPath, rateUnit } from "./format";
 import { docsUrl } from "./site";
 
 function inline(value: string) {
@@ -237,7 +237,13 @@ export function modelText(
       "- Recommended replacements: " + m.replacements.map(code).join(", "),
     );
   if (m.notice_source)
-    lines.push("- [Retirement notice](" + m.notice_source + ")");
+    lines.push(
+      "- [" +
+        (m.notice_retained ? "Earlier notice" : "Retirement notice") +
+        "](" +
+        m.notice_source +
+        ")",
+    );
   if (m.model_type) lines.push("- Model type · " + inline(m.model_type));
   if (m.access === "oauth_plan")
     lines.push("- Subscription plan. Usage limits depend on your plan.");
@@ -248,6 +254,9 @@ export function modelText(
     m.access !== "oauth_plan"
   )
     lines.push("- Price unknown");
+  const missing = missingRates(m);
+  if (missing) lines.push("- " + missing);
+  if (m.valid_until) lines.push("- Recheck prices by " + m.valid_until);
   const full = heading === "#";
   const details = m.details;
   if (full && m.summary && !details?.description)

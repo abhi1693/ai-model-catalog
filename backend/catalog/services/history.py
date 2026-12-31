@@ -2,6 +2,7 @@
 
 import logging
 import sqlite3
+from collections.abc import Mapping
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,9 +12,10 @@ from pydantic import TypeAdapter
 from ..schemas.catalog import Catalog, Offering, modalities
 from ..schemas.changes import Change, ChangePage, ChangeQuery, ChangeState, Kind
 from ..schemas.snapshots import Notice
-from .change_details import describe
+from .change_details import comparison_changes, describe
 
 EVENT_KINDS = TypeAdapter(list[tuple[int, Kind]])
+PRICE_KINDS: frozenset[Kind] = frozenset({"price", "schedule"})
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS baseline (
@@ -29,16 +31,38 @@ CREATE INDEX IF NOT EXISTS by_refresh ON events(observed, provider, model);
 """
 
 
-def changes(old: ChangeState, new: ChangeState) -> list[Kind]:
-    kinds: list[Kind] = []
+def price_change(old: ChangeState, new: ChangeState) -> Kind | None:
     if (
         old.tariff != new.tariff
         or old.routes != new.routes
         or (not new.tariff and old.prices != new.prices)
     ):
-        kinds.append("price")
-    elif old.prices != new.prices:
-        kinds.append("schedule")
+        return "price"
+    if old.prices != new.prices:
+        return "schedule"
+    return None
+
+
+def last_price_change(db: sqlite3.Connection, query: ChangeQuery) -> datetime | None:
+    # Older baselines can point at a refresh where the stored tariffs were identical.
+    for observed, previous, current in db.execute(
+        """SELECT observed,previous,current FROM events
+           WHERE provider=? AND model=? AND kind IN ('price','schedule')
+           ORDER BY id DESC""",
+        (query.provider, query.upstream_id),
+    ):
+        if price_change(
+            ChangeState.model_validate_json(previous),
+            ChangeState.model_validate_json(current),
+        ):
+            return datetime.fromisoformat(observed)
+    return None
+
+
+def changes(old: ChangeState, new: ChangeState) -> list[Kind]:
+    kinds: list[Kind] = []
+    if pricing := price_change(old, new):
+        kinds.append(pricing)
     if (old.context, old.input_limit, old.output_limit) != (
         new.context,
         new.input_limit,
@@ -57,11 +81,11 @@ def changes(old: ChangeState, new: ChangeState) -> list[Kind]:
         or old.capabilities != new.capabilities
     ):
         kinds.append("capabilities")
-    if (old.comparisons, old.source, old.price_source, old.notice_source) != (
-        new.comparisons,
-        new.source,
-        new.price_source,
-        new.notice_source,
+    if (
+        old.source != new.source
+        or old.price_source != new.price_source
+        or old.notice_source != new.notice_source
+        or (old.comparisons != new.comparisons and any(comparison_changes(old, new)))
     ):
         kinds.append("evidence")
     return kinds
@@ -75,9 +99,50 @@ def timestamp(instant: datetime) -> str:
     return instant.astimezone(UTC).isoformat(timespec="microseconds")
 
 
+def recorded_change(
+    db: sqlite3.Connection,
+    event_id: int,
+    recorded: str,
+    query: ChangeQuery,
+    sources: Mapping[str, str],
+) -> Change | None:
+    observed, provider, model, previous, current = db.execute(
+        "SELECT observed,provider,model,previous,current FROM events WHERE id=?",
+        (event_id,),
+    ).fetchone()
+    old = ChangeState.model_validate_json(previous) if previous else None
+    new = ChangeState.model_validate_json(current)
+    # Respect the recorded classification and insertion order even when a later
+    # spelling change makes the two stored states equivalent.
+    events = sorted(EVENT_KINDS.validate_json(recorded))
+    kinds: list[Kind] = list(dict.fromkeys(kind for _, kind in events))
+    recorded_prices = PRICE_KINDS.intersection(kinds)
+    if old and recorded_prices and not price_change(old, new):
+        for kind in recorded_prices:
+            kinds.remove(kind)
+    details = describe(kinds, old, new, sources)
+    if "evidence" in kinds and not any(d.kind == "evidence" for d in details):
+        # Old confirmations share a cursor with real changes from the same refresh.
+        kinds.remove("evidence")
+    if not kinds or (query.kind is not None and query.kind not in kinds):
+        return None
+    return Change(
+        id=event_id,
+        observed_at=datetime.fromisoformat(observed),
+        provider=provider,
+        upstream_id=model,
+        name=new.name,
+        kinds=kinds,
+        details=details,
+        before=None if query.compact else old,
+        after=None if query.compact else new,
+    )
+
+
 class History:
     def __init__(self, directory: Path) -> None:
         self.file = directory / "history.sqlite3"
+        self._sources: dict[str, str] = {}
 
     def retirements(self, provider: str, url: str) -> dict[str, Notice]:
         """Seed a new notice snapshot from verified history of this exact authority."""
@@ -120,6 +185,7 @@ class History:
 
     def record(self, catalog: Catalog, instant: datetime) -> None:
         observed = timestamp(instant)
+        self._sources = {s.url: s.name for s in catalog.sources}
         stale = {s.url for s in catalog.sources if s.stale}
         with closing(sqlite3.connect(self.file)) as db, db:
             db.executescript(SCHEMA)
@@ -139,7 +205,6 @@ class History:
                         for r in (model.tariff.rates if model.tariff else [])
                         if r.source
                     ),
-                    *(c.source for c in model.comparisons),
                 }
                 if stale.intersection(evidence):
                     continue
@@ -155,7 +220,9 @@ class History:
                 kinds: list[Kind]
                 if previous is not None:
                     prior = ChangeState.model_validate_json(previous)
-                    kinds = changes(prior, current)
+                    # Nested decimal factors serialize as strings. Compare the
+                    # same representation so metadata updates cannot reprice a tariff.
+                    kinds = changes(prior, ChangeState.model_validate_json(blob))
                 else:
                     kinds = []
                     if initialized:
@@ -165,7 +232,7 @@ class History:
                         "INSERT INTO events(observed,provider,model,kind,previous,current) VALUES (?,?,?,?,?,?)",
                         (observed, *key, kind, previous, blob),
                     )
-                changed = observed if "price" in kinds or "schedule" in kinds else None
+                changed = observed if PRICE_KINDS.intersection(kinds) else None
                 db.execute(
                     """INSERT INTO baseline(provider,model,first_seen,last_price,state) VALUES (?,?,?,?,?)
                             ON CONFLICT(provider,model) DO UPDATE SET
@@ -201,7 +268,11 @@ class History:
                 groups.append(predicate)
                 args.append(cursor)
         having = " HAVING " + " AND ".join(groups) if groups else ""
-        direction = "ASC" if query.after is not None else "DESC"
+        order = (
+            " ORDER BY MAX(id) ASC"
+            if query.after is not None
+            else " ORDER BY MAX(id) DESC"
+        )
         with closing(
             sqlite3.connect(f"{self.file.resolve().as_uri()}?mode=ro", uri=True)
         ) as db:
@@ -211,57 +282,39 @@ class History:
                 "SELECT first_seen,last_price FROM baseline WHERE provider=? AND model=?",
                 (query.provider, query.upstream_id),
             ).fetchone()
+            last_change = (
+                last_price_change(db, query) if observation and observation[1] else None
+            )
             providers = [
                 r[0]
                 for r in db.execute(
                     "SELECT DISTINCT provider FROM events ORDER BY provider"
                 )
             ]
-            rows = db.execute(
-                "SELECT MAX(id),observed,provider,model,previous,current,"
-                "json_group_array(json_array(id,kind)) FROM events"
+            # Sort lightweight group IDs, then load only the visible page and
+            # one more item. Confirmation-only updates must not consume a slot.
+            groups_by_time = db.execute(
+                "SELECT MAX(id),json_group_array(json_array(id,kind)) FROM events"
                 + where
                 + " GROUP BY observed,provider,model"
                 + having
-                + " ORDER BY MAX(id) "
-                + direction
-                + " LIMIT ?",
-                (*args, query.limit + 1),
-            ).fetchall()
-        items = []
-        for id_, observed, provider, model, previous, current, recorded in rows[
-            : query.limit
-        ]:
-            old = ChangeState.model_validate_json(previous) if previous else None
-            new = ChangeState.model_validate_json(current)
-            # Preserve the original classification, even when later normalization
-            # would make the two saved states equivalent. Keep insertion order.
-            events = sorted(EVENT_KINDS.validate_json(recorded))
-            kinds = list(dict.fromkeys(kind for _, kind in events))
-            items.append(
-                Change(
-                    id=id_,
-                    observed_at=datetime.fromisoformat(observed),
-                    provider=provider,
-                    upstream_id=model,
-                    name=new.name,
-                    kinds=kinds,
-                    details=describe(kinds, old, new),
-                    before=None if query.compact else old,
-                    after=None if query.compact else new,
-                )
+                + order,
+                args,
             )
+            items: list[Change] = []
+            for event_id, recorded in groups_by_time:
+                change = recorded_change(db, event_id, recorded, query, self._sources)
+                if change is not None:
+                    items.append(change)
+                    if len(items) > query.limit:
+                        break
         return ChangePage(
-            items=items,
+            items=items[: query.limit],
             providers=providers,
-            has_more=len(rows) > query.limit,
+            has_more=len(items) > query.limit,
             latest_id=latest,
             first_observed_at=(
                 datetime.fromisoformat(observation[0]) if observation else None
             ),
-            last_price_change=(
-                datetime.fromisoformat(observation[1])
-                if observation and observation[1]
-                else None
-            ),
+            last_price_change=last_change,
         )

@@ -27,7 +27,7 @@ from tests.bedrock import pricelist
 from tests.references import reference
 
 
-def market(url: str) -> httpx.Response | None:
+def market(url: str, *, previous: bool = False) -> httpx.Response | None:
     if prices := reference(url):
         return httpx.Response(200, json=prices)
     for region in bedrock.REGIONS:
@@ -175,8 +175,18 @@ def market(url: str) -> httpx.Response | None:
                         {
                             "provider": "cloud",
                             "status": "live",
-                            "pricing": {"input": 1, "output": 4},
-                        }
+                            "pricing": {"input": 2 if previous else 1, "output": 4},
+                        },
+                        {
+                            "provider": "nano",
+                            "status": "live",
+                            "pricing": {
+                                "input": (
+                                    0.000000000123456 if previous else 0.000000000246912
+                                ),
+                                "output": 4,
+                            },
+                        },
                     ],
                 }
             ]

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 import {
   AlertTriangle,
   Calculator,
@@ -9,88 +9,20 @@ import {
   ExternalLink,
   Layers,
   MapPin,
-  Rss,
 } from "lucide-react";
 import {
   getGetChangesRssUrl,
   getListChangesUrl,
   type Offering,
   type Source,
-  useListChanges,
 } from "../../api/catalog";
 import { Disclosure } from "../../ui/molecules/disclosure";
-import { Button } from "../../ui/atoms/button";
-import { RetryMessage } from "../../ui/molecules/retry-message";
-import { ChangeDetails, timestamp } from "../changes/activity";
+import { PriceHistory } from "./price-history";
+import { timestamp } from "../changes/activity";
 import { label, minimumUnit, missingRates, price } from "../format";
 import { ruleLabel, weeklySchedule } from "./condition-labels";
 import { charges } from "../rules";
 import { WorkloadEditor } from "./calculator";
-
-function History({ model, api }: { model: Offering; api: string }) {
-  const [cursors, setCursors] = useState<number[]>([]);
-  const filters = { provider: model.provider, upstream_id: model.upstream_id };
-  const { data, isError, refetch } = useListChanges(
-    {
-      ...filters,
-      kind: "price",
-      compact: true,
-      before: cursors.at(-1),
-      limit: 5,
-    },
-    { query: { retry: false } },
-  );
-  return (
-    <section className="price-history" aria-label="Price history">
-      <a href={api + getGetChangesRssUrl(filters)} type="application/rss+xml">
-        <Rss size={14} aria-hidden />
-        Model RSS feed
-      </a>
-      {isError ? (
-        <RetryMessage inline retry={() => void refetch()}>
-          Could not load price history.
-        </RetryMessage>
-      ) : !data ? (
-        <span role="status">Loading history…</span>
-      ) : (
-        <>
-          {data.first_observed_at ? (
-            <div>First observed {timestamp(data.first_observed_at)}</div>
-          ) : (
-            <div>No verified observations yet.</div>
-          )}
-          {data.last_price_change ? (
-            <div>
-              Last price change observed {timestamp(data.last_price_change)}
-            </div>
-          ) : (
-            data.first_observed_at && <div>No price changes observed.</div>
-          )}
-          {data.items.map((item) => (
-            <div key={item.id} className="price-update">
-              {timestamp(item.observed_at)}
-              <ChangeDetails item={item} kind="price" />
-            </div>
-          ))}
-          {cursors.length > 0 && (
-            <Button onClick={() => setCursors(cursors.slice(0, -1))}>
-              Newer changes
-            </Button>
-          )}
-          {data.has_more && (
-            <Button
-              onClick={() =>
-                setCursors([...cursors, data.items[data.items.length - 1].id])
-              }
-            >
-              Older changes
-            </Button>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
 
 function SourceLink({ url, sources }: { url: string; sources: Source[] }) {
   const source = sources.find((s) => s.url === url);
@@ -381,9 +313,9 @@ export function PriceSources({
         >
           {(open) =>
             open ? (
-              <History model={m} api={api} />
+              <PriceHistory filters={filters} api={api} />
             ) : (
-              <div className="price-history">
+              <div className="history-links">
                 <a
                   href={api + getGetChangesRssUrl(filters)}
                   type="application/rss+xml"

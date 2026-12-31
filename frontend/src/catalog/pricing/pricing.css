@@ -166,8 +166,7 @@
 }
 .price-actions,
 .price-actions summary,
-.source-check a,
-.price-history > a {
+.source-check a {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -228,36 +227,23 @@
   flex-basis: 100%;
   margin-top: 2px;
 }
+.history-links,
 .price-history,
 .price-comparison,
 .route-prices {
   margin-top: 12px;
   overflow-wrap: anywhere;
 }
-.price-history,
 .route-prices {
   padding: 12px 14px;
   border-radius: 9px;
   border: 1px solid var(--line);
   line-height: 1.8;
 }
-.price-history > a {
-  float: right;
-  margin: 0 0 8px 10px;
-}
-.price-history:after {
-  content: "";
-  display: block;
-  clear: both;
-}
-.price-update,
 .route-prices > div + div {
   border-top: 1px solid var(--line);
   margin-top: 10px;
   padding-top: 10px;
-}
-.price-history > button {
-  padding: 7px 12px 0 0;
 }
 .source-check a {
   gap: 4px;
@@ -310,10 +296,6 @@
   }
   .price-actions summary svg {
     width: 13px;
-  }
-  .price-history > a {
-    float: none;
-    margin: 0 0 6px;
   }
 }
 @container (max-width:330px) {

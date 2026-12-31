@@ -5,7 +5,8 @@ from datetime import date
 from decimal import Decimal, localcontext
 from urllib.parse import urlsplit
 
-from ..schemas.changes import ChangeDetail, ChangeState, Kind
+from ..schemas.catalog import Route
+from ..schemas.changes import ChangeDetail, ChangeState, ChangeValue, Kind
 from ..schemas.pricing import (
     CacheRates,
     ComparisonField,
@@ -137,6 +138,68 @@ def amounts(table: Tariff | None) -> Amounts:
     return result
 
 
+def changed_values(previous: Amounts, current: Amounts) -> list[ChangeValue]:
+    return [
+        ChangeValue(
+            label=key[0],
+            unit=key[1],
+            before=previous.get(key),
+            after=current.get(key),
+        )
+        for key in dict.fromkeys([*previous, *current])
+        if previous.get(key) != current.get(key)
+    ]
+
+
+def route_values(route: Route | None, *, include_terms: bool) -> Amounts:
+    if route is None:
+        return {}
+    values = amounts(route.tariff)
+    if not include_terms:
+        return values
+    for name, limit in (
+        ("Context window", route.context),
+        ("Max output", route.output_limit),
+    ):
+        if limit is not None:
+            values[name, None] = f"{limit:,}"
+    values["Source", None] = route.source
+    if route.region:
+        values["Region", None] = route.region
+    for key, sku in sorted(route.skus.items()):
+        values[key + " SKU", None] = sku
+    if route.tariff:
+        for label, day in (
+            ("Effective from", route.tariff.effective_from),
+            ("Effective until", route.tariff.effective_until),
+        ):
+            if day:
+                values[label, None] = day.isoformat()
+        if route.tariff.notes:
+            values["Notes", None] = " ".join(route.tariff.notes)
+    return values
+
+
+def route_change(
+    kind: Kind, route: str, before: Route | None, after: Route | None
+) -> ChangeDetail:
+    if before is None:
+        action = "Added"
+    else:
+        action = "Removed" if after is None else "Updated"
+    # An arriving or departing route has a single tariff to show. Compare
+    # limits and other terms only across two observations of the same route.
+    return ChangeDetail(
+        kind=kind,
+        label=route + " route",
+        after=action,
+        route_changes=changed_values(
+            route_values(before, include_terms=action == "Updated"),
+            route_values(after, include_terms=action == "Updated"),
+        ),
+    )
+
+
 def rate_changes(
     before: ChangeState, after: ChangeState, kind: Kind
 ) -> list[ChangeDetail]:
@@ -153,34 +216,16 @@ def rate_changes(
                     values[label, "per 1M tokens"] = money(amount)
         return values
 
-    previous = prices(before)
-    current = prices(after)
-    results = []
-    for key in dict.fromkeys([*previous, *current]):
-        if previous.get(key) != current.get(key):
-            results.append(
-                ChangeDetail(
-                    kind=kind,
-                    label=key[0],
-                    unit=key[1],
-                    before=previous.get(key),
-                    after=current.get(key),
-                )
-            )
+    results = [
+        ChangeDetail(kind=kind, **value.model_dump())
+        for value in changed_values(prices(before), prices(after))
+    ]
     routes = {r.id: r for r in before.routes}
     latest = {r.id: r for r in after.routes}
     for route in sorted(routes.keys() | latest.keys()):
         if routes.get(route) != latest.get(route):
-            if route not in routes:
-                action = "Added"
-            else:
-                action = "Removed" if route not in latest else "Updated"
             results.append(
-                ChangeDetail(
-                    kind=kind,
-                    label=route + " route",
-                    after=action,
-                )
+                route_change(kind, route, routes.get(route), latest.get(route))
             )
     if not results:
         results.append(ChangeDetail(kind=kind, label="Pricing rules", after="Updated"))

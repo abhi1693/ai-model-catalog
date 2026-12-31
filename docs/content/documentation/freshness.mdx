@@ -38,6 +38,8 @@ Select **RSS feed** or copy its URL into your reader. The [RSS feed](/api-refere
 
 Use [List changes](/api-reference/models/list-changes/) to page through older updates with `before` and the last item’s `id`. For incremental polling, save `latest_id` after your initial sync. Pass it as `after` to read newer items in ascending order. Advance to the last item you processed and repeat while `has_more` is true. Omit `compact=true` to inspect the complete before and after records.
 
+When a route changes, look for `route_changes` on its entry in `items[].details[]`. It lists the affected charges or terms with their previous and new values, even with `compact=true`. For example, a cache read can change while the output price stays the same. Only the cache read appears in that update. The RSS feed includes the same detail under the route name.
+
 The first refresh establishes a baseline. Later checks record observed changes to public API listings. A missing listing alone does not generate a retirement. With both `provider` and `upstream_id`, you can read `first_observed_at` and `last_price_change`. A null change date means no price change has been recorded on this installation.
 
 ## Check freshness yourself

@@ -45,12 +45,14 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-export function timestamp(when: string) {
+export function timestamp(when: string, layout?: "split") {
   const date = new Date(when);
   if (Number.isNaN(date.getTime())) return when;
+  const clock = date.toISOString().slice(11, 16) + " UTC";
   return (
     <time dateTime={when}>
-      {dateFormat.format(date)} · {date.toISOString().slice(11, 16)} UTC
+      {dateFormat.format(date)}{" "}
+      {layout === "split" ? <span>{clock}</span> : "· " + clock}
     </time>
   );
 }

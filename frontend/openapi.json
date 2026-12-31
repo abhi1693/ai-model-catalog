@@ -618,6 +618,14 @@
             "title": "Label",
             "type": "string"
           },
+          "route_changes": {
+            "description": "Changed charges and terms for this route, including in compact history.",
+            "items": {
+              "$ref": "#/components/schemas/ChangeValue"
+            },
+            "title": "Route Changes",
+            "type": "array"
+          },
           "unit": {
             "anyOf": [
               {
@@ -632,8 +640,8 @@
           }
         },
         "required": [
-          "kind",
-          "label"
+          "label",
+          "kind"
         ],
         "title": "ChangeDetail",
         "type": "object"
@@ -875,6 +883,57 @@
           "source"
         ],
         "title": "ChangeState",
+        "type": "object"
+      },
+      "ChangeValue": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "ChangeValue",
         "type": "object"
       },
       "Charge": {

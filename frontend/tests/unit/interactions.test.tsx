@@ -6,7 +6,9 @@ import { Disclosure } from "../../src/ui/molecules/disclosure";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
+  type ChangeDetail,
   type ChangePage,
+  type ChangeValue,
   type Estimate,
   getEstimateCostQueryKey,
   getListChangesQueryKey,
@@ -102,7 +104,7 @@ void test("paginating then searching resets the cursor, restores focus and scope
   assert.ok(screen.getByText("No changes observed since the first refresh."));
 });
 
-void test("history for a new listing distinguishes missing observations from an unchanged price", async () => {
+function openHistory(page: ChangePage) {
   const client = queries();
   client.setQueryData(
     getListChangesQueryKey({
@@ -111,7 +113,7 @@ void test("history for a new listing distinguishes missing observations from an 
       compact: true,
       limit: 5,
     }),
-    empty,
+    page,
   );
   render(
     <QueryClientProvider client={client}>
@@ -119,8 +121,269 @@ void test("history for a new listing distinguishes missing observations from an 
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole("button", { name: "Price history" }));
+  return client;
+}
+
+void test("history for a new listing distinguishes missing observations from an unchanged price", async () => {
+  openHistory(empty);
   assert.ok(await screen.findByText("No verified observations yet."));
   assert.equal(screen.queryByText("No price changes observed."), null);
+});
+
+function observation(details: ChangeDetail[]): ChangePage {
+  return {
+    ...empty,
+    latest_id: 8,
+    first_observed_at: "2027-01-01T07:56:00Z",
+    last_price_change: "2027-01-01T15:56:00Z",
+    items: [
+      {
+        ...identity,
+        id: 8,
+        name: "Pro",
+        kinds: [...new Set(details.map((d) => d.kind))],
+        observed_at: "2027-01-01T15:56:00Z",
+        details,
+      },
+    ],
+  };
+}
+
+const tokens = {
+  kind: "price",
+  unit: "per 1M tokens",
+} satisfies Partial<ChangeDetail>;
+
+void test("history compares all three prices together and keeps unrelated changes separate", async () => {
+  openHistory(
+    observation([
+      { ...tokens, label: "Input", before: "$1.80", after: "$1.40" },
+      { ...tokens, label: "Cache read", before: "$0.45", after: "$0.25998" },
+      { ...tokens, label: "Output", before: "$5.75", after: "$4.40" },
+      {
+        kind: "limits",
+        label: "Context window",
+        before: "1,048,576",
+        after: "262,144",
+      },
+      {
+        kind: "capabilities",
+        label: "Vision",
+        before: "Unsupported",
+        after: "Supported",
+      },
+      {
+        kind: "evidence",
+        label: "Models.dev comparison",
+        after: "Different input $1.80",
+      },
+    ]),
+  );
+  const table = await screen.findByRole("table", { name: /USD per 1M tokens/ });
+  assert.deepEqual(
+    [...table.querySelectorAll("tbody tr")].map((row) =>
+      [...row.children].map((cell) => cell.textContent),
+    ),
+    [
+      ["Input", "$1.80", "$1.40", "−22.2%"],
+      ["Cache read", "$0.45", "$0.25998", "−42.2%"],
+      ["Output", "$5.75", "$4.40", "−23.5%"],
+    ],
+  );
+  const observed = screen.getAllByText(/15:56 UTC/);
+  assert.equal(observed.length, 1);
+  assert.equal(observed[0].closest("time")?.dateTime, "2027-01-01T15:56:00Z");
+  assert.ok(screen.getByText(/07:56 UTC/));
+  const toggle = screen.getByRole("button", {
+    name: "3 other changes",
+    expanded: false,
+  });
+  assert.ok(!table.textContent.includes("Vision"));
+  fireEvent.click(toggle);
+  assert.ok(screen.getByText("Context window"));
+  assert.ok(screen.getByText("Supported"));
+  assert.ok(screen.getByText("Different input $1.80"));
+  fireEvent.click(toggle);
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+});
+
+void test("history distinguishes missing prices, zeroes, small changes and pricing rules", async () => {
+  openHistory(
+    observation([
+      { ...tokens, label: "Input", before: "$0.00", after: "$0.15" },
+      { ...tokens, label: "Output", before: "$0.01", after: "$0.00" },
+      { ...tokens, label: "Cache read", before: "$0.25" },
+      { ...tokens, label: "Cache write", after: "$0.00" },
+      {
+        ...tokens,
+        label: "Audio input",
+        before: "$0.00000001",
+        after: "$0.000000012",
+      },
+      { ...tokens, label: "Image input", before: "$1.00", after: "$0.99999" },
+      {
+        kind: "price",
+        unit: "per image",
+        label: "Image output",
+        after: "$0.12",
+      },
+      {
+        kind: "price",
+        label: "Priority multiplier",
+        before: "2×",
+        after: "3×",
+      },
+      { kind: "price", label: "Batch multiplier", before: "0.5×" },
+      { kind: "price", label: "Sample route", after: "Updated" },
+    ]),
+  );
+  await screen.findByRole("table", { name: /USD per 1M tokens/ });
+  for (const name of [
+    "From $0",
+    "−100%",
+    "Removed",
+    "Added",
+    "+20%",
+    "Down <0.1%",
+  ]) {
+    assert.ok(screen.getByRole("cell", { name }));
+  }
+  assert.equal(screen.getAllByText("Unpriced").length, 2);
+  assert.equal(screen.getAllByRole("table").length, 1);
+  fireEvent.click(screen.getByRole("button", { name: "Show 4 more rates" }));
+  assert.ok(screen.getByRole("table", { name: /USD per image/ }));
+  assert.ok(screen.getByText("3×"));
+  assert.ok(screen.getByText("Not listed"));
+  assert.ok(screen.getByText("Updated"));
+  fireEvent.click(screen.getByRole("button", { name: "Show fewer rates" }));
+  assert.equal(screen.getAllByRole("table").length, 1);
+});
+
+void test("history does not invent a movement for nonnumeric or equivalent prices", async () => {
+  openHistory(
+    observation([
+      { ...tokens, label: "Input", before: "$1.00", after: "$1" },
+      {
+        ...tokens,
+        label: "Output",
+        before: "Contact provider",
+        after: "$1.50",
+      },
+      { ...tokens, label: "Audio", before: "$0.20", after: "Included" },
+      { ...tokens, label: "Image", before: "$0.01", after: "$0.010001" },
+      { ...tokens, label: "Video", before: "$0.10", after: "$1" },
+      { ...tokens, label: "Cache read", before: "$0.50", after: "$0.125" },
+      {
+        ...tokens,
+        label: "Storage",
+        unit: "per 1M token-hours",
+        after: "$1.00",
+      },
+      {
+        ...tokens,
+        kind: "schedule",
+        label: "Off-peak",
+        before: "$1.00",
+        after: "$0.50",
+      },
+    ]),
+  );
+  await screen.findByRole("table", { name: /USD per 1M tokens/ });
+  assert.equal(screen.getAllByRole("cell", { name: "—" }).length, 3);
+  assert.ok(screen.getByRole("cell", { name: "Up <0.1%" }));
+  assert.ok(screen.getByRole("cell", { name: "+900%" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show 1 more rate" }));
+  assert.ok(screen.getByRole("table", { name: /USD per 1M token-hours/ }));
+  fireEvent.click(screen.getByRole("button", { name: "1 other change" }));
+  assert.ok(
+    screen
+      .getByText("Off-peak")
+      .parentElement?.textContent.includes("per 1M tokens"),
+  );
+});
+
+void test("moving through history returns focus to the panel and identifies the latest change", async () => {
+  const first = observation([
+    { ...tokens, label: "Input", before: "$2", after: "$1" },
+  ]);
+  const client = openHistory({ ...first, has_more: true });
+  const earlier = {
+    ...first,
+    items: [
+      {
+        ...first.items[0],
+        id: 7,
+        observed_at: "2027-01-01T11:00:00Z",
+        details: [{ ...tokens, label: "Input", before: "$4", after: "$2" }],
+      },
+    ],
+  } satisfies ChangePage;
+  client.setQueryData(
+    getListChangesQueryKey({
+      ...identity,
+      kind: "price",
+      compact: true,
+      limit: 5,
+      before: 8,
+    }),
+    earlier,
+  );
+  const older = await screen.findByRole("button", { name: "Older changes" });
+  fireEvent.click(older);
+  assert.ok(
+    document.activeElement ===
+      screen.getByRole("region", { name: "Price history" }),
+  );
+  assert.ok(screen.getByText("11:00 UTC"));
+  assert.ok(screen.getByText(/Latest change/));
+  fireEvent.click(screen.getByRole("button", { name: "Newer changes" }));
+  assert.ok(screen.getByText("Latest"));
+});
+
+void test("history keeps each route's charges together, including added and removed routes", async () => {
+  const input = { label: "Input", unit: "per 1M tokens" } satisfies ChangeValue;
+  openHistory(
+    observation([
+      {
+        kind: "price",
+        label: "New route",
+        after: "Added",
+        route_changes: [
+          { ...input, after: "$0.345" },
+          { ...input, label: "Output", after: "$16.58" },
+        ],
+      },
+      {
+        kind: "price",
+        label: "Old route",
+        after: "Removed",
+        route_changes: [{ ...input, before: "$0.00" }],
+      },
+      {
+        kind: "price",
+        label: "Cloud route",
+        after: "Updated",
+        route_changes: [
+          { ...input, before: "$3", after: "$1.50" },
+          { label: "Max output", before: "8,192", after: "16,384" },
+        ],
+      },
+      { kind: "limits", label: "Context window", after: "100,000" },
+    ]),
+  );
+  const added = await screen.findByRole("group", { name: "New route" });
+  assert.ok(added.textContent.includes("$0.345"));
+  assert.ok(added.textContent.includes("$16.58"));
+  assert.ok(!added.textContent.includes("Unpriced"));
+  assert.ok(
+    screen
+      .getByRole("group", { name: "Old route" })
+      .textContent.includes("$0.00"),
+  );
+  const cloud = screen.getByRole("group", { name: "Cloud route" });
+  assert.ok(cloud.textContent.includes("−50%"));
+  assert.ok(cloud.textContent.includes("16,384"));
+  assert.ok(screen.getByRole("button", { name: "1 other change" }));
 });
 
 void test("a routed estimate keeps a negative answer distinct from a cleared choice", () => {

@@ -87,3 +87,17 @@ For CLI or API submissions, keep body files inside the working directory. Preser
 python3 .github/scripts/check-issue-template.py --form bug --title "bug: Example" --body-file issue.md
 python3 .github/scripts/check-pr-template.py --body-file pr.md
 ```
+
+## Prepare a release
+
+Write the release notes once in `.github/release-notes/<tag>.md` before publishing. Compare the release candidate with the last published version. For the first release, describe what people can do with the catalog.
+
+- Include changes that affect catalog users, API clients or people running the service. Omit internal maintenance, routine provider data updates and anything outside the release.
+- When an upgrade breaks compatibility, start with `## Breaking changes`. Explain who is affected, what changes and how to migrate. Omit the section when there are no breaks.
+- Group the remaining notes under relevant headings such as `## Added`, `## Changed`, `## Fixed` or `## Removed`. Use short paragraphs or bullets, inline code and HTTPS links. Omit empty headings.
+
+Open the [changelog](./changelog.mdx) in the local Compose preview to review the entries marked **Draft**. Run `npm --prefix docs run ci:coverage` to validate the notes and the rendered changelog. Use the reviewed file as the release body in GitHub. The GitHub CLI accepts it with `--notes-file`.
+
+The release build reads the published notes, tag and publication date from GitHub. It skips drafts, prereleases and versions without user-facing notes. No second documentation edit is needed.
+
+After publication, run `bash scripts/build-release.sh <tag>` from the repository root with Git, the GitHub CLI and Docker BuildKit installed. The script verifies the release and builds the web app, API and documentation locally from the same commit. Publish and deploy those images together. Pushes to `master` run checks only.

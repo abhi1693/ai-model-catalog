@@ -58,6 +58,47 @@ test("the documentation share image is mounted under the docs prefix and works w
   }
 });
 
+test("the changelog publishes release notes and migration steps in HTML, search and Markdown", async ({
+  request,
+}) => {
+  const $ = load(await (await request.get("./changelog/")).text());
+  const article = $("article .theme-doc-markdown");
+  expect($(".release-draft")).toHaveLength(0);
+  expect(article.text()).not.toMatch(/Draft|Local preview/);
+  article.find(".hash-link").remove();
+  const versions = article.find("h2");
+  expect(versions.map((_, el) => $(el).text()).get()).toEqual([
+    "v1.2.0 · 2024-04-03",
+    "v0.0.1 · 2024-04-02",
+  ]);
+  expect(versions.first().find("a").attr("href")).toBe(
+    "https://github.com/abhi1693/ai-model-catalog/releases/tag/v1.2.0",
+  );
+  expect(versions.first().next("h3").text()).toBe("Breaking changes");
+  expect(versions.first().next().next().find("code").first().text()).toBe(
+    "new_field",
+  );
+  expect(versions.last().next("h3").text()).toBe("Find and compare models");
+  expect(
+    versions
+      .last()
+      .nextAll("h3")
+      .map((_, el) => $(el).text())
+      .get(),
+  ).not.toContain("Breaking changes");
+  expect(article.text()).toContain("Compare up to five listings");
+  expect(article.text()).not.toContain("None.");
+  for (const path of [
+    "./changelog/index.md",
+    "./search-index.json",
+    "./llms-full.txt",
+  ]) {
+    const text = await (await request.get(path)).text();
+    expect(text).toContain("Keep model selections");
+    expect(text).not.toMatch(/Hidden draft|v1\.3\.0/);
+  }
+});
+
 test("every page is navigable, canonical and available in HTML and Markdown", async ({
   request,
 }) => {
@@ -100,6 +141,7 @@ test("every page is navigable, canonical and available in HTML and Markdown", as
     expect(full).toContain(md.trim());
   }
   expect(pages).toContain(base + "freshness/");
+  expect(pages).toContain(base + "changelog/");
   for (const page of pages) expect(reached.has(page), page).toBeTruthy();
   expect(await (await request.get("./openapi.json")).json()).toEqual(contract);
   expect(await (await request.get("./robots.txt")).text()).toContain(
@@ -109,6 +151,7 @@ test("every page is navigable, canonical and available in HTML and Markdown", as
   expect(discovery.entries[0].url).toBe(base + "openapi.json");
   const search = await (await request.get("./search-index.json")).text();
   expect(search).toContain("How often does the catalog sync?");
+  expect(search).toContain("Changelog");
   expect(search + index + full).not.toMatch(
     /artifacts\/engineering|ai-gateway\/getting-started|GATEWAY_URL/,
   );

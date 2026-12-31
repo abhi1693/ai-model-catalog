@@ -51,7 +51,7 @@ In this example, a prompt of exactly 272,000 tokens uses the smaller band. At 27
 
 Use `tariff.rates` and `tariff.multipliers` for the complete published rules. Each rate has a modality, direction, quantity and unit. A rate can carry its own source, overrides, cache schedule and multipliers. A matching override can replace the cache table, add a fee or change a rate. Multipliers affect only their named components. When present, `current_rates` and `applied_rules` show the current schedule. Separate `routes` have their own tariffs.
 
-Clients reading the previous `details.rates` or `details.multipliers` fields must switch to `tariff`. Audio prices are separate charges in `tariff.rates`. Use the [estimate endpoint](/api-reference/models/estimate-cost/) if your application cannot evaluate every rule.
+Audio prices are separate charges in `tariff.rates`. Use the [estimate endpoint](/api-reference/models/estimate-cost/) if your application cannot evaluate every rule.
 
 ## Check sources and changes
 

@@ -1,4 +1,7 @@
 **
+!.github/
+!.github/release-notes/
+!.github/release-notes/*.md
 !docs/
 !docs/package*.json
 !docs/*.js

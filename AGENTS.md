@@ -115,6 +115,21 @@ example, response, default or guarantee changes, update only the affected pages 
 entry point. Do not add parallel guides elsewhere. If no instructions changed, explain why in the
 verification summary without editing unrelated docs. Keep internal reports under ignored `artifacts/`.
 
+## Releases and changelog
+
+Prepare one user-facing Markdown file in `.github/release-notes/<tag>.md` before publishing a
+version. Follow [the release guide](docs/content/documentation/contributing.mdx#prepare-a-release).
+Compare with the previous published release, never with a branch or a preview. The first version
+has no earlier release to break. Put actual **Breaking changes** and migration steps first. Omit
+empty sections, internal work, routine provider data updates and changes outside the release.
+
+Review the **Draft** entry in the local Compose [changelog](docs/content/documentation/changelog.mdx).
+Use the reviewed file as the GitHub release body. The release build reads published notes from GitHub.
+Never copy the notes into the docs or publish a draft there.
+After publication, use `bash scripts/build-release.sh <tag>` to build the web app, API and documentation
+from the same release commit. Deploy the three images together.
+A push to `master` runs checks only. Publishing a release or deploying still requires explicit authorization.
+
 ## API and browser
 
 FastAPI and Pydantic own JSON request and response bodies, parameters, statuses and errors.

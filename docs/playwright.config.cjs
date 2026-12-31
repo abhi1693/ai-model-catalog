@@ -14,7 +14,12 @@ module.exports = defineConfig({
     {
       command: "npm run build && npm run serve -- --host 127.0.0.1 --port 4283",
       url: baseURL,
-      env: { CATALOG_API: api, DOCS_GTM_ID: "GTM-DOCSTEST" },
+      env: {
+        CATALOG_API: api,
+        DOCS_GTM_ID: "GTM-DOCSTEST",
+        CATALOG_RELEASE: "v1.2.0",
+        NODE_OPTIONS: "--require=./tests/github-releases.cjs",
+      },
       timeout: 180000,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     },

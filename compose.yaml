@@ -106,6 +106,9 @@ services:
           path: ./docs/docusaurus.config.js
           target: /home/node/docs/docusaurus.config.js
         - action: sync+restart
+          path: ./.github/release-notes
+          target: /home/node/.github/release-notes
+        - action: sync+restart
           path: ./docs/site.cjs
           target: /home/node/docs/site.cjs
         - action: sync+restart

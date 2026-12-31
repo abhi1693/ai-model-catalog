@@ -14,6 +14,7 @@ module.exports = {
   documentation: [
     "documentation/quick-start",
     "documentation/why",
+    "documentation/changelog",
     guides("Using the catalog", [
       "find-and-compare",
       "prices",

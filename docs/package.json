@@ -5,7 +5,7 @@
     "start": "docusaurus start",
     "build": "docusaurus build && node scripts/publish.cjs",
     "serve": "node scripts/serve.cjs",
-    "ci:coverage": "DOCS_COVERAGE=1 DOCUSAURUS_NO_PERSISTENT_CACHE=1 c8 --include='scripts/*.cjs' --include='site.cjs' --include='src/parseServer.js' --include='src/openapi/generate.js' --include='src/openapi/guide.js' --reporter=json --reports-dir=../artifacts/docs-node npm test && node tests/report.cjs",
+    "ci:coverage": "DOCS_COVERAGE=1 DOCUSAURUS_NO_PERSISTENT_CACHE=1 c8 --include='scripts/*.cjs' --include='site.cjs' --include='docusaurus.config.js' --include='sidebars.js' --include='src/parseServer.js' --include='src/releases.js' --include='src/openapi/generate.js' --include='src/openapi/guide.js' --reporter=json --reports-dir=../artifacts/docs-node npm test && node tests/report.cjs",
     "test": "node --test tests/*.test.cjs && playwright test"
   },
   "engines": {
@@ -22,6 +22,7 @@
     "compression": "1.8.2",
     "express": "5.3.0",
     "lucide-static": "1.96.0",
+    "mdast-util-from-markdown": "2.1.0",
     "prism-react-renderer": "^2.4.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

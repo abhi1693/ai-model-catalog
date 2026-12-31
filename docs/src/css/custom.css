@@ -211,6 +211,9 @@ html:root[data-theme="dark"] {
 .doc-quickstart {
   --icon: url("lucide-static/icons/rocket.svg");
 }
+.doc-changelog {
+  --icon: url("lucide-static/icons/history.svg");
+}
 .doc-install {
   --icon: url("lucide-static/icons/container.svg");
 }
@@ -396,6 +399,19 @@ article .theme-doc-toc-mobile {
   }
 }
 
+.release-draft {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-start: 0.25rem;
+  padding: 0.15em 0.65em;
+  border-radius: 999px;
+  background: var(--ifm-menu-color-background-hover);
+  color: var(--ifm-menu-color);
+  font-size: 0.75rem;
+  font-weight: 575;
+  letter-spacing: normal;
+  line-height: 1.45;
+}
 .theme-doc-markdown {
   overflow-wrap: anywhere;
   letter-spacing: -0.012em;

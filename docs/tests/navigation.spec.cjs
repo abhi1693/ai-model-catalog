@@ -43,6 +43,25 @@ test("guide navigation distinguishes model evaluation, data quality and integrat
   );
 });
 
+test("the guide sidebar opens the release changelog by keyboard", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const link = page
+    .locator("aside")
+    .getByRole("link", { name: "Changelog", exact: true });
+  await expect(link).toBeVisible();
+  await link.press("Enter");
+  await expect(page).toHaveURL(/\/models\/changelog\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Changelog");
+  await expect(
+    page.getByRole("link", { name: "GitHub releases", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "https://github.com/abhi1693/ai-model-catalog/releases",
+  );
+});
+
 test("search opens a generated operation and the keyboard reaches its schema and examples", async ({
   page,
 }) => {
@@ -109,6 +128,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 840 });
       for (const path of [
         "./",
+        "./changelog/",
         "./sources/",
         "./prices/",
         "./gateway/",

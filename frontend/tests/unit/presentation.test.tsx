@@ -422,3 +422,36 @@ void test("only a billable selection exposes the comparison calculator", () => {
     /Estimate cost/,
   );
 });
+
+void test("an incomplete change keeps its model link and cannot break other updates", () => {
+  const event: Change = {
+    id: 1,
+    provider: "openrouter",
+    upstream_id: "lab/embedding",
+    name: "Embedding",
+    observed_at: "2027-01-01T00:00:00Z",
+    kinds: [],
+    details: [],
+  };
+  const row = render(
+    <Activity
+      items={[event, { ...event, id: 2, kinds: ["price"], name: "Other" }]}
+    />,
+  );
+  assert.match(row, /openrouter\/lab\/embedding/);
+  assert.match(row, /Update/);
+  assert.match(row, /Pricing/);
+  const tagged = render(
+    <Activity
+      items={[
+        {
+          ...event,
+          details: [
+            { label: "Output", kind: "capabilities", after: "embedding" },
+          ],
+        },
+      ]}
+    />,
+  );
+  assert.match(tagged, /Capabilities/);
+});

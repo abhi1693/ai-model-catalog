@@ -117,7 +117,9 @@ export function ChangeDetails({
 }
 
 function Type({ kind }: { kind: ChangeKindsItem }) {
-  const { tag, icon: Icon } = types[kind];
+  const { tag, icon: Icon } = Object.hasOwn(types, kind)
+    ? types[kind]
+    : { tag: "Update", icon: FileText };
   return (
     <span className={"activity-tag tag-" + kind}>
       <Icon size={13} aria-hidden />
@@ -128,7 +130,7 @@ function Type({ kind }: { kind: ChangeKindsItem }) {
 
 function Update({ item, kind }: { item: Change; kind?: ListChangesKind }) {
   const identity = item.provider + "/" + item.upstream_id;
-  const primary = kind ?? item.kinds[0];
+  const primary = kind ?? item.kinds[0] ?? item.details[0]?.kind;
   return (
     <li>
       <a

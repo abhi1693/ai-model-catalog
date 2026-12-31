@@ -653,6 +653,7 @@ export interface Change {
   before?: ChangeState | null;
   details: ChangeDetail[];
   id: number;
+  /** @minItems 1 */
   kinds: ChangeKindsItem[];
   /** @minLength 1 */
   name: string;

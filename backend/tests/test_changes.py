@@ -525,3 +525,29 @@ def test_reasoning_amounts_distinguish_free_from_missing_or_included() -> None:
     assert amounts(tariff)[key] == "$0.00"
     output.reasoning = Decimal("0.0125")
     assert amounts(tariff)[key] == "$0.0125"
+
+
+def test_history_reads_recorded_kinds_after_modality_normalization(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    from catalog.schemas.changes import ChangeQuery
+    from catalog.services.history import History
+
+    store = History(tmp_path)
+    store.record(book(sample(outputs=["text"])), START)
+    store.record(book(sample(outputs=["embedding"])), START + timedelta(hours=1))
+    # Simulate an existing event written before the spelling was standardized.
+    with closing(sqlite3.connect(store.file)) as db, db:
+        db.execute(
+            """UPDATE events SET previous=json_set(previous, '$.outputs', json_array('embeddings'))"""
+        )
+    for compact in (False, True):
+        (event,) = store.read(ChangeQuery(kind="capabilities", compact=compact)).items
+        assert event.kinds == ["capabilities"]
+        (detail,) = event.details
+        assert (detail.before, detail.after) == ("embeddings", "embedding")
+    store.record(book(sample(outputs=["embedding"])), START + timedelta(hours=2))
+    assert len(store.read(ChangeQuery()).items) == 1

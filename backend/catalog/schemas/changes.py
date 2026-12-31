@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, Field
 
 from .base import Record, bounds
-from .catalog import Modalities, Route, Status
+from .catalog import Route, Status
 from .discovery import PageSize
 from .pricing import PriceEvidence, Prices, Tariff
 
@@ -53,8 +53,8 @@ class ChangeState(Record):
     input_limit: int | None = None
     output_limit: int | None = None
     capabilities: dict[str, bool] = Field(default_factory=dict)
-    inputs: Modalities = Field(default_factory=list)
-    outputs: Modalities = Field(default_factory=list)
+    inputs: list[str] = Field(default_factory=list)
+    outputs: list[str] = Field(default_factory=list)
     prices: Prices | None = None
     tariff: Tariff | None = None
     routes: list[Route] = Field(default_factory=list)
@@ -78,7 +78,7 @@ class Change(Record):
     provider: str
     upstream_id: str
     name: str
-    kinds: list[Kind]
+    kinds: list[Kind] = Field(min_length=1)
     details: list[ChangeDetail]
     before: ChangeState | None = Field(default=None, exclude_if=lambda v: v is None)
     after: ChangeState | None = Field(default=None, exclude_if=lambda v: v is None)

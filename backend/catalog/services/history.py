@@ -6,10 +6,14 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..schemas.catalog import Catalog, Offering
+from pydantic import TypeAdapter
+
+from ..schemas.catalog import Catalog, Offering, modalities
 from ..schemas.changes import Change, ChangePage, ChangeQuery, ChangeState, Kind
 from ..schemas.snapshots import Notice
 from .change_details import describe
+
+EVENT_KINDS = TypeAdapter(list[tuple[int, Kind]])
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS baseline (
@@ -47,10 +51,10 @@ def changes(old: ChangeState, new: ChangeState) -> list[Kind]:
         new.replacements,
     ):
         kinds.append("lifecycle")
-    if (old.inputs, old.outputs, old.capabilities) != (
-        new.inputs,
-        new.outputs,
-        new.capabilities,
+    if (
+        modalities(old.inputs) != modalities(new.inputs)
+        or modalities(old.outputs) != modalities(new.outputs)
+        or old.capabilities != new.capabilities
     ):
         kinds.append("capabilities")
     if (old.comparisons, old.source, old.price_source, old.notice_source) != (
@@ -214,7 +218,8 @@ class History:
                 )
             ]
             rows = db.execute(
-                "SELECT MAX(id),observed,provider,model,previous,current FROM events"
+                "SELECT MAX(id),observed,provider,model,previous,current,"
+                "json_group_array(json_array(id,kind)) FROM events"
                 + where
                 + " GROUP BY observed,provider,model"
                 + having
@@ -224,12 +229,15 @@ class History:
                 (*args, query.limit + 1),
             ).fetchall()
         items = []
-        for id_, observed, provider, model, previous, current in rows[: query.limit]:
+        for id_, observed, provider, model, previous, current, recorded in rows[
+            : query.limit
+        ]:
             old = ChangeState.model_validate_json(previous) if previous else None
             new = ChangeState.model_validate_json(current)
-            kinds: list[Kind] = ["listed"]
-            if old is not None:
-                kinds = changes(old, new)
+            # Preserve the original classification, even when later normalization
+            # would make the two saved states equivalent. Keep insertion order.
+            events = sorted(EVENT_KINDS.validate_json(recorded))
+            kinds = list(dict.fromkeys(kind for _, kind in events))
             items.append(
                 Change(
                     id=id_,

@@ -533,6 +533,7 @@
               ],
               "type": "string"
             },
+            "minItems": 1,
             "title": "Kinds",
             "type": "array"
           },

@@ -160,3 +160,16 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     },
   );
 }
+
+test("the RSS reference distinguishes an unchanged feed from XML and JSON", async ({
+  page,
+}) => {
+  await page.goto("./api-reference/models/subscribe-to-changes/");
+  const example = page.getByRole("region", { name: "Response example" });
+  await expect(example.locator("pre")).toContainText("<rss");
+  await example.getByRole("button", { name: "304" }).click();
+  await expect(example).toContainText("Unchanged feed");
+  await expect(example.locator("pre")).toHaveCount(0);
+  await example.getByRole("button", { name: "503" }).click();
+  await expect(example.locator("pre")).toContainText("Change history unavailable");
+});

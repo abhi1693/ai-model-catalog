@@ -10,8 +10,6 @@ from catalog.sources import openrouter
 from catalog.sources.models_dev.parser import block
 from tests.test_rich import provider
 
-pytest_plugins = ["tests.test_rich"]
-
 TIME = "2027-01-28T07:30:00Z"
 
 

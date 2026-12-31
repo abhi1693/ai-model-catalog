@@ -165,7 +165,7 @@
   margin: 3px 0;
 }
 .price-actions,
-.price-actions button,
+.price-actions summary,
 .source-check a,
 .price-history > a {
   display: flex;
@@ -176,7 +176,22 @@
   flex-wrap: wrap;
   gap: 4px 8px;
 }
-.price-actions button {
+.price-actions details,
+.price-actions details::details-content {
+  display: contents;
+}
+.price-actions details:not([open]) > div,
+.price-actions summary::-webkit-details-marker {
+  display: none;
+}
+.price-actions details > div {
+  order: 2;
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.price-actions summary {
+  cursor: pointer;
+  list-style: none;
   font-weight: 540;
   min-height: 36px;
   border: 1px solid var(--control-border);
@@ -184,10 +199,10 @@
   border-radius: var(--control-radius);
   padding: 0 11px;
 }
-.price-actions button:hover {
+.price-actions summary:hover {
   background: var(--soft);
 }
-.price-actions button[aria-expanded="true"] {
+.price-actions details[open] > summary {
   background: #f1eeff;
   color: var(--accent);
   border-color: #c8bdf6;
@@ -208,8 +223,10 @@
 .source-check strong {
   color: #89470a;
 }
-.price-evidence > div.price-conflict {
-  margin-top: 6px;
+.price-actions > .price-conflict {
+  order: 1;
+  flex-basis: 100%;
+  margin-top: 2px;
 }
 .price-history,
 .price-comparison,
@@ -282,12 +299,12 @@
   .price-actions {
     gap: 4px;
   }
-  .price-actions button {
+  .price-actions summary {
     padding: 0 7px;
     font-size: 12px;
     gap: 4px;
   }
-  .price-actions button svg {
+  .price-actions summary svg {
     width: 13px;
   }
   .price-history > a {
@@ -296,10 +313,10 @@
   }
 }
 @container (max-width:330px) {
-  .price-actions button {
+  .price-actions summary {
     padding-inline: 6px;
   }
-  .price-actions button svg:not(.price-conflict) {
+  .price-actions summary svg:not(.price-conflict) {
     display: none;
   }
 }

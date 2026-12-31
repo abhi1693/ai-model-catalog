@@ -57,7 +57,9 @@ test("only image pricing waits while the identity and replacement notice remain 
   await expect(
     page.getByText("https://api.openai.com/v1", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/batch/i).first()).toBeVisible();
+  const conditions = page.getByRole("region", { name: "Pricing conditions" });
+  await expect(conditions.getByText("Batch", { exact: true })).toBeVisible();
+  await expect(conditions).toContainText("50%");
 });
 
 test("failed detail lookup leaves the listing usable and can be retried", async ({

@@ -278,8 +278,9 @@ def get_changes_rss(
     # Use configured public origins in production. Only mirror validated local
     # addresses in Compose, even when a request arrived without an Origin.
     host = local_address(request.headers.get("host", "").lower()) or "localhost"
-    site = docs_origin(os.getenv("CATALOG_SITE_URL", "")) or f"http://{host}:3000"
-    api = docs_origin(os.getenv("CATALOG_API", "")) or f"http://{host}:8100"
+    local = f"{request.url.scheme}://{host}"
+    site = docs_origin(os.getenv("CATALOG_SITE_URL", "")) or f"{local}:3000"
+    api = docs_origin(os.getenv("CATALOG_API", "")) or f"{local}:8100"
     return conditional(
         request,
         rss.feed(page, filters, site, api, request.url.path),

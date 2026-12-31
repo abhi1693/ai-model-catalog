@@ -14,6 +14,8 @@ import { CatalogLink } from "@site/src/server";
 
 Or open <CatalogLink path="/models/cerebras/inkling-2-small">Inkling 2 Small on Cerebras</CatalogLink>, select **Estimate cost**, enter the quantities below and choose **Calculate**.
 
+Without JavaScript, enter `0` for any unused quantities. **Calculate** opens the estimate as JSON. Enable JavaScript for the inline breakdown, cache options and execution time.
+
 ![Inkling 2 Small pricing and cost estimator with 10,000 uncached input tokens and 2,000 output tokens](./images/rates.png)
 
 At these example rates, one request costs **$0.0049**. The amount can change when the provider updates its rates.
@@ -57,7 +59,7 @@ Audio prices are separate charges in `tariff.rates`. Use the [estimate endpoint]
 
 The **Source** row in **Model details** identifies the listing. Prices can come from a different source. Select **Sources** below the prices to compare published base prices. A difference signals a value to check. The selected rate and the other source’s rate remain separate. For a timed price, `comparison_basis` identifies the standard rates used for this comparison.
 
-Select **Price history** to see when the catalog first saw the listing and how its rates changed. You can [subscribe to changes](./freshness.mdx#follow-changes) for one listing or a wider selection.
+Select **Price history** to see when the catalog first saw the listing and how its rates changed. Without JavaScript, the panel links to the listing’s RSS feed and price changes. You can [subscribe to changes](./freshness.mdx#follow-changes) for one listing or a wider selection.
 
 ## Interpret limits and support
 

@@ -99,10 +99,11 @@ def test_consumer_checks_revision_identity_and_freshness_before_publishing():
 
 
 def test_offline_consumer_quotes_verified_tables_without_flattening_complex_charges():
-    from datetime import UTC, datetime
+    from datetime import UTC, datetime, timedelta
 
     from catalog.schemas.catalog import Catalog, Source
     from catalog.schemas.estimates import Workload
+    from catalog.schemas.pricing import PriceReview
     from catalog.services.publication import Publication
     from catalog.sources.documents.openai import parse
     from examples.gateway_feed import estimate_from_feed
@@ -128,3 +129,22 @@ def test_offline_consumer_quotes_verified_tables_without_flattening_complex_char
         assert result.total == Decimal("0.30") and result.sources == [source]
         with pytest.raises(ValueError):
             estimate_from_feed(client, "openai", "Example-A", work)
+        item.tariff.rates[0].source = "https://media.example/rates"
+        pub = Publication(Catalog(sources=[source], models=[item]), b"[]", now)
+        with pytest.raises(ValueError, match="Unverified charge source"):
+            estimate_from_feed(client, "openai", "example-a", work)
+        item.tariff.rates[0].source = None
+        item.price_source = "https://correction.example/rates"
+        pub = Publication(Catalog(sources=[source], models=[item]), b"[]", now)
+        with pytest.raises(ValueError, match="Pricing source is stale"):
+            estimate_from_feed(client, "openai", "example-a", work)
+        item.price_review = PriceReview(
+            reviewed=now.date(),
+            expires=now.date() + timedelta(days=7),
+            reason="Official correction",
+        )
+        pub = Publication(Catalog(sources=[source], models=[item]), b"[]", now)
+        assert (
+            estimate_from_feed(client, "openai", "example-a", work).total
+            == result.total
+        )

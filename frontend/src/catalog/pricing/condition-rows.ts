@@ -88,7 +88,7 @@ function split(entries: Entry[], field: "context" | "date") {
   const signatures = (values: Entry[]) =>
     values
       .map(({ rate, change }) => rate.direction + key(change.when))
-      .sort()
+      .sort((a, b) => a.localeCompare(b, "en"))
       .join("\n");
   if (signatures(standard) !== signatures(other)) return;
   const [limit] = limits;

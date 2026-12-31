@@ -270,3 +270,128 @@ def test_gemini_per_modality_prices_only_when_the_table_names_them():
     ).total == Decimal("0.00155")
     (simple,) = parse("gemini", header + gemini_table("Standard", "$1", "$5", "$0.1"))
     assert quote(simple, video_input_tokens=1000).total is None
+
+
+def test_background_windows_reject_malformed_discounts_and_duration():
+    from catalog.sources.documents.openai import windows
+
+    text = promotion("gpt-6.2-sol")
+    for malformed in [
+        text.replace("30%", "1000%"),
+        text.replace("30%", "0" * 10000 + "30%"),
+        text.replace("2‑hour", "1000‑hour"),
+    ]:
+        (remaining,) = windows(malformed)
+        assert remaining.when["completion_window"] == {"equals": "8h"}
+
+
+def test_claude_fast_mode_requires_consistent_multipliers_and_contiguous_rows():
+    fast = """
+## Fast mode pricing
+| Model | Input | Output |
+| --- | --- | --- |
+| Claude Haiku 5.5 | $2 | $10 |
+"""
+    (row,) = parse("anthropic", CLAUDE + fast)
+    assert quote(
+        row, service_tier="fast", input_tokens=1000, output_tokens=1000
+    ).total == Decimal("0.012")
+    for text, reason in [
+        (CLAUDE + fast.replace("$10", "$11"), "Asymmetric fast rates"),
+        (CLAUDE.replace("over 100,000", "over 200,000"), "Non-contiguous Claude tiers"),
+        (CLAUDE + CLAUDE, "Duplicate Claude base rates"),
+        (
+            CLAUDE.split("| Claude Haiku 5.5 (for prompts over")[0],
+            "Missing Claude long-context rates",
+        ),
+    ]:
+        with pytest.raises(ValueError, match=reason):
+            parse("anthropic", text)
+
+
+def test_ignore_unrelated_tables_but_reject_ambiguous_prices():
+    unpriced = "| Column | Value |\n| --- | --- |\n| Notes | n/a |\n\n"
+    for source, text in [
+        ("deepseek", DEEPSEEK),
+        ("groq", GROQ),
+        ("together", TOGETHER),
+    ]:
+        assert parse(source, unpriced + text) == parse(source, text)
+    vision = TOGETHER.replace("Chat models", "Vision models")
+    (combined,) = parse("together", TOGETHER + vision)
+    assert combined.inputs == ["text", "image"] and combined.prices.input == Decimal(
+        "1.50"
+    )
+    with pytest.raises(ValueError, match="Ambiguous Together charge"):
+        parse("together", TOGETHER + vision.replace("1.50", "1.51"))
+    with pytest.raises(ValueError, match="Expected an exact USD price"):
+        parse("together", TOGETHER.replace("$1.50", "€1.50"))
+    with pytest.raises(ValueError, match="Invalid peak interval"):
+        parse("deepseek", DEEPSEEK.replace("01:00 - 04:00", "04:00 - 01:00"))
+    with pytest.raises(ValueError, match="Invalid DeepSeek ID"):
+        parse("deepseek", DEEPSEEK.replace("sample-flash", "Sample Flash"))
+
+
+def test_gemini_requires_matching_paid_dates_and_a_base_before_other_tiers():
+    from tests.documents import dated, gemini_table
+
+    heading = "## Gemini Sample\n\n*[`gemini-check`](/docs/models/gemini-check)*\n\n"
+    unified = " (text / image / video / audio)"
+    standard = gemini_table("Standard", "$1" + unified, "$5", "$0.2" + unified)
+    flex = gemini_table("Flex", "$2", "$10", "$0.3")
+    (row,) = parse(
+        "gemini", heading + standard.replace("in USD", "in EUR") + flex + standard
+    )
+    assert quote(row, audio_input_tokens=1000).total == Decimal("0.001")
+    assert quote(row, service_tier="flex", input_tokens=1000).total is None
+    for cell, reason in [
+        (dated(1).replace("February 1,", "February 2,"), "Non-contiguous Gemini dates"),
+        (dated(1), "Incompatible Gemini pricing intervals"),
+    ]:
+        with pytest.raises(ValueError, match=reason):
+            parse("gemini", heading + gemini_table("Standard", cell, "$5", "$0.2"))
+
+
+def test_openai_rejects_unrecognized_promotions_and_malformed_models():
+    text = promotion("gpt-6.2-sol")
+    with pytest.raises(ValueError, match="Unknown Ultrafast promotion"):
+        parse("openai", text.replace("ends February", "through February"))
+    with pytest.raises(ValueError, match="Non-contiguous Ultrafast promotion"):
+        parse("openai", text.replace("Starting March 1", "Starting March 2"))
+    with pytest.raises(ValueError, match="Unexpected OpenAI model"):
+        parse("openai", OPENAI.replace("example-a", "Invalid ID"))
+    base, batch = OPENAI.split("### Batch pricing data")
+    (row,) = parse("openai", base + batch.replace("example-a", "batch-only"))
+    assert row.upstream_id == "example-a"
+    assert quote(row, input_tokens=1000, batch=True).total is None
+
+
+def test_openai_media_rejects_unpaired_tiers_and_unknown_session_units():
+    from tests.documents import OPENAI_MEDIA
+
+    rows = parse("openai", OPENAI_MEDIA.replace("$0.07 / minute", "-"))
+    live = next(row for row in rows if row.upstream_id == "live-test")
+    assert quote(live, session_seconds=60).total == Decimal("0.05")
+    assert quote(live, video_session_seconds=60).total is None
+    for text, reason in [
+        (
+            OPENAI_MEDIA.replace("$0.07 / minute", "$0.07 / hour"),
+            "Unknown session duration unit",
+        ),
+        (
+            OPENAI_MEDIA.replace(
+                "| gpt-image-2 | Image | $4", "| no-base | Image | $4"
+            ),
+            "Missing matching standard modality price",
+        ),
+        (
+            OPENAI_MEDIA.replace("\nBatch\n", "\nPriority\n"),
+            "Unknown grouped pricing tier",
+        ),
+        (
+            OPENAI_MEDIA.replace("live-test", "Invalid ID"),
+            "Invalid or overlapping multimodal ID",
+        ),
+    ]:
+        with pytest.raises(ValueError, match=reason):
+            parse("openai", text)

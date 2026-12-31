@@ -8,7 +8,6 @@ from catalog.schemas.catalog import Catalog, Source
 from catalog.sources.listings import listing, tokens
 from tests.test_discovery import rpc
 
-pytest_plugins = ["tests.test_rich"]
 START = datetime(2027, 1, 5, tzinfo=UTC)
 URL = "https://rates.example.org"
 
@@ -303,3 +302,154 @@ def test_unverified_additional_charge_cannot_create_a_price_event(tmp_path):
     latest.sources[-1].stale = False
     store.record(latest, START + timedelta(hours=2))
     assert store.read(ChangeQuery()).items[0].observed_at == START + timedelta(hours=2)
+
+
+def test_rss_keeps_the_local_https_scheme_for_links_and_subscription(
+    remote, monkeypatch
+):
+    monkeypatch.delenv("CATALOG_SITE_URL", raising=False)
+    monkeypatch.delenv("CATALOG_API", raising=False)
+    with TestClient(api.app, base_url="https://127.0.0.1:8100") as client:
+        feed = client.get("/v1/changes.rss").text
+        assert "https://127.0.0.1:3000/changes" in feed
+        assert "https://127.0.0.1:8100/v1/changes.rss" in feed
+
+
+def test_history_read_failure_does_not_break_the_catalog(remote):
+    with TestClient(api.app) as client:
+        assert client.get("/v1/changes").is_success
+        (api.DATA / "history.sqlite3").write_bytes(b"broken after startup")
+        assert client.get("/v1/changes").status_code == 503
+        assert client.get("/v1/browse").is_success
+
+
+def test_periodic_refresh_records_an_updated_publication(remote, monkeypatch):
+    import asyncio
+
+    import pytest
+
+    from tests.test_rich import provider
+
+    items, _, version = remote
+    with TestClient(api.app) as client:
+        assert client.get("/v1/changes").json()["items"] == []
+        items["alpha"] = provider(price="4")
+        version["version"] = "v2"
+        ticks = []
+        sleep = asyncio.sleep
+
+        async def tick(seconds):
+            if seconds != 1800:
+                return await sleep(seconds)
+            if ticks:
+                raise asyncio.CancelledError
+            ticks.append(seconds)
+
+        with monkeypatch.context() as clock:
+            clock.setattr(asyncio, "sleep", tick)
+            with pytest.raises(asyncio.CancelledError):
+                asyncio.run(api.update(api.app))
+        assert ticks == [1800]
+        (event,) = client.get("/v1/changes?kind=price").json()["items"]
+        assert event["after"]["prices"]["input"] == "4"
+
+
+def test_history_preserves_nested_conditions_add_ons_and_cache_units(tmp_path):
+    from catalog.schemas.changes import ChangeQuery
+    from catalog.schemas.pricing import CacheCost, Multiplier, RateOverride
+    from catalog.services.history import History
+
+    store = History(tmp_path)
+    row = sample()
+    store.record(book(row), START)
+    incoming, outgoing = row.tariff.rates
+    incoming.cache = CacheCost(write=1, storage=2)
+    incoming.multipliers = [
+        Multiplier(when={"not": {"batch": {"equals": True}}}, factor=2)
+    ]
+    outgoing.require_match = True
+    outgoing.overrides = [
+        RateOverride(
+            when={
+                "any": [
+                    {"service_tier": {"in": ["flex", "fast"]}},
+                    {"batch": {"equals": False}},
+                ]
+            },
+            add=1,
+            reasoning=3,
+        )
+    ]
+    store.record(book(row), START + timedelta(hours=1))
+    (event,) = store.read(ChangeQuery(compact=True)).items
+    amounts = {d.label: (d.after, d.unit) for d in event.details}
+    assert amounts["Storage"] == ("$2.00", "per 1M token-hours")
+    assert amounts["Cache write"] == ("$1.00", "per 1M tokens")
+    assert amounts["Except Batch · Input"] == ("2×", None)
+    assert amounts["Output"] == (None, "per 1M tokens")
+    scope = "(Service tier flex, fast or No batch) · "
+    assert amounts[scope + "Output add-on"][0] == "$1.00"
+    assert amounts[scope + "Reasoning"][0] == "$3.00"
+
+
+def test_history_distinguishes_scheduled_prices_from_base_price_edits(tmp_path):
+    from catalog.schemas.changes import ChangeQuery
+    from catalog.services.history import History
+
+    store = History(tmp_path)
+    row = sample("1")
+    store.record(book(row), START)
+    row.prices.input = Decimal("0.5")
+    later = START + timedelta(hours=1)
+    store.record(book(row), later)
+    page = store.read(ChangeQuery(provider="alpha", upstream_id=row.upstream_id))
+    assert page.last_price_change == later
+    (event,) = page.items
+    assert event.kinds == ["schedule"]
+    (detail,) = event.details
+    assert (detail.label, detail.before, detail.after) == ("Input", "$1.00", "$0.50")
+    row.tariff = None
+    row.prices.input = Decimal(2)
+    store.record(book(row), later + timedelta(hours=1))
+    (changed,) = store.read(ChangeQuery(kind="price")).items
+    assert changed.details[0].after == "$2.00"
+
+
+def test_history_describes_routes_rule_updates_and_source_disagreements(tmp_path):
+    from catalog.schemas.catalog import Route
+    from catalog.schemas.changes import ChangeQuery
+    from catalog.schemas.pricing import PriceEvidence
+    from catalog.services.history import History
+
+    store = History(tmp_path)
+    row = sample()
+    store.record(book(row), START)
+
+    def refresh(hour):
+        store.record(book(row), START + timedelta(hours=hour))
+        event = store.read(ChangeQuery(limit=1, compact=True)).items[0]
+        return {detail.label: detail.after for detail in event.details}
+
+    row.routes = [Route(id="west", source=URL)]
+    row.comparisons = [
+        PriceEvidence(source="https://other.example", input=0, output=3, differences=[])
+    ]
+    assert refresh(1) == {
+        "west route": "Added",
+        "other.example comparison": "Base prices match",
+    }
+    row.routes[0].context = 32768
+    row.comparisons[0].input = Decimal(1)
+    row.comparisons[0].differences = ["input"]
+    assert refresh(2) == {
+        "west route": "Updated",
+        "other.example comparison": "Different input",
+    }
+    row.routes.clear()
+    row.comparisons.clear()
+    assert refresh(3) == {
+        "west route": "Removed",
+        "other.example comparison": "Removed",
+    }
+    row.tariff.notes.append("Additional limits apply.")
+    assert refresh(4) == {"Pricing rules": "Updated"}

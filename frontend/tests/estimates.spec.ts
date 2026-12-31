@@ -259,3 +259,49 @@ test("only an open pricing panel highlights its button, including after closing 
   await estimate.click();
   await expect(estimate).toHaveCSS("color", ink);
 });
+
+test.describe("server-rendered pricing", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("all pricing actions still work before the app starts", async ({
+    page,
+  }) => {
+    await page.goto("/models/cerebras/gpt-oss-120b");
+    const actions = page.getByRole("region", { name: "Price sources" });
+    const sources = actions.getByRole("button", { name: /sources$/i });
+    await sources.click();
+    const table = actions.getByRole("table", { name: "Price comparison" });
+    await expect(table).toBeVisible();
+    await actions.getByRole("button", { name: "Price history" }).press("Enter");
+    await expect(table).toBeHidden();
+    await expect(
+      actions.getByRole("link", { name: "Model RSS feed" }),
+    ).toHaveAttribute("href", /provider=cerebras/);
+    await actions.getByRole("button", { name: "Estimate cost" }).click();
+    await expect(
+      actions.getByRole("link", { name: "Model RSS feed" }),
+    ).toBeHidden();
+    await page.getByLabel("Uncached input tokens").fill("1500");
+    await page.getByLabel("Output tokens", { exact: true }).fill("500");
+    await page.getByRole("button", { name: "Calculate" }).click();
+    await expect(page).toHaveURL(/\/v1\/estimate\?/);
+    const params = new URL(page.url()).searchParams;
+    expect(params.get("provider")).toBe("cerebras");
+    expect(params.get("upstream_id")).toBe("gpt-oss-120b");
+    expect(params.get("input_tokens")).toBe("1500");
+    await expect(page.locator("body")).toContainText('"total"');
+  });
+
+  test("unused media counts do not invalidate a native estimate", async ({
+    page,
+  }) => {
+    await page.goto("/models/openai/gpt-image-2");
+    await page.getByRole("button", { name: "Estimate cost" }).click();
+    await page.getByLabel("Uncached input tokens").fill("1000");
+    await page.getByLabel("Image output tokens").fill("200");
+    await page.getByRole("button", { name: "Calculate" }).click();
+    await expect(page).toHaveURL(/\/v1\/estimate\?/);
+    const result = JSON.parse(await page.locator("body").innerText());
+    expect(Number(result.total)).toBe(0.011);
+  });
+});

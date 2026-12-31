@@ -63,7 +63,8 @@ def windows(text: str) -> list[Multiplier]:
         return []
     result = []
     for discount, hours in re.findall(
-        r"(\d+)% below Standard for the (\d+)-hour completion window", line[0]
+        r"(?<![\d.])([1-9]?[0-9]|100)% below Standard for the ([1-9][0-9]{0,2})-hour completion window",
+        line[0],
     ):
         result.append(
             Multiplier(

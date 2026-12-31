@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Calculator, ChevronDown } from "lucide-react";
 import {
+  getEstimateCostUrl,
   useEstimateCost,
   type Offering,
   type EstimateCostParams,
@@ -97,11 +98,24 @@ function Breakdown({
   );
 }
 
-export function WorkloadEditor({ models }: { models: Offering[] }) {
+export function WorkloadEditor({
+  models,
+  api,
+}: {
+  models: Offering[];
+  api?: string;
+}) {
+  const listing = {
+    provider: models[0].provider,
+    upstream_id: models[0].upstream_id,
+  };
+  const endpoint = api && new URL(getEstimateCostUrl(listing), api);
   const { inputs, extra, defaults, durations, dimensions, explicit } =
     usageFields(models);
   const [usage, setUsage] = useState<Usage>(defaults);
   const [routes, setRoutes] = useState<Record<string, string>>({});
+  const [interactive, setInteractive] = useState(false);
+  useEffect(() => setInteractive(true), []);
   const [showMore, setMore] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const id = useId();
@@ -116,14 +130,15 @@ export function WorkloadEditor({ models }: { models: Offering[] }) {
         {title}
         <input
           type="number"
+          name={name}
           min={name === "requests" ? 1 : 0}
-          required={name === "requests"}
+          required={!interactive || name === "requests"}
           step={measure ? "any" : 1}
           max={
             name === "requests" ? 1000000 : measure ? 1000000000 : 1000000000000
           }
           inputMode={measure ? "decimal" : "numeric"}
-          value={usage[name]?.toString() ?? ""}
+          value={usage[name]?.toString() ?? (interactive ? "" : 0)}
           placeholder={
             name === "context_tokens"
               ? "Automatic"
@@ -144,12 +159,16 @@ export function WorkloadEditor({ models }: { models: Offering[] }) {
   return (
     <>
       <form
+        action={endpoint ? endpoint.origin + endpoint.pathname : undefined}
         onSubmit={(event) => {
           event.preventDefault();
           setSubmitted(true);
         }}
         aria-label="Usage per request"
       >
+        {Object.entries(listing).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
         <p>
           Enter usage per request. Count cached and reasoning tokens separately.
         </p>
@@ -160,6 +179,7 @@ export function WorkloadEditor({ models }: { models: Offering[] }) {
               <label className="route-selector" key={key(m)}>
                 {models.length === 1 ? "Route" : m.name + " route"}
                 <select
+                  name="route"
                   value={routes[key(m)] ?? ""}
                   required={!m.tariff && !m.prices}
                   onChange={(e) => {
@@ -167,7 +187,7 @@ export function WorkloadEditor({ models }: { models: Offering[] }) {
                     setRoutes({ ...routes, [key(m)]: e.target.value });
                   }}
                 >
-                  <option value="">
+                  <option value="" disabled={!interactive}>
                     {m.tariff || m.prices ? "Default" : "Select a route"}
                   </option>
                   {m.routes?.map((r) => (
@@ -196,10 +216,13 @@ export function WorkloadEditor({ models }: { models: Offering[] }) {
               <label key={name}>
                 {label(name)}
                 <select
+                  name={name}
                   value={usage[name] ?? base}
                   onChange={(e) => set(name, e.target.value || undefined)}
                 >
-                  <option value={base}>{base ? label(base) : "Choose"}</option>
+                  <option value={base} disabled={!interactive && !base}>
+                    {base ? label(base) : "Choose"}
+                  </option>
                   {[...options]
                     .filter((o) => o !== base)
                     .map((option) => (
@@ -217,6 +240,7 @@ export function WorkloadEditor({ models }: { models: Offering[] }) {
               <label key={name}>
                 {label(name)}
                 <select
+                  name={name}
                   value={usage[name]?.toString() ?? ""}
                   onChange={(e) =>
                     set(
@@ -227,7 +251,9 @@ export function WorkloadEditor({ models }: { models: Offering[] }) {
                     )
                   }
                 >
-                  <option value="">Choose</option>
+                  <option value="" disabled={!interactive}>
+                    Choose
+                  </option>
                   <option value="true">Yes</option>
                   <option value="false">No</option>
                 </select>
@@ -240,6 +266,7 @@ export function WorkloadEditor({ models }: { models: Offering[] }) {
             <label className="usage-check" key={name}>
               <input
                 type="checkbox"
+                name={name}
                 checked={usage[name] ?? false}
                 onChange={(e) => set(name, e.target.checked)}
               />
@@ -252,16 +279,22 @@ export function WorkloadEditor({ models }: { models: Offering[] }) {
             minimum duration charge.
           </p>
         )}
-        <Button
-          className="usage-more"
-          aria-expanded={showMore}
-          aria-controls={id}
-          onClick={() => setMore(!showMore)}
-        >
-          {extra.length ? "Cache and usage" : "Execution time"}{" "}
-          <ChevronDown size={15} aria-hidden />
-        </Button>
-        <div hidden={!showMore} id={id}>
+        {interactive ? (
+          <Button
+            className="usage-more"
+            aria-expanded={showMore}
+            aria-controls={id}
+            onClick={() => setMore(!showMore)}
+          >
+            {extra.length ? "Cache and usage" : "Execution time"}{" "}
+            <ChevronDown size={15} aria-hidden />
+          </Button>
+        ) : (
+          <p>
+            Calculate opens the estimate as JSON. Enter 0 for unused quantities.
+          </p>
+        )}
+        <fieldset hidden={!showMore} disabled={!showMore} id={id}>
           <div className="usage-fields">
             {extra.map(([name, title]) => quantity(name, title))}
             {durations.length > 0 && (
@@ -305,7 +338,7 @@ export function WorkloadEditor({ models }: { models: Offering[] }) {
             Leave time blank for now. Estimates apply the published rules for
             the selected time.
           </p>
-        </div>
+        </fieldset>
         <Button className="calculate" type="submit">
           Calculate
         </Button>

@@ -13,10 +13,12 @@ import {
 } from "lucide-react";
 import {
   getGetChangesRssUrl,
+  getListChangesUrl,
   useListChanges,
   type Offering,
   type Source,
 } from "../../api/catalog";
+import { Disclosure } from "../../ui/molecules/disclosure";
 import { Button } from "../../ui/atoms/button";
 import { RetryMessage } from "../../ui/molecules/retry-message";
 import { ChangeDetails, timestamp } from "../changes/activity";
@@ -259,16 +261,12 @@ function Comparison({
   );
 }
 
-type Panel = "cost" | "sources" | "history" | "routes";
-
 export function PriceSources({
   model: m,
   sources,
   api,
 }: OfferingSources & { api: string }) {
-  const [panel, setPanel] = useState<Panel>();
-  const [edited, setEdited] = useState(false);
-  const prefix = useId();
+  const group = useId();
   if (m.access === "oauth_plan") return null;
   const additional = Array.from(
     new Set(m.tariff?.rates.flatMap((r) => (r.source ? [r.source] : []))),
@@ -278,93 +276,124 @@ export function PriceSources({
   const count =
     Number(!!m.price_source) + additional.length + comparisons.length;
   const conflicts = comparisons.filter((row) => row.differences.length);
-  const toggle = (key: Panel) => ({
-    "aria-controls": prefix + key,
-    "aria-expanded": key === panel,
-    onClick: () => {
-      if (key === "cost") setEdited(true);
-      setPanel(panel === key ? undefined : key);
-    },
-  });
+  const filters = { provider: m.provider, upstream_id: m.upstream_id };
   return (
     <section className="price-evidence" aria-label="Price sources">
       <div className="price-actions">
         {(m.has_rates || m.prices) && (
-          <Button {...toggle("cost")}>
-            <Calculator size={15} aria-hidden />
-            Estimate cost
-          </Button>
+          <Disclosure
+            group={group}
+            title={
+              <>
+                <Calculator size={15} aria-hidden />
+                Estimate cost
+              </>
+            }
+          >
+            <div className="cost-calculator">
+              <WorkloadEditor models={[m]} api={api} />
+            </div>
+          </Disclosure>
         )}
         {count > 0 && (
-          <Button {...toggle("sources")}>
-            {conflicts.length ? (
-              <AlertTriangle size={15} className="price-conflict" aria-hidden />
-            ) : comparisons.length ? (
-              <Check size={15} className="price-verified" aria-hidden />
-            ) : (
-              <Layers size={15} aria-hidden />
-            )}
-            {count} {count === 1 ? "source" : "sources"}
-          </Button>
+          <Disclosure
+            group={group}
+            title={
+              <>
+                {conflicts.length ? (
+                  <AlertTriangle
+                    size={15}
+                    className="price-conflict"
+                    aria-hidden
+                  />
+                ) : comparisons.length ? (
+                  <Check size={15} className="price-verified" aria-hidden />
+                ) : (
+                  <Layers size={15} aria-hidden />
+                )}
+                {count} {count === 1 ? "source" : "sources"}
+              </>
+            }
+          >
+            <Comparison model={m} sources={sources} additional={additional} />
+          </Disclosure>
         )}
         {!!m.routes?.length && (
-          <Button {...toggle("routes")}>
-            <MapPin size={15} aria-hidden />
-            {m.routes.length} {m.routes.length === 1 ? "route" : "routes"}
-          </Button>
-        )}
-        <Button {...toggle("history")}>
-          <Clock3 size={15} aria-hidden />
-          Price history
-        </Button>
-      </div>
-      {primary?.stale && (
-        <div className="price-conflict">Stale prices from {primary.name}</div>
-      )}
-      {conflicts.map((row) => (
-        <div className="price-conflict" key={row.source}>
-          {sources.find((s) => s.url === row.source)?.name ?? "Another source"}{" "}
-          · Different {row.differences.join(", ").replaceAll("_", " ")}{" "}
-          {row.differences.length > 1 ? "rates" : "rate"}
-        </div>
-      ))}
-      <div
-        hidden={panel !== "cost"}
-        id={prefix + "cost"}
-        className="cost-calculator"
-      >
-        {edited && <WorkloadEditor models={[m]} />}
-      </div>
-      <div hidden={panel !== "sources"} id={prefix + "sources"}>
-        {panel === "sources" && (
-          <Comparison model={m} sources={sources} additional={additional} />
-        )}
-      </div>
-      <div
-        hidden={panel !== "routes"}
-        id={prefix + "routes"}
-        className="route-prices"
-      >
-        {panel === "routes" &&
-          m.routes?.map((r) => (
-            <div key={r.id}>
-              <strong>{r.id}</strong>
-              <div>
-                {r.tariff
-                  ? r.tariff.rates
-                      .map((t) => label(t.direction) + " " + price(t.price))
-                      .join(" · ") + " per 1M tokens"
-                  : "No published prices"}
-              </div>
-              {r.tariff?.effective_from && (
-                <span>Effective from {r.tariff.effective_from}</span>
-              )}
-              <SourceLink url={r.source} sources={sources} />
+          <Disclosure
+            group={group}
+            title={
+              <>
+                <MapPin size={15} aria-hidden />
+                {m.routes.length} {m.routes.length === 1 ? "route" : "routes"}
+              </>
+            }
+          >
+            <div className="route-prices">
+              {m.routes?.map((r) => (
+                <div key={r.id}>
+                  <strong>{r.id}</strong>
+                  <div>
+                    {r.tariff
+                      ? r.tariff.rates
+                          .map((t) => label(t.direction) + " " + price(t.price))
+                          .join(" · ") + " per 1M tokens"
+                      : "No published prices"}
+                  </div>
+                  {r.tariff?.effective_from && (
+                    <span>Effective from {r.tariff.effective_from}</span>
+                  )}
+                  <SourceLink url={r.source} sources={sources} />
+                </div>
+              ))}
             </div>
-          ))}
-      </div>
-      <div hidden={panel !== "history"} id={prefix + "history"}>
-        {panel === "history" && <History model={m} api={api} />}
+          </Disclosure>
+        )}
+        <Disclosure
+          group={group}
+          title={
+            <>
+              <Clock3 size={15} aria-hidden />
+              Price history
+            </>
+          }
+        >
+          {(open) =>
+            open ? (
+              <History model={m} api={api} />
+            ) : (
+              <div className="price-history">
+                <a
+                  href={api + getGetChangesRssUrl(filters)}
+                  type="application/rss+xml"
+                >
+                  Model RSS feed
+                </a>
+                <a
+                  href={
+                    "/changes" +
+                    new URL(
+                      getListChangesUrl({ ...filters, kind: "price" }),
+                      api,
+                    ).search
+                  }
+                >
+                  View price changes
+                </a>
+              </div>
+            )
+          }
+        </Disclosure>
+        {primary?.stale && (
+          <div className="price-conflict">Stale prices from {primary.name}</div>
+        )}
+        {conflicts.map((row) => (
+          <div className="price-conflict" key={row.source}>
+            {sources.find((s) => s.url === row.source)?.name ??
+              "Another source"}{" "}
+            · Different {row.differences.join(", ").replaceAll("_", " ")}{" "}
+            {row.differences.length > 1 ? "rates" : "rate"}
+          </div>
+        ))}
       </div>
     </section>
   );

@@ -1,0 +1,30 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+// The browser owns expansion, including clicks before React is ready.
+export function Disclosure({
+  group,
+  title,
+  children,
+}: {
+  group: string;
+  title: ReactNode;
+  children: ReactNode | ((open: boolean) => ReactNode);
+}) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState<boolean>();
+  useEffect(() => setOpen(ref.current?.open), []);
+  return (
+    <details
+      name={group}
+      ref={ref}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary role="button" aria-expanded={open}>
+        {title}
+      </summary>
+      <div>{typeof children === "function" ? children(!!open) : children}</div>
+    </details>
+  );
+}

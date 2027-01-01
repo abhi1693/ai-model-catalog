@@ -451,3 +451,28 @@ test("a parameterless endpoint can be resent after reading the result", async ({
   await send.click();
   await sent;
 });
+
+test("Try it loads its field styles when the dialog opens", async ({
+  page,
+}) => {
+  await page.goto("./api-reference/models/list-changes/");
+  const trigger = page.getByRole("button", { name: "Try it" });
+  await expect(trigger).toBeEnabled();
+  const loaded = () =>
+    page.evaluate(() =>
+      [...document.styleSheets].some((sheet) =>
+        [...sheet.cssRules].some((rule) =>
+          rule.selectorText?.includes(".api-console"),
+        ),
+      ),
+    );
+  expect(await loaded()).toBe(false);
+  await trigger.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  expect(await loaded()).toBe(true);
+  await expect(dialog.getByRole("combobox", { name: "kind" })).toHaveCSS(
+    "height",
+    "40px",
+  );
+});

@@ -167,6 +167,8 @@ function inlineStyles(base) {
     .readdirSync(directory)
     .filter((name) => name.endsWith(".css"))) {
     const href = base.pathname + "assets/css/" + name;
+    const tag = '<link rel="stylesheet" href="' + href + '">';
+    if (![...pages.values()].some((html) => html.includes(tag))) continue;
     const sheet = compileSheet(
       fs.readFileSync(path.join(directory, name), "utf8"),
       {
@@ -205,7 +207,6 @@ function inlineStyles(base) {
         link +
         "></noscript>";
     }
-    const tag = '<link rel="stylesheet" href="' + href + '">';
     for (const [file, html] of pages)
       pages.set(
         file,

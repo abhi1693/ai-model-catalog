@@ -33,6 +33,34 @@ const config = {
     format: "detect",
     hooks: { onBrokenMarkdownLinks: "throw" },
   },
+  plugins: [
+    function requestStyles() {
+      return {
+        name: "request-styles",
+        configureWebpack(config, isServer) {
+          if (isServer || config.mode !== "production") return {};
+          // Docusaurus normally merges even lazy CSS into the main bundle.
+          // The dialog owns these rules and loads them with its async chunk.
+          return {
+            optimization: {
+              splitChunks: {
+                cacheGroups: {
+                  requestFields: {
+                    name: "try-it",
+                    type: "css/mini-extract",
+                    test: /[\\/](?:TryIt\.module|try-controls|fields)\.css$/,
+                    chunks: "async",
+                    enforce: true,
+                    priority: 60,
+                  },
+                },
+              },
+            },
+          };
+        },
+      };
+    },
+  ],
   presets: [
     [
       "classic",

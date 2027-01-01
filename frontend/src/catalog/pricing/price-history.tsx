@@ -10,6 +10,7 @@ import {
   type Offering,
   useListChanges,
 } from "../../api/catalog";
+import { displayDetails } from "../changes/display-details";
 import { changePages } from "../changes/paging";
 import type { Cursor } from "../page-options";
 import { Button } from "../../ui/atoms/button";
@@ -136,10 +137,10 @@ function Groups({
   );
 }
 
-function Update({ item }: { item: Change }) {
+function Update({ item, grouped }: { item: Change; grouped: boolean }) {
   const [all, toggle] = useExpanded("rates", item.id);
   const prices = item.details.filter((d) => d.kind === "price");
-  const other = item.details.filter((d) => d.kind !== "price");
+  const other = displayDetails(item.details).filter((d) => d.kind !== "price");
   const visible = all ? prices : prices.slice(0, preview);
   const more = prices.length - preview;
   return (
@@ -156,9 +157,9 @@ function Update({ item }: { item: Change }) {
             >
               <div className="route-title">
                 <strong>{row.label}</strong>
-                <span data-action={row.after}>{row.after}</span>
+                {!grouped && <span data-action={row.after}>{row.after}</span>}
               </div>
-              <Groups changes={row.route_changes} route={row} />
+              {!grouped && <Groups changes={row.route_changes} route={row} />}
             </div>
           ),
       )}
@@ -171,6 +172,69 @@ function Update({ item }: { item: Change }) {
         </Button>
       )}
       {other.length > 0 && <Details rows={other} />}
+    </div>
+  );
+}
+
+// Keep every timestamp and source change. Consecutive route switches can
+// share a rate summary only when all labels, units and amounts match.
+function historyGroups(rows: Change[]) {
+  const groups: {
+    items: Change[];
+    rates?: ChangeValue[];
+    signature?: string;
+  }[] = [];
+  for (const item of rows) {
+    const prices = item.details.filter(
+      (d) => d.kind === "price" || d.kind === "schedule",
+    );
+    const single =
+      prices.length === 1 && prices[0].after === "Rates unchanged"
+        ? prices[0].route_changes
+        : undefined;
+    const rates = single?.length ? single : undefined;
+    const signature = rates && JSON.stringify(rates);
+    const last = groups.at(-1);
+    if (signature && last?.signature === signature) last.items.push(item);
+    else groups.push({ items: [item], rates, signature });
+  }
+  return groups;
+}
+
+function Entries({
+  items,
+  rates,
+  latest,
+}: {
+  items: Change[];
+  rates?: ChangeValue[];
+  latest?: string | null;
+}) {
+  const grouped = items.length > 1;
+  const entries = items.map((item) => (
+    <div key={item.id} className="history-entry">
+      <div className="history-date">
+        {timestamp(item.observed_at, "split")}
+        {item.observed_at === latest && <span>Latest</span>}
+      </div>
+      <Update item={item} grouped={grouped} />
+    </div>
+  ));
+  if (!grouped || !rates) return entries;
+  return (
+    <div
+      className="route-series"
+      role="group"
+      aria-label={items.length + " route updates with unchanged rates"}
+    >
+      <div className="series-summary">
+        <strong>Rates unchanged</strong>
+        <Groups
+          changes={rates}
+          route={items[0].details.find((d) => d.kind === "price")}
+        />
+      </div>
+      {entries}
     </div>
   );
 }
@@ -249,16 +313,13 @@ export function PriceHistory({
       {data?.first_observed_at && !data.items.length && (
         <div className="history-empty">No price changes observed.</div>
       )}
-      {rows.map((item) => (
-        <div key={item.id} className="history-entry">
-          <div className="history-date">
-            {timestamp(item.observed_at, "split")}
-            {item.observed_at === data?.last_price_change && (
-              <span>Latest</span>
-            )}
-          </div>
-          <Update item={item} />
-        </div>
+      {historyGroups(rows).map(({ items, rates }) => (
+        <Entries
+          key={items[0].id}
+          items={items}
+          rates={rates}
+          latest={data?.last_price_change}
+        />
       ))}
       {(newer || older) && (
         <div className="history-pages">

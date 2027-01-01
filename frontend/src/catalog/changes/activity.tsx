@@ -1,3 +1,4 @@
+import { displayDetails } from "./display-details";
 import { useExpanded } from "../use-page-options";
 import { useId } from "react";
 import {
@@ -87,12 +88,13 @@ export function ChangeDetails({
 }) {
   const [open, toggle] = useExpanded("expanded", item.id);
   const id = useId();
+  const details = displayDetails(item.details);
   const ordered = kind
     ? [
-        ...item.details.filter((d) => d.kind === kind),
-        ...item.details.filter((d) => d.kind !== kind),
+        ...details.filter((d) => d.kind === kind),
+        ...details.filter((d) => d.kind !== kind),
       ]
-    : item.details;
+    : details;
   const more = ordered.slice(2);
   return (
     <div className="activity-details">

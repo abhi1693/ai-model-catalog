@@ -582,3 +582,83 @@ void test("a missing browser API origin rejects without console logging", async 
   );
   assert.equal(errors.mock.callCount(), 0);
 });
+
+void test("consecutive route moves share identical amounts and each source switch appears once", async () => {
+  const route = {
+    kind: "price",
+    label: "Pricing moved to cohere route",
+    after: "Rates unchanged",
+    route_changes: [
+      { label: "Input", unit: "per 1M tokens", after: "$0.15" },
+      { label: "Output", unit: "per 1M tokens", after: "$0.60" },
+    ],
+  } satisfies ChangeDetail;
+  const forward = {
+    kind: "evidence",
+    label: "Price source",
+    before: "models.dev",
+    after: "router.huggingface.co",
+  } satisfies ChangeDetail;
+  const page = observation([
+    route,
+    forward,
+    { ...forward, label: "Listing source" },
+  ]);
+  const back = { ...forward, before: forward.after, after: forward.before };
+  const first = page.items[0];
+  page.items.push(
+    {
+      ...first,
+      id: 7,
+      observed_at: "2027-01-01T11:56:00Z",
+      details: [
+        { ...route, label: "Pricing moved from cohere route to default" },
+        back,
+        { ...back, label: "Listing source" },
+      ],
+    },
+    {
+      ...first,
+      id: 6,
+      observed_at: "2027-01-01T09:56:00Z",
+      details: [{ ...tokens, label: "Input", before: "$0.10", after: "$0.15" }],
+    },
+    {
+      ...first,
+      id: 5,
+      observed_at: "2027-01-01T08:56:00Z",
+      details: [
+        {
+          ...route,
+          route_changes: [
+            { label: "Input", unit: "per 1M tokens", after: "$0.10" },
+          ],
+        },
+        forward,
+        { ...forward, label: "Listing source", after: "hf.co" },
+      ],
+    },
+    { ...first, id: 4, observed_at: "2027-01-01T08:01:00Z" },
+  );
+  openHistory(page);
+  const section = await screen.findByRole("group", {
+    name: "2 route updates with unchanged rates",
+  });
+  assert.equal(section.textContent.match(/\$0\.15/g)?.length, 1);
+  assert.equal(section.textContent.match(/\$0\.60/g)?.length, 1);
+  assert.equal(
+    section.textContent.match(/router\.huggingface\.co/g)?.length,
+    2,
+  );
+  assert.match(section.textContent, /11:56 UTC/);
+  assert.match(section.textContent, /15:56 UTC/);
+  assert.match(
+    section.textContent,
+    /Pricing moved from cohere route to default/,
+  );
+  assert.equal(screen.getAllByText("Price and listing source").length, 3);
+  assert.ok(screen.getByText("Price source"));
+  assert.ok(screen.getByText("Listing source"));
+  assert.ok(screen.getByText("hf.co"));
+  assert.ok(screen.getByRole("cell", { name: "+50%" }));
+});

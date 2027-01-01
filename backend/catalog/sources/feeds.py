@@ -10,6 +10,7 @@ from typing import TypedDict
 import httpx
 
 from ..schemas.catalog import Catalog, Offering, Source
+from ..schemas.changes import ChangeState
 from ..schemas.pricing import Tariff
 from ..schemas.snapshots import (
     Announcements,
@@ -50,6 +51,7 @@ class ProviderFeed:
     pricing_only: bool = False
     inventory_only: bool = False
     revision: int = REVISION
+    normalize_history: Callable[[ChangeState], None] | None = None
     price_keys: Callable[[bytes], dict[str, str]] | None = None
     notices: Callable[[bytes, list[Offering]], Mapping[str, Notice | None]] | None = (
         None

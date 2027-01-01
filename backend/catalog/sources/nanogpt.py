@@ -5,7 +5,10 @@ from decimal import Decimal, localcontext
 from typing import TypedDict
 
 from ..schemas.catalog import Offering
-from ..schemas.pricing import CacheCost, Rate
+from ..schemas.changes import ChangeState
+from ..schemas.pricing import CacheCost, PriceEvidence, Rate, RateOverride
+from ..services.evidence import compare
+from ..services.tariffs import token_prices
 from .documents.tables import variant
 from .feeds import ModelList, ProviderFeed, json_models
 from .listings import MILLION, decimal, listing, tokens
@@ -148,6 +151,36 @@ def parse(payload: ModelList[Model]) -> list[Offering]:
     return models
 
 
+def normalize_charge(rate: Rate | RateOverride) -> None:
+    if rate.price is not None:
+        rate.price = amount(rate.price)
+    if cache := rate.cache:
+        if cache.read is not None:
+            cache.read = amount(cache.read)
+        if isinstance(cache.write, dict):
+            cache.write = {ttl: amount(cost) for ttl, cost in cache.write.items()}
+        elif cache.write is not None:
+            cache.write = amount(cache.write)
+
+
+def normalize_history(item: ChangeState) -> None:
+    """Older snapshots stored NanoGPT's unrounded token, tier and cache amounts."""
+    if not item.tariff:
+        return
+    for rate in item.tariff.rates:
+        if rate.source and rate.source != URL:
+            continue
+        normalize_charge(rate)
+        for override in rate.overrides:
+            normalize_charge(override)
+    if item.prices and (prices := token_prices(item.tariff.rates)):
+        item.prices = prices
+        item.comparisons = [
+            compare(prices, row, row.source) if isinstance(row, PriceEvidence) else row
+            for row in item.comparisons
+        ]
+
+
 feed = ProviderFeed(
     "nano-gpt",
     "NanoGPT pricing",
@@ -156,4 +189,5 @@ feed = ProviderFeed(
     pricing_only=True,
     allow_directory_prices=False,
     revision=2,
+    normalize_history=normalize_history,
 )

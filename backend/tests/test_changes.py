@@ -1121,3 +1121,95 @@ async def test_multi_field_change_stores_one_indexed_event() -> None:
     async with (await database()).connect() as db:
         assert await db.scalar(text("SELECT count(*) FROM events")) == 1
         assert await db.scalar(text("SELECT kinds FROM events")) == ["price", "limits"]
+
+
+@pytest.mark.anyio
+async def test_archive_drops_float_tails_without_losing_price_or_source_changes() -> (
+    None
+):
+    import os
+
+    import psycopg
+
+    from catalog.schemas.changes import ChangeQuery
+    from catalog.services.history import state
+    from catalog.sources.nanogpt import URL as nano
+
+    store = History()
+    model = "reka/reka-flash-3"
+    directory = "https://models.dev/api.json"
+
+    def offer(source: str, price: str, read: str) -> Offering:
+        return listing(
+            "nano-gpt",
+            "NanoGPT",
+            directory,
+            model,
+            tokens(Decimal(price), Decimal("0.21"), CacheCost(read=Decimal(read))),
+        ).model_copy(update={"price_source": source})
+
+    # A real movement precedes a source switch and a subsequent rounding correction.
+    old = offer(directory, "0.1050000000001", "0.0605")
+    current = offer(directory, "0.105", "0.0605")
+    await store.record(book(old), START)
+    real = START + timedelta(hours=1)
+    await store.record(book(current), real)
+    noisy = offer(nano, "0.10500000000000001", "0.06050000000000001")
+    clean = offer(nano, "0.105", "0.0605")
+    async with await psycopg.AsyncConnection.connect(os.environ["DATABASE_URL"]) as db:
+        for hour, before, after, kinds in [
+            (2, current, noisy, ["price", "evidence"]),
+            (3, noisy, clean, ["price"]),
+        ]:
+            await db.execute(
+                "INSERT INTO events(observed,provider,model,kinds,previous,current) VALUES (%s,%s,%s,%s,%s,%s)",
+                (
+                    START + timedelta(hours=hour),
+                    clean.provider,
+                    model,
+                    kinds,
+                    state(before).model_dump_json(),
+                    state(after).model_dump_json(),
+                ),
+            )
+    query = ChangeQuery(provider=clean.provider, upstream_id=model, limit=1)
+    page = await store.read(query)
+    assert page.last_price_change == real
+    assert page.has_more and page.items[0].kinds == ["evidence"]
+    (source,) = page.items[0].details
+    assert (source.label, source.before, source.after) == (
+        "Price source",
+        "models.dev",
+        "api.nano-gpt.com",
+    )
+    query.kind = "price"
+    query.compact = True
+    prices = await store.read(query)
+    assert not prices.has_more and len(prices.items) == 1
+    (change,) = prices.items[0].details
+    assert (change.label, change.before, change.after) == (
+        "Input",
+        "$0.1050000000001",
+        "$0.105",
+    )
+    query.after = prices.items[0].id
+    assert not (await store.read(query)).items
+
+
+@pytest.mark.anyio
+async def test_rounding_is_confined_to_the_source_that_serializes_float_prices() -> (
+    None
+):
+    from catalog.schemas.changes import ChangeQuery
+    from catalog.sources.nanogpt import URL as nano
+
+    store = History()
+    for hour, price in enumerate(("0.10500000000000001", "0.105")):
+        raw = sample(price)
+        from_nano = sample(price, key="nano")
+        from_nano.provider = "nano-gpt"
+        from_nano.price_source = nano
+        await store.record(book(raw, from_nano), START + timedelta(hours=hour))
+    page = await store.read(ChangeQuery(kind="price"))
+    assert [x.provider for x in page.items] == ["alpha"]
+    assert page.items[0].details[0].before == "$0.10500000000000001"

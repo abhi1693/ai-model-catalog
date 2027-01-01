@@ -161,3 +161,11 @@ DEFAULT_SOURCES = SourceRegistry(
     ),
     provider_order=("cerebras", "openai", "anthropic", "gemini", "fireworks"),
 )
+
+
+# Archived observations keep the price URL even when the listing came from a directory.
+HISTORY_NORMALIZERS = {
+    feed.url: feed.normalize_history
+    for feed in DEFAULT_SOURCES.providers
+    if feed.normalize_history is not None
+}

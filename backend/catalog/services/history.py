@@ -47,6 +47,16 @@ FEED_METADATA = text("""
     """)
 
 
+def observed_state(data: dict[str, object]) -> ChangeState:
+    """Apply the source's price precision without rewriting the stored observation."""
+    from ..sources.registry import HISTORY_NORMALIZERS
+
+    item = ChangeState.model_validate(data)
+    if item.price_source and (normalize := HISTORY_NORMALIZERS.get(item.price_source)):
+        normalize(item)
+    return item
+
+
 def price_change(old: ChangeState, new: ChangeState) -> Kind | None:
     if (
         old.tariff != new.tariff
@@ -71,10 +81,11 @@ async def last_price_change(db: AsyncSession, query: ChangeQuery) -> datetime | 
         .execution_options(yield_per=20)
     )
     async for event in await db.stream_scalars(rows):
-        assert isinstance(event, Event)
+        # A listing's initial observation never has a price-change kind.
+        assert isinstance(event, Event) and event.previous is not None
         if price_change(
-            ChangeState.model_validate(event.previous),
-            ChangeState.model_validate(event.current),
+            observed_state(event.previous),
+            observed_state(event.current),
         ):
             return event.observed.astimezone(UTC)
     return None
@@ -121,8 +132,8 @@ def recorded_change(
     query: ChangeQuery,
     sources: Mapping[str, str],
 ) -> Change | None:
-    old = ChangeState.model_validate(event.previous) if event.previous else None
-    new = ChangeState.model_validate(event.current)
+    old = observed_state(event.previous) if event.previous else None
+    new = observed_state(event.current)
     kinds: list[Kind] = []
     for kind in EVENT_KINDS.validate_python(event.kinds):
         if kind in PRICE_KINDS and old and not price_change(old, new):
@@ -280,8 +291,8 @@ class History:
                 kinds: list[Kind] = []
                 if previous is not None:
                     kinds = changes(
-                        ChangeState.model_validate(previous),
-                        ChangeState.model_validate(blob),
+                        observed_state(previous),
+                        observed_state(blob),
                     )
                 elif initialized:
                     kinds.append("listed")

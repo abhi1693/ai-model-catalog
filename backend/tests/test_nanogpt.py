@@ -383,3 +383,66 @@ def test_float_noise_is_not_a_price_change() -> None:
     assert model.prices.model_dump(mode="json")["cache_read"] == "0.0605"
     (changed,) = models(text_model(key, prompt=0.0605000000001, completion=0.4))
     assert enrich(changed, directory).comparisons[0].differences == ["input"]
+
+
+def test_historical_tier_prices_preserve_separate_charges_and_real_disagreements() -> (
+    None
+):
+    from catalog.schemas.changes import ComparisonSummary
+    from catalog.schemas.pricing import PriceEvidence, Rate
+    from catalog.services.history import observed_state, state
+
+    item, unpriced = models(
+        text_model(
+            "video",
+            prompt=1,
+            completion=2,
+            cacheWriteInputPer1kTokens=0.001,
+            highContextThresholdTokens=200000,
+            inputPer1kTokensAbove200k=0.004,
+            outputPer1kTokensAbove200k=0.008,
+            cacheWriteInputPer1kTokensAbove200k=0.005,
+            cacheWriteInputPer1kTokens1hAbove200k=0.008,
+        ),
+        text_model("auto-model", prompt=0, completion=0),
+    )
+    assert observed_state(state(unpriced).model_dump(mode="json")).tariff is None
+    assert item.tariff
+    rate = item.tariff.rates[0]
+    assert rate.cache
+    rate.cache.write = Decimal("1.0000000000000001")
+    tier = rate.overrides[0]
+    assert tier.cache
+    tier.cache.write = {"5m": Decimal("5.000000000000001"), "1h": Decimal(8)}
+    tier.price = Decimal("4.000000000000001")
+    rate.price = Decimal("1.0000000000000001")
+    extra = Rate(
+        modality="image",
+        direction="input",
+        unit="image",
+        quantity=1,
+        price=Decimal("1.0000000000000001"),
+        source="https://other.example",
+    )
+    item.tariff.rates.append(extra)
+    row = state(item)
+    confirmed = ComparisonSummary(
+        source="https://third.example", compared=["output"], differences=[]
+    )
+    row.comparisons = [
+        PriceEvidence(
+            source=extra.source or "",
+            input=Decimal(1),
+            output=Decimal(3),
+            differences=["input", "output"],
+        ),
+        confirmed,
+    ]
+    clean = observed_state(row.model_dump(mode="json"))
+    assert clean.prices and clean.prices.input == clean.prices.cache_write == 1
+    assert clean.prices.tiers[0].input == 4
+    assert clean.tariff and clean.tariff.rates[-1] == extra
+    writes = clean.tariff.rates[0].overrides[0].cache
+    assert writes and writes.write == {"5m": Decimal(5), "1h": Decimal(8)}
+    assert clean.comparisons[0].differences == ["output"]
+    assert clean.comparisons[1] == confirmed

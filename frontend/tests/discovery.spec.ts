@@ -359,3 +359,50 @@ test("read-only MCP discovery reaches FastAPI directly", async ({
     expect.arrayContaining([expect.objectContaining({ name: "get_model" })]),
   );
 });
+
+test("HTML points to the named ARD entry, a reachable card and the direct API connection", async ({
+  request,
+  page,
+  baseURL,
+}) => {
+  const response = await page.goto("/changes");
+  expect(response?.headers().link).toContain(
+    '</.well-known/ard.json>; rel="ard"',
+  );
+  await expect(page.locator('link[rel="ard"]')).toHaveAttribute(
+    "href",
+    "/.well-known/ard.json",
+  );
+  const preconnect = page.locator('link[rel="preconnect"]');
+  await expect(preconnect).toHaveAttribute("href", apiOrigin);
+  await expect(preconnect).toHaveAttribute("crossorigin", /^(anonymous)?$/);
+  const manifest = await request.get("/.well-known/ard.json");
+  expect(manifest.status()).toBe(200);
+  const data: unknown = await manifest.json();
+  expect(data).toMatchObject({
+    entries: [
+      {
+        identifier:
+          "urn:air:" + new URL(baseURL!).hostname + ":mcp:ai-model-catalog",
+        displayName: "AI Model Catalog",
+        type: "application/mcp-server-card+json",
+        url: baseURL + "/mcp/server-card",
+      },
+    ],
+  });
+  expect(
+    await (await request.get("/.well-known/ai-catalog.json")).json(),
+  ).toEqual(data);
+  expect((await request.get("/mcp/server-card")).status()).toBe(200);
+});
+
+test("Changes HTML can be restored from history and revalidates privately", async ({
+  request,
+}) => {
+  const html = await request.get("/changes?kind=price");
+  expect(html.status()).toBe(200);
+  const cache = html.headers()["cache-control"];
+  expect(cache).toContain("private");
+  expect(cache).toContain("no-cache");
+  expect(cache).not.toContain("no-store");
+});

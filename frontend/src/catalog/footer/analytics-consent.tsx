@@ -16,6 +16,21 @@ type AnalyticsProps = {
   site: "catalog" | "docs";
 };
 
+// Docusaurus minifies inline scripts in the published HTML. Keep this
+// static script out of React's text nodes. The key is a separate attribute.
+const hideSavedNotice = {
+  __html: `
+  try {
+    const key = document.currentScript.dataset.choiceKey;
+    if (["allow", "decline"].includes(localStorage.getItem(key))) {
+      const style = document.createElement("style");
+      style.textContent = ".analytics-prompt[inert] { display: none }";
+      document.head.appendChild(style);
+    }
+  } catch {}
+`,
+};
+
 function savedChoice(key: string) {
   try {
     const value = localStorage.getItem(key);
@@ -54,8 +69,7 @@ export function useAnalyticsConsent({
   const storageKey = `ai-model-catalog.${site}.analytics.v1.${container}`;
   const [choice, setChoice] = useState<Choice | null>();
   const [open, setOpen] = useState(false);
-  const initialNotice =
-    site === "catalog" && !!container && choice === undefined;
+  const initialNotice = !!container && choice === undefined;
   const settings = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const fromSettings = useRef(false);
@@ -147,16 +161,10 @@ export function useAnalyticsConsent({
         {initialNotice && (
           // Hide the server-rendered notice before first paint for returning
           // visitors. Only the effect above can load analytics on page load.
-          <script data-choice-key={storageKey}>{`
-            try {
-              const key = document.currentScript.dataset.choiceKey;
-              if (["allow", "decline"].includes(localStorage.getItem(key))) {
-                const style = document.createElement("style");
-                style.textContent = ".analytics-prompt[inert] { display: none }";
-                document.head.appendChild(style);
-              }
-            } catch {}
-          `}</script>
+          <script
+            data-choice-key={storageKey}
+            dangerouslySetInnerHTML={hideSavedNotice}
+          />
         )}
         <button
           type="button"
@@ -173,7 +181,9 @@ export function useAnalyticsConsent({
         </h2>
         <p>
           These cookies help us measure site traffic.{" "}
-          {choice === "allow" && "Turning analytics off reloads this page. "}
+          {choice === "allow"
+            ? "Turning analytics off reloads this page. "
+            : "You can change your choice in Cookie settings in the footer. "}
           <a href={policy}>Cookie Policy</a>
         </p>
         <div className="cookie-actions">

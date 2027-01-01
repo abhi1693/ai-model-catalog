@@ -327,6 +327,17 @@ void test("moving through history returns focus to the panel and identifies the 
     }),
     earlier,
   );
+  // Direct loads of older pages have no previous client-side cursor stack.
+  client.setQueryData(
+    getListChangesQueryKey({
+      ...identity,
+      kind: "price",
+      compact: true,
+      limit: 5,
+      after: 7,
+    }),
+    first,
+  );
   const older = await screen.findByRole("button", { name: "Older changes" });
   fireEvent.click(older);
   assert.ok(
@@ -563,14 +574,11 @@ void test("the estimator keeps a chosen UTC time when the advanced fields are co
   assert.equal(time.getAttribute("aria-invalid"), null);
 });
 
-void test("a missing browser API origin produces a safe diagnostic", async (context) => {
+void test("a missing browser API origin rejects without console logging", async (context) => {
   const errors = context.mock.method(console, "error", () => {});
   await assert.rejects(
     listChanges({ provider: "private-provider" }),
     /Missing catalog API origin/,
   );
-  const message = String(errors.mock.calls[0]?.arguments[0]);
-  assert.match(message, /"outcome":"missing_origin"/);
-  assert.match(message, /"runtime":"browser"/);
-  assert.doesNotMatch(message, /private-/);
+  assert.equal(errors.mock.callCount(), 0);
 });

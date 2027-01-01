@@ -1,14 +1,16 @@
-import { useState } from "react";
-import type {
-  BrowseCatalogParams,
-  BrowsePage,
-  Offering,
-} from "../../api/catalog";
+import { useOption } from "../use-page-options";
+import { useComparison } from "../comparison/use-comparison";
+import type { BrowseCatalogParams, BrowsePage } from "../../api/catalog";
 import { Comparison } from "../comparison/comparison";
-import { ModelDialog } from "../details/model-dialog";
+import dynamic from "next/dynamic";
 import { ModelFilters } from "./model-filters";
 import { ModelTable } from "./model-table";
 import { key } from "../format";
+
+const ModelDialog = dynamic(
+  () => import("../details/model-dialog").then((module) => module.ModelDialog),
+  { ssr: false },
+);
 
 export function Models({
   scoped,
@@ -25,9 +27,14 @@ export function Models({
   filters: BrowseCatalogParams;
   change: (value: BrowseCatalogParams) => void;
 }) {
-  const [selection, setSelection] = useState<Offering[]>([]);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useOption("model");
   const models = catalog?.models ?? [];
+  const {
+    selection,
+    setSelection,
+    loading: restoring,
+    failed,
+  } = useComparison(models);
   const count = catalog?.total ?? 0;
   const showSkeleton = loading && !catalog;
   const related = selected ? [...models, ...(catalog?.related ?? [])] : [];
@@ -56,14 +63,24 @@ export function Models({
           select={setSelected}
         />
       )}
-      <Comparison selection={selection} setSelection={setSelection} />
+      {failed && (
+        <p role="alert" className="warning">
+          Could not restore all selected models.{" "}
+          <button type="button" onClick={() => setSelection(selection)}>
+            Remove unavailable models
+          </button>
+        </p>
+      )}
+      {!restoring && (
+        <Comparison selection={selection} setSelection={setSelection} />
+      )}
       {model && catalog && (
         <ModelDialog
           model={model}
           sources={catalog.sources}
           models={related}
           choose={setSelected}
-          close={() => setSelected(undefined)}
+          close={() => setSelected("")}
         />
       )}
     </>

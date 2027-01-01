@@ -1,0 +1,5 @@
+@import "../pricing/pricing.css";
+@import "../pricing/price-history.css";
+@import "../pricing/calculator.css";
+@import "../pricing/conditions.css";
+@import "./details.css";

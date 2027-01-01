@@ -381,3 +381,23 @@ test("clearing site data and restoring a cached page refresh the consent choice"
   await expect(prompt).toBeVisible();
   expect(await page.evaluate(() => "dataLayer" in window)).toBe(false);
 });
+
+test("the consent card stays near the lower left and keeps both actions reachable", async ({
+  page,
+}) => {
+  await page.goto("http://127.0.0.1:3001/changes");
+  const card = page.getByRole("region", { name: "Analytics cookies" });
+  for (const width of [1366, 390, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(card).toBeInViewport();
+    const bounds = await card.boundingBox();
+    expect(bounds?.x).toBeLessThanOrEqual(width > 700 ? 25 : 13);
+    expect(bounds?.width).toBeLessThanOrEqual(410);
+    expect(720 - bounds!.y - bounds!.height).toBeLessThanOrEqual(25);
+    for (const name of ["Decline analytics", "Allow analytics"]) {
+      const action = card.getByRole("button", { name });
+      await expect(action).toBeInViewport({ ratio: 1 });
+      expect((await action.boundingBox())?.height).toBeGreaterThanOrEqual(42);
+    }
+  }
+});

@@ -212,7 +212,10 @@ void test("console thresholds distinguish aborted requests from timeouts", async
   assert.doesNotMatch(String(error.mock.calls[0]?.arguments[0]), /private/);
 });
 
-void test("handled timeouts keep their severity without opening the Next development overlay", async (context) => {
+void test("development request logs stay on the server without React console replay", async (context) => {
+  const stdout = context.mock.method(process.stdout, "write", () => true);
+  const stderr = context.mock.method(process.stderr, "write", () => true);
+  const info = context.mock.method(console, "info", () => {});
   const warn = context.mock.method(console, "warn", () => {});
   const error = context.mock.method(console, "error", () => {});
   const previous = process.env.NODE_ENV;
@@ -222,7 +225,6 @@ void test("handled timeouts keep their severity without opening the Next develop
   });
   Object.assign(process.env, {
     NODE_ENV: "development",
-    CATALOG_LOG_LEVEL: "ERROR",
   });
   context.mock.method(
     globalThis,
@@ -232,6 +234,9 @@ void test("handled timeouts keep their severity without opening the Next develop
       return Response.json(page);
     },
   );
+  await listChanges();
+  assert.equal(info.mock.calls.length, 0);
+  assert.match(String(stdout.mock.calls[0]?.arguments[0]), /"level":"INFO"/);
   const timeout = AbortSignal.abort(
     new DOMException("private", "TimeoutError"),
   );
@@ -239,7 +244,8 @@ void test("handled timeouts keep their severity without opening the Next develop
     name: "TimeoutError",
   });
   assert.equal(error.mock.calls.length, 0);
-  const message = String(warn.mock.calls[0]?.arguments[0]);
+  assert.equal(warn.mock.calls.length, 0);
+  const message = String(stderr.mock.calls[0]?.arguments[0]);
   assert.match(message, /"level":"ERROR"/);
   assert.match(message, /"outcome":"timeout"/);
   assert.doesNotMatch(message, /private/);
@@ -332,7 +338,11 @@ void test("a limited server render offers a wait instead of a broken model or an
   );
   for (const page of [model, provider]) {
     const meta = await page.generateMetadata({ params });
-    assert.deepEqual(meta, {});
+    assert.equal(
+      meta.alternates?.canonical,
+      "http://localhost:3000" +
+        (page === model ? "/models/example/one" : "/providers/example"),
+    );
   }
   for (const content of [
     await model.default({ params }),

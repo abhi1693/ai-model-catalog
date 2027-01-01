@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useExpanded } from "../use-page-options";
+import { useRef } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Rss } from "lucide-react";
 import {
   type Change,
@@ -9,6 +10,8 @@ import {
   type Offering,
   useListChanges,
 } from "../../api/catalog";
+import { changePages } from "../changes/paging";
+import type { Cursor } from "../page-options";
 import { Button } from "../../ui/atoms/button";
 import { CatalogRetry } from "../catalog-retry";
 import { timestamp } from "../changes/activity";
@@ -134,7 +137,7 @@ function Groups({
 }
 
 function Update({ item }: { item: Change }) {
-  const [all, setAll] = useState(false);
+  const [all, toggle] = useExpanded("rates", item.id);
   const prices = item.details.filter((d) => d.kind === "price");
   const other = item.details.filter((d) => d.kind !== "price");
   const visible = all ? prices : prices.slice(0, preview);
@@ -160,7 +163,7 @@ function Update({ item }: { item: Change }) {
           ),
       )}
       {more > 0 && (
-        <Button aria-expanded={all} onClick={() => setAll(!all)}>
+        <Button aria-expanded={all} onClick={toggle}>
           {all
             ? "Show fewer rates"
             : "Show " + more + " more rate" + (more === 1 ? "" : "s")}
@@ -172,14 +175,20 @@ function Update({ item }: { item: Change }) {
   );
 }
 
-function Observations({ page }: { page: ChangePage }) {
+function Observations({
+  page,
+  latestRow,
+}: {
+  page: ChangePage;
+  latestRow?: string;
+}) {
   if (!page.first_observed_at)
     return <span>No verified observations yet.</span>;
   const latest = page.last_price_change;
   return (
     <div className="history-summary">
       <span>First observed {timestamp(page.first_observed_at)}</span>
-      {latest && latest !== page.items[0]?.observed_at && (
+      {latest && latest !== latestRow && (
         <span>Latest change {timestamp(latest)}</span>
       )}
     </div>
@@ -189,24 +198,28 @@ function Observations({ page }: { page: ChangePage }) {
 export function PriceHistory({
   filters,
   api,
+  cursor,
+  navigate,
 }: {
+  cursor: Cursor;
+  navigate: (cursor: Cursor) => void;
   filters: Pick<Offering, "provider" | "upstream_id">;
   api: string;
 }) {
   const panel = useRef<HTMLElement>(null);
-  const [cursors, setCursors] = useState<number[]>([]);
   const { data, isError, error, refetch } = useListChanges(
     {
       ...filters,
       kind: "price",
       compact: true,
-      before: cursors.at(-1),
+      ...cursor,
       limit: 5,
     },
     { query: { retry: false } },
   );
-  function paginate(next: number[]) {
-    setCursors(next);
+  const { rows, newer, older } = changePages(data, cursor);
+  function paginate(next: Cursor) {
+    navigate(next);
     panel.current?.focus();
   }
   return (
@@ -217,7 +230,7 @@ export function PriceHistory({
       tabIndex={-1}
     >
       <div className="history-heading">
-        {data && <Observations page={data} />}
+        {data && <Observations page={data} latestRow={rows[0]?.observed_at} />}
         {!data && !isError && <span role="status">Loading history…</span>}
         {isError && (
           <CatalogRetry error={error} inline retry={() => void refetch()}>
@@ -236,29 +249,27 @@ export function PriceHistory({
       {data?.first_observed_at && !data.items.length && (
         <div className="history-empty">No price changes observed.</div>
       )}
-      {data?.items.map((item) => (
+      {rows.map((item) => (
         <div key={item.id} className="history-entry">
           <div className="history-date">
             {timestamp(item.observed_at, "split")}
-            {item.observed_at === data.last_price_change && <span>Latest</span>}
+            {item.observed_at === data?.last_price_change && (
+              <span>Latest</span>
+            )}
           </div>
           <Update item={item} />
         </div>
       ))}
-      {(cursors.length > 0 || data?.has_more) && (
+      {(newer || older) && (
         <div className="history-pages">
-          {cursors.length > 0 && (
-            <Button onClick={() => paginate(cursors.slice(0, -1))}>
+          {newer && (
+            <Button onClick={() => paginate(newer)}>
               <ChevronLeft size={15} aria-hidden />
               Newer changes
             </Button>
           )}
-          {data?.has_more && (
-            <Button
-              onClick={() =>
-                paginate([...cursors, data.items[data.items.length - 1].id])
-              }
-            >
+          {older && (
+            <Button onClick={() => paginate(older)}>
               Older changes
               <ChevronRight size={15} aria-hidden />
             </Button>

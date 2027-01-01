@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useExpanded } from "../use-page-options";
+import { useId } from "react";
 import {
   ArrowLeftRight,
   CalendarDays,
@@ -84,7 +85,7 @@ export function ChangeDetails({
   item: Change;
   kind?: ListChangesKind;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, toggle] = useExpanded("expanded", item.id);
   const id = useId();
   const ordered = kind
     ? [
@@ -105,11 +106,7 @@ export function ChangeDetails({
               <Detail detail={d} key={i} />
             ))}
           </div>
-          <Button
-            aria-expanded={open}
-            aria-controls={id}
-            onClick={() => setOpen(!open)}
-          >
+          <Button aria-expanded={open} aria-controls={id} onClick={toggle}>
             {open ? "Show less" : "Show " + more.length + " more"}{" "}
             <ChevronDown size={14} aria-hidden />
           </Button>
@@ -143,11 +140,7 @@ function Update({
   const primary = kind ?? item.kinds[0] ?? item.details[0]?.kind;
   return (
     <li>
-      <a
-        href={modelPath(item)}
-        aria-label={identity}
-        className="activity-model"
-      >
+      <a href={modelPath(item)} className="activity-model">
         <ProviderIcon id={item.provider} iconKey={iconKey} />
         <span>
           <strong>{item.name}</strong>

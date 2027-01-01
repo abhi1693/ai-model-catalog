@@ -1,3 +1,4 @@
+import "./article.css";
 import { Dialog } from "../../ui/organisms/dialog";
 import type { Offering, Source } from "../../api/catalog";
 import { ModelArticle } from "./model-article";

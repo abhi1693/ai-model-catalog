@@ -1,11 +1,17 @@
+import { costFields } from "../pricing/use-workload-options";
 import { Button } from "../../ui/atoms/button";
 import { IconButton } from "../../ui/molecules/icon-button";
-import { useState } from "react";
+import { useToggle } from "../use-page-options";
 import { Columns2, X } from "lucide-react";
 import type { Offering } from "../../api/catalog";
 import { key } from "../format";
 import { ProviderIcon } from "../providers/provider-icon";
-import { CompareDialog } from "./compare-dialog";
+import dynamic from "next/dynamic";
+
+const CompareDialog = dynamic(
+  () => import("./compare-dialog").then((module) => module.CompareDialog),
+  { ssr: false },
+);
 
 export type SelectionProps = {
   selection: Offering[];
@@ -13,7 +19,7 @@ export type SelectionProps = {
 };
 
 export function Comparison({ selection, setSelection }: SelectionProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useToggle("dialog", "compare");
   if (!selection.length) return null;
   return (
     <>
@@ -49,8 +55,11 @@ export function Comparison({ selection, setSelection }: SelectionProps) {
           onClick={() => setSelection([])}
         />
       </div>
-      {open && (
-        <CompareDialog selection={selection} close={() => setOpen(false)} />
+      {open && selection.length > 1 && (
+        <CompareDialog
+          selection={selection}
+          close={() => setOpen(false, ["estimate", ...costFields])}
+        />
       )}
     </>
   );

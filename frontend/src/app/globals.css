@@ -1,14 +1,4 @@
 @import "../ui/tokens.css";
 @import "../ui/base.css";
 @import "../ui/controls.css";
-@import "../ui/fields.css";
 @import "../catalog/catalog.css";
-@import "../catalog/providers/providers.css";
-@import "../catalog/browse/browse.css";
-@import "../catalog/pricing/pricing.css";
-@import "../catalog/pricing/price-history.css";
-@import "../catalog/pricing/calculator.css";
-@import "../catalog/pricing/conditions.css";
-@import "../catalog/changes/changes.css";
-@import "../catalog/details/details.css";
-@import "../catalog/comparison/comparison.css";

@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { changeOptions, type Cursor } from "../page-options";
+import { usePageOptions } from "../use-page-options";
+import { changePages } from "./paging";
 import {
   Braces,
   Building2,
@@ -33,20 +35,33 @@ export function Changes({
 }: {
   api: string;
   initial?: ChangePage;
-  selection?: GetChangesRssParams;
+  selection?: GetChangesRssParams & Cursor;
 }) {
-  const [filters, setFilters] = useState(selection);
-  const [search, setSearch] = useState(selection.q ?? "");
-  const [pages, setPages] = useState<number[]>([]);
-  const before = pages.at(-1);
-  const current = { ...filters, before };
+  const [options, setOptions] = usePageOptions(
+    selection,
+    changeOptions,
+    (next) => getListChangesUrl({ ...next, q: next.q?.trim() || undefined }),
+    [
+      "q",
+      "provider",
+      "upstream_id",
+      "since",
+      "kind",
+      "before",
+      "after",
+      "expanded",
+    ],
+  );
+  const { before, after, q, ...rest } = options;
+  const filters = { ...rest, q: q?.trim() || undefined };
+  const current = { ...filters, before, after };
   const { data, isError, error, refetch, isFetching } = useListChanges(
     { ...current, compact: true },
     {
       query: {
-        placeholderData: filters === selection && !before ? initial : undefined,
+        placeholderData: options === selection ? initial : undefined,
         retry: false,
-        refetchInterval: pages.length ? false : 60000,
+        refetchInterval: before || after ? false : 60000,
       },
     },
   );
@@ -59,15 +74,12 @@ export function Changes({
   ];
   const rss = api + getGetChangesRssUrl(filters);
   const filtered = Object.values(filters).some(Boolean);
+  const { rows, newer, older } = changePages(data, current);
   function change(next: GetChangesRssParams) {
-    setPages([]);
-    setFilters(next);
-    const query = new URL(getListChangesUrl(next), window.location.origin)
-      .search;
-    window.history.replaceState(null, "", "/changes" + query);
+    setOptions(next);
   }
-  function paginate(next: number[]) {
-    setPages(next);
+  function paginate(next: Cursor) {
+    setOptions({ ...filters, ...next });
     document.querySelector<HTMLElement>(".change-heading h1")?.focus();
   }
   return (
@@ -100,11 +112,10 @@ export function Changes({
         <div className="change-filters">
           <SearchField
             label="Search models or providers"
-            value={search}
+            value={q ?? ""}
             onChange={(value) => {
               const next = value.slice(0, 256);
-              setSearch(next);
-              change({ ...filters, q: next.trim() || undefined });
+              setOptions({ ...filters, q: next || undefined }, !!next);
             }}
           />
           <Picker
@@ -139,7 +150,6 @@ export function Changes({
             <Button
               className="filter-clear"
               onClick={() => {
-                setSearch("");
                 change({});
               }}
             >
@@ -185,23 +195,19 @@ export function Changes({
         </div>
       ) : (
         <div aria-busy={isFetching}>
-          <Activity items={data.items} kind={filters.kind} icons={icons} />
+          <Activity items={rows} kind={filters.kind} icons={icons} />
         </div>
       )}
-      {(!!pages.length || data?.has_more) && (
+      {(newer || older) && (
         <div className="change-pages">
-          {!!pages.length && (
-            <Button onClick={() => paginate(pages.slice(0, -1))}>
+          {newer && (
+            <Button onClick={() => paginate(newer)}>
               <ChevronLeft size={15} aria-hidden />
               Newer changes
             </Button>
           )}
-          {data?.has_more && (
-            <Button
-              onClick={() =>
-                paginate([...pages, data.items[data.items.length - 1].id])
-              }
-            >
+          {older && (
+            <Button onClick={() => paginate(older)}>
               Older changes
               <ChevronRight size={15} aria-hidden />
             </Button>

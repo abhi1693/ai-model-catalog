@@ -360,3 +360,35 @@ body:has(dialog[open]) {
   color: var(--accent);
   font-weight: 550;
 }
+
+.search input::-webkit-search-cancel-button {
+  appearance: none;
+  margin: 0;
+}
+.time-field .field-input button,
+.clear-search {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.time-field .field-input button:is(:hover, [data-popup-open]),
+.clear-search:hover {
+  color: var(--accent);
+  background: #f1eeff;
+}
+.clear-search {
+  margin-right: -8px;
+}
+
+@media (max-width: 740px) {
+  .choice {
+    min-height: 42px;
+  }
+  .search input {
+    font-size: 16px;
+  }
+}

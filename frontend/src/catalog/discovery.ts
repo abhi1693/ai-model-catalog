@@ -12,6 +12,7 @@ export async function aiCatalog() {
         {
           identifier:
             "urn:air:" + new URL(base).hostname + ":mcp:ai-model-catalog",
+          displayName: "AI Model Catalog",
           type: cardType,
           url: base + "/mcp/server-card",
           representativeQueries: [

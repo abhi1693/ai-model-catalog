@@ -9,16 +9,9 @@ type Outcome =
   | "network_error"
   | "missing_origin";
 
-// Only normalized settings are embedded in the document for browser requests.
-export function consoleSettings() {
-  const data =
-    typeof window === "undefined"
-      ? undefined
-      : document.documentElement.dataset;
-  const level = (
-    data ? data.logLevel : process.env.CATALOG_LOG_LEVEL
-  )?.toUpperCase();
-  const format = data ? data.logFormat : process.env.CATALOG_LOG_FORMAT;
+function consoleSettings() {
+  const level = process.env.CATALOG_LOG_LEVEL?.toUpperCase();
+  const format = process.env.CATALOG_LOG_FORMAT;
   const logLevel: Level =
     level === "DEBUG" || level === "WARNING" || level === "ERROR"
       ? level
@@ -54,6 +47,7 @@ export function logRequest(
   response: Response | undefined,
   outcome: Outcome,
 ) {
+  if (typeof window !== "undefined") return;
   const { logLevel, logFormat } = consoleSettings();
   const level = severity(outcome, response?.status);
   if (levels[level] < levels[logLevel]) return;
@@ -61,7 +55,7 @@ export function logRequest(
   const id = response?.headers.get("x-request-id");
   const timestamp = new Date().toISOString();
   const fields = {
-    runtime: typeof window === "undefined" ? "server" : "browser",
+    runtime: "server",
     route: routeTemplate(url),
     outcome,
     status: response?.status ?? null,
@@ -84,14 +78,16 @@ export function logRequest(
           event: "api.request",
           ...fields,
         });
-  // Next shows console.error from a handled request as an application overlay.
-  // Keep the event's ERROR level and threshold when logging a recoverable outage.
-  const handledInDev =
-    process.env.NODE_ENV === "development" &&
-    (outcome === "timeout" ||
-      outcome === "network_error" ||
-      outcome === "http_error");
-  if (level === "WARNING" || handledInDev) console.warn(message);
+  // React replays server console calls in the browser during development.
+  if (process.env.NODE_ENV === "development") {
+    const stream =
+      level === "ERROR" || level === "WARNING"
+        ? process.stderr
+        : process.stdout;
+    stream.write(message + "\n");
+    return;
+  }
+  if (level === "WARNING") console.warn(message);
   else if (level === "ERROR") console.error(message);
   else if (level === "DEBUG") console.debug(message);
   else console.info(message);

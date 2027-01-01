@@ -84,34 +84,43 @@
 
 /* Reserve the panel's own height at the end so every footer link stays reachable. */
 .analytics-prompt {
-  --panel-offset: max(1.25rem, env(safe-area-inset-bottom));
+  --panel-inset: 1.5rem;
+  --panel-offset: max(var(--panel-inset), env(safe-area-inset-bottom));
   position: sticky;
   flex-shrink: 0;
   bottom: var(--panel-offset);
-  margin: 0 4% var(--panel-offset) auto;
+  margin: 0 auto var(--panel-offset)
+    max(var(--panel-inset), env(safe-area-inset-left));
   z-index: 5;
-  width: min(25rem, 92%);
+  width: min(
+    25.5rem,
+    100% - max(var(--panel-inset), env(safe-area-inset-left)) -
+      max(var(--panel-inset), env(safe-area-inset-right))
+  );
   max-height: calc(100dvh - var(--panel-offset) - 1.25rem);
   overflow-y: auto;
   padding: 1.25rem;
   border: 1px solid var(--footer-line);
-  border-radius: 0.75rem;
+  border-radius: 1rem;
   background: var(--surface, var(--ifm-background-color));
-  box-shadow: 0 4px 24px #15132b20;
+  box-shadow: 0 8px 32px #15132b24;
   color: var(--footer-ink);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 .analytics-prompt h2 {
   margin: 0 1.75rem 0 0;
-  font-size: 1rem;
+  font-size: 1.0625rem;
   font-weight: 650;
   line-height: 1.5;
   letter-spacing: -0.02em;
 }
 .analytics-prompt p {
-  margin: 0.5rem 0 1rem;
+  margin: 0.375rem 0 1rem;
   font-size: 0.875rem;
   color: var(--footer-muted);
+}
+.analytics-prompt a {
+  white-space: nowrap;
 }
 .analytics-prompt .cookie-close {
   position: absolute;
@@ -137,6 +146,14 @@
 }
 .analytics-prompt button:hover {
   background: var(--soft, var(--catalog-bg));
+}
+.cookie-actions button:last-child {
+  color: var(--surface, var(--ifm-background-color));
+  background: var(--footer-accent);
+  border-color: var(--footer-accent);
+}
+.cookie-actions button:last-child:hover {
+  box-shadow: inset 0 0 0 3rem #15132b1a;
 }
 @media (scripting: none) {
   .analytics-prompt[inert] {
@@ -194,7 +211,7 @@ body:has(.compare-bar) .analytics-prompt {
     margin-top: 0;
   }
   .analytics-prompt {
-    --panel-offset: max(0.75rem, env(safe-area-inset-bottom));
+    --panel-inset: 0.75rem;
     padding: 1rem;
   }
   .analytics-prompt .cookie-close {

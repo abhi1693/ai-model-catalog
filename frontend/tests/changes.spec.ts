@@ -14,7 +14,7 @@ test("scan each model once per refresh, search, and inspect price history on mob
     page.getByRole("heading", { name: "Catalog changes" }),
   ).toBeVisible();
   const listing = page.getByRole("link", {
-    name: "cerebras/gpt-oss-120b",
+    name: "OpenAI GPT OSS cerebras/gpt-oss-120b",
     exact: true,
   });
   await expect(listing).toHaveCount(1);
@@ -104,7 +104,10 @@ test("copy a filtered RSS subscription and retry unavailable results", async ({
   await expect(page.getByText("No changes match these filters.")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(
-    page.getByRole("link", { name: "cerebras/gpt-oss-120b", exact: true }),
+    page.getByRole("link", {
+      name: "OpenAI GPT OSS cerebras/gpt-oss-120b",
+      exact: true,
+    }),
   ).toBeVisible();
 });
 
@@ -143,7 +146,10 @@ test("a feed deep link shows its exact model and date filters and ignores blank 
     page.getByRole("link", { name: "RSS feed", exact: true }),
   ).not.toHaveAttribute("href", /q=/);
   await expect(
-    page.getByRole("link", { name: "cerebras/gpt-oss-120b", exact: true }),
+    page.getByRole("link", {
+      name: "OpenAI GPT OSS cerebras/gpt-oss-120b",
+      exact: true,
+    }),
   ).toBeVisible();
   await filters
     .getByRole("button", { name: "Remove model filter gpt-oss-120b" })
@@ -164,8 +170,7 @@ test("change cursors keep the filter, focus and matching model across pages", as
 }) => {
   await page.goto("/changes?provider=openrouter&kind=price");
   const updates = page.getByRole("link", {
-    name: "openrouter/test/model-0",
-    exact: true,
+    name: /^(Router 0 openrouter\/test\/model-0|test\/model-0 openrouter)$/,
   });
   await expect(updates).toHaveCount(20);
   await expect(updates.first()).toContainText("Router 0");
@@ -200,7 +205,10 @@ test("change cursors keep the filter, focus and matching model across pages", as
   await page.getByRole("option", { name: "All providers" }).click();
   await expect(rss).not.toHaveAttribute("href", /provider=/);
   await expect(
-    page.getByRole("link", { name: "cerebras/gpt-oss-120b", exact: true }),
+    page.getByRole("link", {
+      name: "OpenAI GPT OSS cerebras/gpt-oss-120b",
+      exact: true,
+    }),
   ).toBeVisible();
 });
 

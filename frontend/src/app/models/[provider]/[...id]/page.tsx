@@ -1,3 +1,5 @@
+import "../../../../ui/fields.css";
+import "../../../../catalog/details/article.css";
 import {
   ModelEvidence,
   Specifications,
@@ -24,7 +26,12 @@ type Props = { params: Promise<{ provider: string; id: string[] }> };
 export async function generateMetadata({ params }: Props) {
   const { provider, id } = await params;
   const result = await listing(provider, id.join("/"));
-  if (result instanceof ApiError) return {};
+  if (result instanceof ApiError)
+    return metadata(
+      "Model · AI Model Catalog",
+      "Provider pricing and model specifications.",
+      modelPath({ provider, upstream_id: id.join("/") }),
+    );
   const [model] = result.models;
   return metadata(
     model.name + " · " + model.provider_name + " · AI Model Catalog",

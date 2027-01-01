@@ -8,11 +8,13 @@ import {
 } from "./providers/provider-profile";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { browseOptions, browseRequest } from "./page-options";
+import { usePageOptions } from "./use-page-options";
 
 import {
   type BrowseCatalogParams,
   type BrowsePage,
+  getBrowseCatalogUrl,
   useBrowseCatalog,
 } from "../api/catalog";
 import { nextPriceCheck } from "./pricing/expiry";
@@ -25,27 +27,47 @@ export function Browser({
   section,
   initial,
   selectedProvider,
+  selection,
 }: {
   apiOrigin: string;
   section: Section;
   initial?: BrowsePage;
   selectedProvider: string;
+  selection: BrowseCatalogParams;
 }) {
-  const [filters, setFilters] = useState<BrowseCatalogParams>({
-    provider: selectedProvider || undefined,
-  });
-  const params = {
-    ...filters,
-    include: selectedProvider ? [selectedProvider] : filters.include,
-    deprecated: section === "Deprecations" || undefined,
-  };
-  const firstPage = Object.entries(filters).every(([key, value]) =>
-    key === "provider"
-      ? (value ?? "") === selectedProvider
-      : value === undefined,
-  );
   const scoped = !!selectedProvider;
-  const preview = firstPage ? initial : undefined;
+  const directory = section === "Providers";
+  const [filters, change] = usePageOptions(
+    selection,
+    (params) => browseOptions(params, selectedProvider, directory),
+    (options) =>
+      getBrowseCatalogUrl({
+        ...options,
+        provider: scoped ? undefined : options.provider,
+      }),
+    [
+      "q",
+      "provider",
+      "capability",
+      "status",
+      "type",
+      "input",
+      "output",
+      "parameter",
+      "protocol",
+      "min_context",
+      "open_weights",
+      "priced",
+      "include",
+      "sort",
+      "descending",
+      "offset",
+    ],
+  );
+  const setFilters = (next: BrowseCatalogParams) =>
+    change(next, filters.q !== next.q && !!next.q);
+  const params = browseRequest(filters, selectedProvider, section);
+  const preview = directory || filters === selection ? initial : undefined;
   const {
     data: latest,
     isError,
@@ -116,7 +138,12 @@ export function Browser({
         </p>
       )}
       {section === "Providers" ? (
-        <ProviderDirectory providers={providers} loading={loading} />
+        <ProviderDirectory
+          providers={providers}
+          loading={loading}
+          query={filters.q ?? ""}
+          setQuery={(q) => setFilters({ q: q || undefined })}
+        />
       ) : (
         <Models
           scoped={scoped}

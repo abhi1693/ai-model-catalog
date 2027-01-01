@@ -1,6 +1,9 @@
 "use client";
 
 import { useId } from "react";
+import { useSearchParams } from "next/navigation";
+import { cursor, type Cursor } from "../page-options";
+import { usePageOptions } from "../use-page-options";
 import {
   AlertTriangle,
   Calculator,
@@ -253,12 +256,41 @@ function conflictingSources(model: Offering, sources: Source[]) {
 
 const names = new Intl.ListFormat("en");
 
+function priceOptions(params: URLSearchParams) {
+  const panel = params.get("panel") ?? "";
+  return { panel, position: panel === "history" ? cursor(params) : {} };
+}
+
 export function PriceSources({
   model: m,
   sources,
   api,
 }: OfferingSources & { api: string }) {
   const group = useId();
+  const params = useSearchParams();
+  const [{ panel, position }, setPanel] = usePageOptions(
+    params ? priceOptions(params) : { panel: "", position: {} },
+    priceOptions,
+    (next) => {
+      const query = new URLSearchParams();
+      if (next.panel) query.set("panel", next.panel);
+      const { before, after } = next.position;
+      if (before) query.set("before", String(before));
+      if (after) query.set("after", String(after));
+      return "?" + query;
+    },
+    ["panel", "before", "after"],
+  );
+  function disclosure(name: string) {
+    return {
+      expanded: panel === name,
+      onExpandedChange: (open: boolean) =>
+        setPanel({ panel: open ? name : "", position: {} }, false, ["rates"]),
+    };
+  }
+  function navigate(next: Cursor) {
+    setPanel({ panel: "history", position: next }, false, ["rates"]);
+  }
   if (m.access === "oauth_plan") return null;
   const rows = sourceRows(m);
   const count = rows.length;
@@ -272,6 +304,7 @@ export function PriceSources({
           <Disclosure
             defer
             group={group}
+            {...disclosure("estimate")}
             title={
               <>
                 <Calculator size={15} aria-hidden />
@@ -287,6 +320,7 @@ export function PriceSources({
         {count > 0 && (
           <Disclosure
             group={group}
+            {...disclosure("sources")}
             title={
               <>
                 {conflicts.size ? (
@@ -310,6 +344,7 @@ export function PriceSources({
         {!!m.routes?.length && (
           <Disclosure
             group={group}
+            {...disclosure("routes")}
             title={
               <>
                 <MapPin size={15} aria-hidden />
@@ -339,6 +374,7 @@ export function PriceSources({
         )}
         <Disclosure
           group={group}
+          {...disclosure("history")}
           title={
             <>
               <Clock3 size={15} aria-hidden />
@@ -348,7 +384,12 @@ export function PriceSources({
         >
           {(open) =>
             open ? (
-              <PriceHistory filters={filters} api={api} />
+              <PriceHistory
+                filters={filters}
+                api={api}
+                cursor={position}
+                navigate={navigate}
+              />
             ) : (
               <div className="history-links">
                 <a

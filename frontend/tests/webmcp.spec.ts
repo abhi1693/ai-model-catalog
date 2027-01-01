@@ -67,8 +67,10 @@ test.beforeEach(async ({ page }) => {
             t.annotations.untrustedContentHint &&
             t.inputSchema.type === "object",
         ),
-        terms: Array.from(tools.values()).every((t) =>
-          t.description.includes("https://models.wardnai.dev/legal/terms"),
+        terms: Array.from(tools.values()).every(
+          (t) =>
+            t.description.split(" ").at(-1) ===
+            "(https://models.wardnai.dev/legal/terms).",
         ),
         estimate: await run("estimate_cost", { ...key, input_tokens: 1000 }),
         history: await run("list_changes", key),

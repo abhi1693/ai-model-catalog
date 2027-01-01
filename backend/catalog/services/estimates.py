@@ -254,6 +254,9 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     by_key: dict[tuple[str, str, str], Rate] = {
         (r.modality, r.direction, r.unit): r for r in rates
     }
+    # Token-metered video may also be retained in a later turn without new tokens.
+    if ("video", "input", "token") in by_key:
+        attrs["input_video"] = bool(work.video_input_tokens or work.input_video)
     if any(r.modality == "session" for r in rates) and not (
         work.session_seconds or work.video_session_seconds or work.standby_seconds
     ):

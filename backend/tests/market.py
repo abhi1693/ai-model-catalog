@@ -7,6 +7,7 @@ from catalog.sources import (
     deepinfra,
     huggingface,
     litellm,
+    nanogpt,
     openrouter_video,
     vercel,
 )
@@ -57,6 +58,23 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
     if url in docs:
         return httpx.Response(200, text=docs[url])
     records = {
+        nanogpt.URL: {
+            "data": [
+                {
+                    "id": "sample/rapid",
+                    "name": "Rapid",
+                    "pricing": {
+                        "currency": "USD",
+                        "unit": "per_million_tokens",
+                        "prompt": 2,
+                        "completion": 12,
+                        "highContextThresholdTokens": 200000,
+                        "inputPer1kTokensAbove200k": 0.004,
+                        "outputPer1kTokensAbove200k": 0.018,
+                    },
+                }
+            ]
+        },
         openrouter_video.URL: rate_fixtures.SKUS,
         litellm.URL: {
             "example-a": {

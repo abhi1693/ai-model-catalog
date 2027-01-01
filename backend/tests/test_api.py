@@ -184,6 +184,7 @@ def test_public_snapshots_and_provider_isolation(
                 "sample/rapid",
             ],
             "huggingface": ["sample/rapid"],
+            "nano-gpt": ["sample/rapid"],
             "vercel": [
                 "sample/voice",
                 "sample/live",
@@ -221,6 +222,12 @@ def test_public_snapshots_and_provider_isolation(
             (provider, key) for provider, keys in expected.items() for key in keys
         )
         assert all(not source["stale"] for source in payload["sources"])
+        estimate = client.get(
+            "/v1/estimate?provider=nano-gpt&upstream_id=sample/rapid"
+            "&input_tokens=250000&output_tokens=1000"
+        )
+        assert estimate.status_code == 200
+        assert Decimal(estimate.json()["total"]) == Decimal("1.018")
         active = client.get("/v1/browse?status=active&limit=50").json()
         assert "active" in active["statuses"] and "listed" not in active["statuses"]
         assert {m["status"] for m in active["models"]} == {"active"}

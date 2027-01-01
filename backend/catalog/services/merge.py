@@ -53,7 +53,7 @@ def enrich(
         or direct.pricing_status == "variable"
         or (not allow_directory_prices and "text" in direct.outputs)
     )
-    if pricing_only and richer(direct, extra):
+    if pricing_only and allow_directory_prices and richer(direct, extra):
         direct_rate = False
     primary, alternative = (direct, extra) if direct_rate else (extra, direct)
     evidence = []
@@ -99,6 +99,7 @@ def enrich(
             update={
                 "prices": primary.prices,
                 "price_source": primary.price_source,
+                "pricing_status": primary.pricing_status,
                 "tariff": tariff,
                 "has_rates": bool(primary.prices or tariff),
                 "comparisons": evidence,

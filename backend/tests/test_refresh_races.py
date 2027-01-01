@@ -27,6 +27,7 @@ async def test_two_cold_publishers_and_overlapping_warm_refreshes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     fixtures = upstreams()
+    expected_listings = 71
     barriers: dict[httpx.URL, asyncio.Barrier] = {}
     conditional: set[str] = set()
 
@@ -60,7 +61,8 @@ async def test_two_cold_publishers_and_overlapping_warm_refreshes(
                 _, stored, _ = await read_catalog(None)
                 assert stored is not None
                 for catalog in first.result(), second.result(), stored:
-                    assert len(catalog.models) == 70, phase
+                    assert len(catalog.models) == expected_listings, phase
+                    assert any(m.provider == "nano-gpt" for m in catalog.models)
                     assert not [s.name for s in catalog.sources if s.stale]
     assert endpoints.INDEX + endpoints.INCLUDE in conditional
     assert endpoints.LABS in conditional
@@ -68,7 +70,7 @@ async def test_two_cold_publishers_and_overlapping_warm_refreshes(
     assert not [row for row in records if row["event"] == "source.failed"]
     assert [
         row["listings"] for row in records if row["event"] == "catalog.published"
-    ] == [70] * 6
+    ] == [expected_listings] * 6
 
 
 @pytest.mark.anyio

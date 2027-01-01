@@ -81,6 +81,23 @@ def rpc(
     return types.JSONRPCResponse.model_validate_json(response.content).result
 
 
+def test_each_mcp_tool_discloses_hosted_terms_without_initialization(
+    client: TestClient,
+) -> None:
+    tools = types.ListToolsResult.model_validate(rpc(client, "tools/list")).tools
+    info = client.get("/openapi.json").json()["info"]
+    expected = f"{info['description']} See {info['termsOfService']}"
+    assert "free" in expected and "paid agreement" in expected
+    assert "desk.abhimanyu@gmail.com" in expected
+    assert "permanent ban" in expected
+    assert tools
+    for tool in tools:
+        assert tool.description, tool.name
+        guidance, _, notice = tool.description.partition("\n\n")
+        assert guidance.strip(), tool.name
+        assert notice == expected, tool.name
+
+
 def test_agent_calls(client: TestClient) -> None:
     tools = types.ListToolsResult.model_validate(rpc(client, "tools/list")).tools
     assert {t.name for t in tools} == {

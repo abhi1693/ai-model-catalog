@@ -19,8 +19,6 @@ from starlette.types import Scope
 type Address = IPv4Address | IPv6Address
 type Proxies = tuple[IPv4Network | IPv6Network, ...]
 
-PSEUDO_IPV4 = IPv4Network("240.0.0.0/4")
-
 
 class Client(NamedTuple):
     key: str
@@ -61,7 +59,7 @@ def cloudflare_address(headers: Headers) -> Address | None:
     address = single_ip(headers, "cf-connecting-ip")
     # In Overwrite Headers mode the primary value is a Class E pseudo IPv4.
     # Never let a supplementary header override a regular visitor address.
-    if isinstance(address, IPv4Address) and address in PSEUDO_IPV4:
+    if isinstance(address, IPv4Address) and address.is_reserved:
         original = single_ip(headers, "cf-connecting-ipv6")
         if isinstance(original, IPv6Address):
             return original

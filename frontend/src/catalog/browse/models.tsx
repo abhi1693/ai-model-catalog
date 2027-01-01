@@ -36,7 +36,7 @@ export function Models({
   return (
     <>
       <ModelFilters
-        count={showSkeleton ? undefined : count}
+        count={catalog?.total}
         loading={loading}
         facets={facets}
         filters={filters}

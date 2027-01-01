@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { PageLayout } from "../ui/templates/page-layout";
 import { BookOpen, Braces } from "lucide-react";
 import { getGetCatalogUrl } from "../api/catalog";
+import { publicApiOrigin } from "../api/endpoints";
+import { rateLimitMessage } from "./format";
 import { docsUrl } from "./site";
 
 const pages = {
@@ -18,6 +20,29 @@ const navigation = Object.entries(pages).map(([name, href]) => ({
   name,
   href,
 }));
+
+export function LimitedPage({
+  site,
+  section,
+  seconds,
+}: {
+  site: string;
+  section: Section;
+  seconds?: number;
+}) {
+  return (
+    <CatalogLayout
+      site={site}
+      section={section}
+      apiOrigin={publicApiOrigin(site)}
+    >
+      <meta name="robots" content="noindex" />
+      <p className="notice" role="alert">
+        {rateLimitMessage(seconds)}
+      </p>
+    </CatalogLayout>
+  );
+}
 
 export function CatalogLayout({
   section,

@@ -27,6 +27,9 @@ test("every exported operation has exactly one navigable reference with matching
       fs.readFileSync(path.join(root, id + ".json"), "utf8"),
     );
     assert.deepEqual(Object.keys(data.responses), Object.keys(op.responses));
+    const limited = data.responses[429];
+    assert.equal(limited.headers["Retry-After"].schema.minimum, 1);
+    assert.equal(limited.content["application/json"].schema.title, "Error");
     assert.deepEqual(
       (data.parameters ?? []).map((p) => p.name),
       (op.parameters ?? []).map((p) => p.name),

@@ -82,6 +82,7 @@ def test_refresh_reuses_unchanged_database_rows_but_reads_each_new_version(
         assert updated["models"][0]["provider_icon_key"] == "custom"
 
 
+@pytest.mark.usefixtures("repeated_downloads")
 def test_default_export_reuses_bytes_only_until_the_next_publication(
     remote: Remote,
 ) -> None:

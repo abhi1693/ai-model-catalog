@@ -35,6 +35,11 @@ export default function Overview() {
               Check the source timestamp before using a rate. The examples show
               selected fields. Use <strong>Try it</strong> for a live response.
             </p>
+            <p>
+              If you receive <code>429 Too Many Requests</code>, wait at least
+              the number of seconds in <code>Retry-After</code> before sending
+              another request.
+            </p>
             <a href={download} download>
               Download OpenAPI schema
             </a>

@@ -2,7 +2,7 @@ import { nextPriceCheck } from "../pricing/expiry";
 import { CostCalculator } from "../pricing/calculator";
 import { Skeleton } from "../../ui/atoms/skeleton";
 import { IconButton } from "../../ui/molecules/icon-button";
-import { RetryMessage } from "../../ui/molecules/retry-message";
+import { CatalogRetry } from "../catalog-retry";
 import { Dialog } from "../../ui/organisms/dialog";
 import { StatusBadge } from "../status-badge";
 import { RateCell } from "../pricing/rate-cell";
@@ -38,7 +38,7 @@ export function CompareDialog({
   selection: Offering[];
   close: () => void;
 }) {
-  const { data, isError, refetch } = useCompareModels(
+  const { data, isError, error, refetch } = useCompareModels(
     {
       ids: selection.map(key),
     },
@@ -66,9 +66,9 @@ export function CompareDialog({
         />
       </div>
       {isError && (
-        <RetryMessage inline retry={() => void refetch()}>
+        <CatalogRetry error={error} inline retry={() => void refetch()}>
           Could not load comparison.
-        </RetryMessage>
+        </CatalogRetry>
       )}
       {data?.sources.some((source) => source.stale) && (
         <p role="status" className="warning">

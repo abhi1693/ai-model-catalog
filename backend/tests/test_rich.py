@@ -201,6 +201,7 @@ def remote(
     return items, requests, state
 
 
+@pytest.mark.usefixtures("repeated_downloads")
 def test_v2_types_opt_in_and_advanced_filters(remote: Remote) -> None:
     with TestClient(api.app) as c:
         doc = c.get("/v1/catalog.json")

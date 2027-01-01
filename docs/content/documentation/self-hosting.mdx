@@ -82,6 +82,46 @@ VALKEY_SENTINEL_MASTER=catalog
 
 Use the monitored primary name from Sentinel. If authentication is enabled, set `VALKEY_SENTINEL_USERNAME` and `VALKEY_SENTINEL_PASSWORD` for discovery and `VALKEY_USERNAME` and `VALKEY_PASSWORD` for the data server. Keep these settings private to the backend.
 
+## Limit API requests
+
+Each client can make 120 requests per minute with a burst of 30. A client is one IPv4 address or IPv6 /64. The API also limits traffic across all clients to 3,000 requests per minute with a burst of 100. These budgets include MCP, `HEAD` and conditional reads. Browser preflight requests are free.
+
+Requests to `/v1/catalog.json` also count against two download budgets, even with filters. One client can download the full catalog twice immediately, then once every ten seconds. If any budget runs out, the API returns HTTP `429` with the seconds to wait in `Retry-After`.
+
+The backend uses these defaults. Each budget starts at its `BURST` capacity and refills at the specified requests per minute (`RPM`).
+
+```text
+CATALOG_RATE_LIMIT_RPM=120
+CATALOG_RATE_LIMIT_BURST=30
+CATALOG_RATE_LIMIT_GLOBAL_RPM=3000
+CATALOG_RATE_LIMIT_GLOBAL_BURST=100
+
+CATALOG_RATE_LIMIT_DOWNLOAD_RPM=6
+CATALOG_RATE_LIMIT_DOWNLOAD_BURST=2
+CATALOG_RATE_LIMIT_GLOBAL_DOWNLOAD_RPM=60
+CATALOG_RATE_LIMIT_GLOBAL_DOWNLOAD_BURST=5
+```
+
+To override a default, set the variable to an integer from 1 to 60,000 and restart the API. The API rounds the time to refill one token up to a whole millisecond. Restart Watch after editing `.env`.
+
+Use the same [Valkey server](#cache-change-pages) for every API worker in a deployment. It stores expiring counters and needs permission to run Lua scripts. During an outage, look for `rate_limit.local` in the backend logs and `rate_limit.recovered` when sharing resumes.
+
+Without Valkey, each worker enforces its own limits, so the total allowance grows with the worker count. Each worker tracks up to 8,192 clients per budget and drops the least recently used entry when full. The global budgets still apply.
+
+### Preserve client addresses
+
+**Direct access.** No proxy settings are required. The API uses the connection address. Compose ignores forwarding headers by default. Server-rendered reads share the web server’s budget unless you configure forwarding.
+
+**Reverse proxy.** Replace incoming `X-Forwarded-For` with the client IP. Set [Uvicorn’s `FORWARDED_ALLOW_IPS`](https://uvicorn.dev/settings/#http) to only the proxy addresses. Never trust `*` on a public listener. To forward server-rendered reads, restrict web access to an ingress that overwrites `X-Real-IP` with one client address. Set `CATALOG_INTERNAL_API` and `CATALOG_FORWARD_CLIENT_IP=true` on the web server and include its address in the API’s trusted proxies.
+
+**Cloudflare.** Leave `CATALOG_CF_TRUSTED_PROXIES` unset unless your ingress [authenticates Cloudflare traffic](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip) and blocks direct access. Set it to a comma-separated list of the immediate proxy IPs or CIDRs. Keep those peers out of `FORWARDED_ALLOW_IPS` so Uvicorn preserves their addresses. For a local tunnel, explicitly set `FORWARDED_ALLOW_IPS` to an empty string.
+
+The API accepts one `CF-Connecting-IP` from these peers. With Pseudo IPv4 in **Overwrite Headers** mode, it uses the original `CF-Connecting-IPv6`. A missing or invalid client header falls back to the proxy address. If you enable [IP Geolocation](https://developers.cloudflare.com/network/ip-geolocation/), `http.request` logs include the `CF-IPCountry` code as `country`, including on `429` responses. A country code never changes the budget.
+
+For server-rendered reads through the same authenticated Cloudflare setup, set `CATALOG_FORWARD_CLIENT_IP=cloudflare` and `CATALOG_INTERNAL_API` on the web server. Add the web server’s private IP to `CATALOG_CF_TRUSTED_PROXIES` on the API. Allow the web server to receive traffic only from that ingress.
+
+Keep connection limits, request size limits and DDoS protection at the edge. The API can reject work only after traffic reaches the server.
+
 ## Open the preview from another device
 
 Leave the public URL variables unset. Open `http://<host-ip>:3000` or `http://<host-ip>:3100/models/` using the development machine’s private IPv4 address. Both the app and **Try it** contact port 8100 directly on that machine.
@@ -132,6 +172,7 @@ CATALOG_LOG_LEVEL=INFO
 Choose `plain` for readable lines or `json` for one JSON object per catalog event. Outside Compose the default is `json`. The settings apply to the migration, API and web services. Reload any open browser tabs after restarting. Framework messages and Compose prefixes have their own formatting.
 
 - **Trace a request.** Find `api.request` in the browser console or web server logs. Match its `request_id` to the API’s `http.request` or the `X-Request-ID` response header. Compare the route, status and `duration_ms`. Catalog events omit query strings, provider path values, credentials and request and response bodies.
+- **Find throttled requests.** Filter the backend console for `rate_limit.exceeded`. Each rejection produces one `http.request` warning with status `429`, the limiting `budget` (`client`, `global`, `download` or `global_download`), the decision `source` (`local` or `valkey`) and `retry_after` in seconds. A local rejection can occur before the worker contacts Valkey. The log omits the client IP.
 - **Check a restart.** Look for `catalog.restored` followed by `service.ready` when the API can use the saved catalog immediately. A request log includes `error` only when an exception or cancellation occurred.
 - **Check a refresh.** Follow one `refresh_id` from `refresh.started` through the source checks, `catalog.published` and `history.recorded`. A `source.failed` warning includes the cause and the fallback. Check `stale_sources` in `refresh.finished` to see how many sources need attention.
 - **Investigate slow reads.** Set `CATALOG_LOG_LEVEL=DEBUG` to see Valkey hits and misses, full or incremental PostgreSQL reads and reuse of a serialized catalog. A `cache.unavailable` warning means the API is reading history from PostgreSQL. Look for `cache.recovered` after the next successful probe.

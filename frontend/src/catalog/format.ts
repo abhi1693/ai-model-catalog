@@ -6,6 +6,12 @@ import type {
   Rate,
 } from "../api/catalog";
 
+export function rateLimitMessage(seconds?: number) {
+  return seconds
+    ? `Too many requests. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`
+    : "Too many requests.";
+}
+
 export const capabilities = {
   reasoning: "Reasoning",
   vision: "Vision",

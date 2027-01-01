@@ -36,6 +36,9 @@ class Entry(TypedDict, total=False):
     bytes: int
     mode: str
     error: str
+    country: str
+    budget: str
+    retry_after: int
 
 
 def events(capsys: pytest.CaptureFixture[str]) -> list[Entry]:
@@ -48,6 +51,75 @@ def events(capsys: pytest.CaptureFixture[str]) -> list[Entry]:
         assert record["service"] == "backend"
         assert record["level"] in {"DEBUG", "INFO", "WARNING", "ERROR"}
     return records
+
+
+def test_country_from_trusted_cloudflare_requests_never_changes_the_limit(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("CATALOG_CF_TRUSTED_PROXIES", "192.0.2.1")
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_BURST", "1")
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_RPM", "1")
+    visitor = {"CF-Connecting-IP": "198.51.100.15"}
+    with TestClient(api.app, client=("192.0.2.1", 1234)) as client:
+        for country in ("IN", "GB", "XX", "T1", "private-country", "IN,US"):
+            client.get("/v1/browse", headers={**visitor, "CF-IPCountry": country})
+        client.options(
+            "/v1/browse",
+            headers={**visitor, "CF-IPCountry": "FR", "Origin": "null"},
+        )
+    with TestClient(api.app, client=("192.0.2.2", 1234)) as client:
+        client.get("/v1/browse", headers={**visitor, "CF-IPCountry": "DE"})
+    rows = [row for row in events(capsys) if row["event"] == "http.request"]
+    assert [(row["status"], row.get("country")) for row in rows] == [
+        (200, "IN"),
+        (429, "GB"),
+        (429, "XX"),
+        (429, "T1"),
+        (429, None),
+        (429, None),
+        (403, "FR"),
+        (200, None),
+    ]
+    assert "198.51.100.15" not in json.dumps(rows)
+    assert all(row.get("reason") == "rate_limit.exceeded" for row in rows[1:6])
+    assert all("budget" not in row for row in (rows[0], rows[6], rows[7]))
+
+
+def test_rate_limit_console_reports_the_wait_and_budget_once_per_rejection(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_BURST", "3")
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_RPM", "1")
+    with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        assert client.get("/v1/catalog.json").is_success
+        assert client.get("/v1/catalog.json").is_success
+        download = client.get("/v1/catalog.json?include=private-selection")
+        assert client.get("/v1/index.json").is_success
+        read = client.post("/mcp", content="private-body")
+        shard = client.get("/v1/shards/private-provider.json")
+        missing = client.get("/private-path")
+    denied = [
+        row for row in events(capsys) if row.get("reason") == "rate_limit.exceeded"
+    ]
+    assert [row["route"] for row in denied] == [
+        "/v1/catalog.json",
+        "/mcp",
+        "/v1/shards/{provider}.json",
+        "unmatched",
+    ]
+    for event, response, budget in zip(
+        denied,
+        [download, read, shard, missing],
+        ["download", "client", "client", "client"],
+        strict=True,
+    ):
+        assert event["request_id"] == response.headers["x-request-id"]
+        assert event["status"] == response.status_code == 429
+        assert event["level"] == "WARNING"
+        assert event["budget"] == budget
+        assert event["source"] == "local"
+        assert event["retry_after"] == int(response.headers["retry-after"])
+        assert "country" not in event
 
 
 def test_startup_refresh_and_shutdown_are_correlated(
@@ -227,6 +299,7 @@ def test_slow_output_reports_lost_events_on_the_next_available_line() -> None:
     assert "dropped" not in json.loads(formatter.format(records.get_nowait()))
 
 
+@pytest.mark.usefixtures("repeated_downloads")
 def test_debug_export_reports_reuse_without_exposing_filters(
     remote: Remote, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -1,3 +1,4 @@
+import { ApiError } from "../../../api/request";
 import { IndexPage } from "../../../catalog/index-page";
 import { firstPage, metadata } from "../../../catalog/site";
 import { notFound } from "next/navigation";
@@ -5,7 +6,9 @@ import { notFound } from "next/navigation";
 type Props = { params: Promise<{ provider: string }> };
 export async function generateMetadata({ params }: Props) {
   const { provider } = await params;
-  const model = (await firstPage(provider, false)).models[0];
+  const result = await firstPage(provider, false);
+  if (result instanceof ApiError) return {};
+  const model = result.models[0];
   if (!model) notFound();
   return metadata(
     model.provider_name + " models · AI Model Catalog",

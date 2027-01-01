@@ -144,7 +144,9 @@ export function ModelFilters({
         </div>
       </fieldset>
       <div className="resultline">
-        <ResultCount loading={loading} count={count} noun="model" />
+        {(loading || count !== undefined) && (
+          <ResultCount loading={loading} count={count} noun="model" />
+        )}
         <MoreFilters
           expanded={expanded}
           count={advanced}

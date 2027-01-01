@@ -397,6 +397,10 @@ if __name__ == "__main__":
         for name in tuple(os.environ):
             if name.startswith("VALKEY_"):
                 del os.environ[name]
+        # All parallel browsers, server renders and docs examples use one IP.
+        os.environ.setdefault("CATALOG_RATE_LIMIT_RPM", "3000")
+        os.environ.setdefault("CATALOG_RATE_LIMIT_BURST", "100")
+        os.environ.setdefault("CATALOG_RATE_LIMIT_DOWNLOAD_BURST", "5")
         application.transport = upstreams(previous=True)
 
         async def seed() -> None:

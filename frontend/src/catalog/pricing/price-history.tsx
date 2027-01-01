@@ -10,7 +10,7 @@ import {
   useListChanges,
 } from "../../api/catalog";
 import { Button } from "../../ui/atoms/button";
-import { RetryMessage } from "../../ui/molecules/retry-message";
+import { CatalogRetry } from "../catalog-retry";
 import { timestamp } from "../changes/activity";
 
 const preview = 6;
@@ -195,7 +195,7 @@ export function PriceHistory({
 }) {
   const panel = useRef<HTMLElement>(null);
   const [cursors, setCursors] = useState<number[]>([]);
-  const { data, isError, refetch } = useListChanges(
+  const { data, isError, error, refetch } = useListChanges(
     {
       ...filters,
       kind: "price",
@@ -220,9 +220,9 @@ export function PriceHistory({
         {data && <Observations page={data} />}
         {!data && !isError && <span role="status">Loading history…</span>}
         {isError && (
-          <RetryMessage inline retry={() => void refetch()}>
+          <CatalogRetry error={error} inline retry={() => void refetch()}>
             Could not load price history.
-          </RetryMessage>
+          </CatalogRetry>
         )}
         <a
           href={api + getGetChangesRssUrl(filters)}

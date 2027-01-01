@@ -1,6 +1,6 @@
 "use client";
 import { Skeleton } from "../ui/atoms/skeleton";
-import { RetryMessage } from "../ui/molecules/retry-message";
+import { CatalogRetry } from "./catalog-retry";
 import { ProviderDirectory } from "./providers/provider-directory";
 import {
   ProviderProfile,
@@ -48,7 +48,8 @@ export function Browser({
   const preview = firstPage ? initial : undefined;
   const {
     data: latest,
-    isError: error,
+    isError,
+    error,
     refetch,
     isPlaceholderData,
   } = useBrowseCatalog(params, {
@@ -58,7 +59,7 @@ export function Browser({
     },
   });
   const data = latest ?? preview;
-  const loading = (isPlaceholderData || !latest) && !error;
+  const loading = (isPlaceholderData || !latest) && !isError;
   const facets = data ?? initial;
   const providers = facets?.providers ?? [];
   const stale = facets?.sources.filter((s) => s.stale) ?? [];
@@ -103,10 +104,10 @@ export function Browser({
         ) : (
           loading && <ProviderProfileSkeleton />
         ))}
-      {error ? (
-        <RetryMessage retry={() => void refetch()}>
+      {isError ? (
+        <CatalogRetry error={error} retry={() => void refetch()}>
           Catalog unavailable.{data ? " Showing previous results." : ""}
-        </RetryMessage>
+        </CatalogRetry>
       ) : null}
       {stale.length > 0 && (
         <p role="status" className="warning">

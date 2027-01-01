@@ -16,10 +16,12 @@ from opentelemetry.semconv.attributes.url_attributes import URL_SCHEME
 from opentelemetry.trace import SpanKind
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ..console import correlate, elapsed_ms, log
 from ..services.http_telemetry import Attributes
+from .client_ip import request_client
 from .telemetry import Telemetry
 
 TRACE_CONTEXT = TraceContextTextMapPropagator()
@@ -35,6 +37,12 @@ def route_template(scope: Scope) -> str | None:
     # The MCP sub-application has no FastAPI route. Leave unmatched paths unset.
     if scope["path"].rstrip("/") == "/mcp":
         return "/mcp"
+    if "catalog.rate_limit" in scope:
+        # Admission precedes the router. Only log registered templates, never
+        # the raw provider, model or an arbitrary path supplied by a caller.
+        for route in scope["app"].routes:
+            if isinstance(route, Route) and route.path_regex.fullmatch(scope["path"]):
+                return route.path
     return getattr(scope.get("route"), "path", None)
 
 
@@ -60,6 +68,7 @@ class RequestTelemetry:
         status = size = 0
         error = None
         method = scope["method"]
+        country = request_client(scope).country
         telemetry = active(scope["app"])
         if telemetry:
             attributes[URL_SCHEME] = "https" if scope["scheme"] == "https" else "http"
@@ -104,5 +113,7 @@ class RequestTelemetry:
                     status=status or None,
                     bytes=size,
                     duration_ms=elapsed_ms(started),
+                    **scope.get("catalog.rate_limit", {}),
+                    **({"country": country} if country else {}),
                     **({"error": error} if error is not None else {}),
                 )

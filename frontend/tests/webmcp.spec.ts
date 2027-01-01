@@ -1,9 +1,10 @@
 import { expect, test } from "./fixtures";
-import { getSearchModelsUrl } from "../src/api/catalog";
+import {
+  type Error as CatalogError,
+  getSearchModelsUrl,
+} from "../src/api/catalog";
 
-test("WebMCP tools expose real read-only catalog lookups when supported", async ({
-  page,
-}) => {
+test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     type Register = NonNullable<Document["modelContext"]>["registerTool"];
     type Tool = Parameters<Register>[0];
@@ -33,6 +34,14 @@ test("WebMCP tools expose real read-only catalog lookups when supported", async 
             .join(",");
         },
       },
+    });
+    document.addEventListener("lookup-once", async () => {
+      try {
+        await run("search_models", { q: "inkling" });
+      } catch (error) {
+        if (error instanceof Error)
+          document.documentElement.dataset.toolError = error.message;
+      }
     });
     document.addEventListener("run-lookup", async () => {
       const key = { provider: "cerebras", upstream_id: "inkling-2-small" };
@@ -73,6 +82,30 @@ test("WebMCP tools expose real read-only catalog lookups when supported", async 
     "data-tool-names",
     "compare_models,estimate_cost,find_replacements,get_model,list_changes,search_models",
   );
+});
+
+test("WebMCP exposes the API wait to a throttled agent", async ({ page }) => {
+  await page.route("**" + getSearchModelsUrl({ q: "inkling" }), (route) =>
+    route.fulfill({
+      status: 429,
+      headers: {
+        "retry-after": "1",
+        "access-control-expose-headers": "Retry-After",
+      },
+      json: { detail: "Too many requests" } satisfies CatalogError,
+    }),
+  );
+  await page.evaluate(() => document.dispatchEvent(new Event("lookup-once")));
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-tool-error",
+    "Too many requests. Try again in 1 second.",
+  );
+});
+
+test("WebMCP tools expose real read-only catalog lookups when supported", async ({
+  page,
+}) => {
+  const root = page.locator("html");
   const search = page.waitForResponse(
     "**" +
       getSearchModelsUrl({

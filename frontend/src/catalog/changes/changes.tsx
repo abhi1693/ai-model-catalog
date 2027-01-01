@@ -21,7 +21,7 @@ import {
 import { Button } from "../../ui/atoms/button";
 import { CopyField } from "../../ui/molecules/copy-field";
 import { Picker } from "../../ui/molecules/picker";
-import { RetryMessage } from "../../ui/molecules/retry-message";
+import { CatalogRetry } from "../catalog-retry";
 import { SearchField } from "../../ui/molecules/search-field";
 import { ProviderIcon } from "../providers/provider-icon";
 import { Activity, timestamp, types } from "./activity";
@@ -40,7 +40,7 @@ export function Changes({
   const [pages, setPages] = useState<number[]>([]);
   const before = pages.at(-1);
   const current = { ...filters, before };
-  const { data, isError, refetch, isFetching } = useListChanges(
+  const { data, isError, error, refetch, isFetching } = useListChanges(
     { ...current, compact: true },
     {
       query: {
@@ -170,9 +170,9 @@ export function Changes({
         )}
       </fieldset>
       {isError ? (
-        <RetryMessage retry={() => void refetch()}>
+        <CatalogRetry error={error} retry={() => void refetch()}>
           Could not load changes.
-        </RetryMessage>
+        </CatalogRetry>
       ) : !data ? (
         <p role="status" className="change-message">
           Loading changes…

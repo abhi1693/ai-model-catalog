@@ -35,9 +35,11 @@ from ..services.estimates import estimate
 from ..services.history import History
 from ..services.publication import Document, Publication
 from ..services.refresh import refresh
+from .client_ip import cloudflare_proxies
 from .mcp import agent_app
 from .monitoring import RequestTelemetry, active
 from .origins import BrowserAccess, docs_origin, local_address
+from .rate_limit import TOO_MANY, RateLimiter, RateLimitMiddleware
 from .telemetry import Telemetry, monitoring, task_reason
 
 transport: httpx.AsyncBaseTransport | None = None
@@ -189,6 +191,8 @@ async def update(service: FastAPI, pending: asyncio.Task[None] | None = None) ->
 
 @asynccontextmanager
 async def lifespan(service: FastAPI) -> AsyncGenerator[None, None]:
+    service.state.cloudflare_proxies = cloudflare_proxies()
+    service.state.rate_limiter = RateLimiter()
     with console("backend"), monitoring() as telemetry:
         log("service.starting", telemetry=telemetry is not None)
         service.state.telemetry = telemetry
@@ -203,6 +207,8 @@ async def lifespan(service: FastAPI) -> AsyncGenerator[None, None]:
         finally:
             await close_database()
             await close_cache()
+            del service.state.cloudflare_proxies
+            del service.state.rate_limiter
             del service.state.telemetry
             log("service.stopped")
 
@@ -275,13 +281,27 @@ class CatalogAPI(FastAPI):
         return RequestTelemetry(BrowserAccess(super().build_middleware_stack()))
 
 
-app = CatalogAPI(title="AI Model Catalog", lifespan=lifespan)
-
-
 type Responses = dict[int | str, dict[str, object]]
 
+RATE_LIMITED: Responses = {
+    429: {
+        "model": Error,
+        "description": "Too many requests. Wait for Retry-After before retrying.",
+        "headers": {
+            "Retry-After": {
+                "description": "Seconds to wait before retrying.",
+                "schema": {"type": "integer", "minimum": 1},
+            }
+        },
+        "content": {"application/json": {"example": TOO_MANY.model_dump()}},
+    }
+}
 UNAVAILABLE: Responses = {503: {"model": Error}}
 LOOKUP_ERRORS: Responses = {**UNAVAILABLE, 404: {"model": Error}}
+
+
+app = CatalogAPI(title="AI Model Catalog", lifespan=lifespan, responses=RATE_LIMITED)
+app.add_middleware(RateLimitMiddleware)
 
 
 async def publication() -> Publication:

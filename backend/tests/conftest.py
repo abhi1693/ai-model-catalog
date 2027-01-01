@@ -19,9 +19,17 @@ def isolate_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
     """Tests must not contact an operator's collector or open a configured port."""
     monkeypatch.delenv("CATALOG_LOG_LEVEL", raising=False)
     monkeypatch.delenv("CATALOG_LOG_FORMAT", raising=False)
+    monkeypatch.delenv("CATALOG_CF_TRUSTED_PROXIES", raising=False)
     for name in tuple(os.environ):
-        if name.startswith(("OTEL_", "VALKEY_")):
+        if name.startswith(("OTEL_", "VALKEY_", "CATALOG_RATE_LIMIT_")):
             monkeypatch.delenv(name)
+
+
+@pytest.fixture
+def repeated_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let export tests compare six snapshots without waiting for a refill."""
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_DOWNLOAD_BURST", "6")
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_DOWNLOAD_BURST", "6")
 
 
 @pytest.fixture(scope="session")

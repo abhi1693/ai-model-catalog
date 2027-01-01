@@ -1,5 +1,9 @@
 import { expect, test } from "./fixtures";
-import { getBrowseCatalogUrl, getModel } from "../src/api/catalog";
+import {
+  type Error as CatalogError,
+  getBrowseCatalogUrl,
+  getModel,
+} from "../src/api/catalog";
 
 test("idle pages recheck on the source refresh interval and retain results", async ({
   page,
@@ -199,4 +203,49 @@ test("the model page rechecks a scheduled rate at expiry and keeps an open form"
   await page.clock.fastForward(16_000);
   await expect.poll(() => updates.length, { timeout: 5000 }).toBe(1);
   await expect(input).toHaveValue("1234");
+});
+
+test("a throttled search keeps the filter and waits for a manual retry", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/");
+  const search = page.getByRole("searchbox");
+  const query = "**" + getBrowseCatalogUrl({ q: "inkling" });
+  let attempts = 0;
+  await page.route(query, async (route) => {
+    attempts++;
+    if (attempts > 1) return route.continue();
+    await route.fulfill({
+      status: 429,
+      headers: {
+        "retry-after": "6",
+        "access-control-expose-headers": "Retry-After",
+      },
+      json: { detail: "Too many requests" } satisfies CatalogError,
+    });
+  });
+  await search.fill("inkling");
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "Too many requests" });
+  await expect(alert).toContainText("6 seconds");
+  await expect(page.getByText("0 models", { exact: true })).toHaveCount(0);
+  await expect(search).toHaveValue("inkling");
+  const retry = alert.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeDisabled();
+  await page.clock.fastForward(6000);
+  await expect(retry).toBeEnabled();
+  expect(attempts).toBe(1);
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(alert).toBeHidden();
+  await expect(search).toHaveValue("inkling");
+  await expect(
+    page
+      .getByRole("row")
+      .filter({ hasText: "Cerebras" })
+      .getByRole("button", { name: "Inkling 2 Small", exact: true }),
+  ).toBeVisible();
+  expect(attempts).toBe(2);
 });

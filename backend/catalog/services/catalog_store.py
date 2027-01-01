@@ -2,8 +2,8 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, nullcontext
+from collections.abc import Awaitable, Callable
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from itertools import batched
 from time import monotonic
@@ -221,12 +221,13 @@ async def save_offers(
 async def publish(catalog: Catalog) -> None:
     """Commit just the source relations, e.g. when restoring an existing catalog."""
     if catalog.models:
-        async with staging(catalog):
-            pass
+        await store(catalog)
 
 
-@asynccontextmanager
-async def staging(catalog: Catalog) -> AsyncIterator[AsyncSession]:
+async def store[T](
+    catalog: Catalog,
+    derive: Callable[[AsyncSession], Awaitable[T]] | None = None,
+) -> T | None:
     """Make the new revision visible only after its derived data is ready."""
     if not catalog.models:
         raise ValueError("No usable listings")
@@ -266,7 +267,7 @@ async def staging(catalog: Catalog) -> AsyncIterator[AsyncSession]:
             [{"id": 1, "revision": revision, "listing_count": len(catalog.models)}],
             ("id",),
         )
-        yield session
+        projection = await derive(session) if derive else None
     log(
         "catalog.published",
         revision=str(revision),
@@ -276,6 +277,7 @@ async def staging(catalog: Catalog) -> AsyncIterator[AsyncSession]:
         written=len(written),
         duration_ms=elapsed_ms(started),
     )
+    return projection
 
 
 async def status(db: AsyncSession) -> tuple[UUID, list[Correction]]:

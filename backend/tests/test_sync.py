@@ -624,3 +624,39 @@ async def test_scoped_sync_reuses_only_verified_shared_rows(remote: Remote) -> N
         "alpha": "Example",
         "openai-codex": "Example",
     }
+
+
+@pytest.mark.anyio
+async def test_failed_search_build_rolls_back_listings_and_schedule(
+    remote: Remote, caplog: pytest.LogCaptureFixture
+) -> None:
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError
+
+    from catalog.__main__ import command
+    from catalog.database import database
+    from catalog.services.shared_publication import prepare
+    from catalog.services.sync import view
+
+    items, _, state = remote
+    await command(["sync", "--all"], transport=api.transport)
+    previous, _ = await prepare()
+    deadlines = await view({"alpha"})
+    async with (await database()).begin() as db:
+        await db.execute(
+            text(
+                "ALTER TABLE public_listings ADD CONSTRAINT reject_edit "
+                "CHECK (body NOT LIKE '%Unpublishable%')"
+            )
+        )
+
+    items["alpha"]["models"]["org/model"]["name"] = "Unpublishable"
+    state["version"] = "reject"
+    caplog.set_level("INFO", logger="catalog")
+    with pytest.raises(IntegrityError, match="reject_edit"):
+        await command(["sync", "--provider", "alpha"], transport=api.transport)
+    assert "catalog.published" not in caplog.messages
+    revision, _, _ = await read_catalog(None)
+    assert revision == previous.revision
+    assert await prepare() == (previous, None)
+    assert await view({"alpha"}) == deadlines

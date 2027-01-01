@@ -28,8 +28,8 @@ from .catalog_store import (
     ListingVersion,
     put,
     read_catalog,
-    staging,
     status,
+    store,
 )
 from .publication import CATALOG, Document, Publication
 
@@ -266,9 +266,14 @@ def loaded(window: Window, started: float, corrections: int) -> None:
 async def publish_catalog(catalog: Catalog) -> tuple[Window, Publication]:
     """Atomically replace listings, public search rows and downloads."""
     started = monotonic()
-    async with staging(catalog) as session:
+
+    async def derive(session: AsyncSession) -> tuple[Window, Publication, int]:
         await session.scalar(text("SELECT pg_advisory_xact_lock(8130005)"))
-        window, compiled, corrections = await compile_catalog(session)
+        return await compile_catalog(session)
+
+    result = await store(catalog, derive)
+    assert result is not None
+    window, compiled, corrections = result
     loaded(window, started, corrections)
     return window, compiled
 

@@ -51,7 +51,7 @@ export function CatalogLayout({
   standalone,
   children,
 }: {
-  section: Section;
+  section: Section | "Legal";
   apiOrigin: string;
   site: string;
   standalone?: boolean;

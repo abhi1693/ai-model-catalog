@@ -136,9 +136,21 @@ def test_identity_matches_discovery_and_read_only_tools(client: TestClient) -> N
             "clientInfo": {"name": "test", "version": "1"},
         },
     )
-    server = types.InitializeResult.model_validate(result).server_info
+    initialized = types.InitializeResult.model_validate(result)
+    server = initialized.server_info
     assert server.name == "io.github.abhi1693/ai-model-catalog"
     assert server.version == "1.0.0"
+    assert initialized.instructions
+    assert "https://models.wardnai.dev/legal/terms" in initialized.instructions
+    assert "commercial" in initialized.instructions.lower()
+
+
+def test_api_clients_can_find_the_hosted_terms_and_contact(client: TestClient) -> None:
+    info = client.get("/openapi.json").json()["info"]
+    assert info["termsOfService"] == "https://models.wardnai.dev/legal/terms"
+    assert info["contact"]["name"] == "WardnAI"
+    assert info["contact"]["email"] == "desk.abhimanyu@gmail.com"
+    assert "commercial" in info["description"].lower()
 
 
 def test_comparison_and_replacement_lookups_share_agent_results(

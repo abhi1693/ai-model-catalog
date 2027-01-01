@@ -13,5 +13,6 @@
 !docs/content/**
 !frontend/
 !frontend/openapi.json
+!frontend/src/catalog/footer/**
 docs/content/operations/
 docs/static/openapi.json

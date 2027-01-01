@@ -1,6 +1,8 @@
 import localFont from "next/font/local";
+import Image from "next/image";
 import { consoleSettings } from "../api/console";
 import { publicApiOrigin } from "../api/endpoints";
+import { SiteFooter } from "../catalog/footer/site-footer";
 import { docsUrl, origin } from "../catalog/site";
 import { Queries } from "./queries";
 import "./globals.css";
@@ -20,6 +22,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
   const site = await origin();
   const api = publicApiOrigin(site);
   const { logLevel, logFormat } = consoleSettings();
+  const docs = docsUrl(site);
   const container = process.env.CATALOG_GTM_ID;
   return (
     <html
@@ -30,18 +33,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
       data-log-format={logFormat}
     >
       <head>
-        {container && /^GTM-[A-Z0-9]+$/.test(container) && (
-          <>
-            <script
-              async
-              src={"https://www.googletagmanager.com/gtm.js?id=" + container}
-            />
-            <script>{`window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());`}</script>
-          </>
-        )}
-        <link rel="help" href={docsUrl(site)} />
+        <link rel="help" href={docs} />
         <link
           rel="service-desc"
           type="application/json"
@@ -50,6 +42,18 @@ gtag('js', new Date());`}</script>
       </head>
       <body>
         <Queries>{children}</Queries>
+        <SiteFooter
+          site="catalog"
+          docsRoot={docs}
+          container={
+            container && /^GTM-[A-Z0-9]+$/.test(container)
+              ? container
+              : undefined
+          }
+          logo={
+            <Image unoptimized src="/icon.svg" width="34" height="34" alt="" />
+          }
+        />
       </body>
     </html>
   );

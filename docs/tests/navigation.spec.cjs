@@ -132,6 +132,9 @@ for (const width of [320, 390, 768, 1024, 1440]) {
         "./sources/",
         "./prices/",
         "./gateway/",
+        "./legal/terms/",
+        "./legal/privacy/",
+        "./legal/cookies/",
         "./api-reference/models/search-models/",
       ]) {
         await page.goto(path);

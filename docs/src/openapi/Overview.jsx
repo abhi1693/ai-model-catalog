@@ -20,6 +20,10 @@ export default function Overview() {
             <Link to="/api-reference/models/get-model/">GET /v1/model</Link> to
             read the price and limits for one provider listing.
           </p>
+          <p>
+            Personal use of the hosted API is free. Commercial use requires a{" "}
+            <Link to="/legal/terms/">paid agreement</Link> before you start.
+          </p>
           <div className="api-path">
             <strong>Base URL</strong>
             <code>

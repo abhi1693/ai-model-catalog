@@ -155,6 +155,63 @@ test("crawlers can discover useful HTML, model facts and provider pages without 
 
 test.describe("server-rendered discovery", () => {
   test.use({ javaScriptEnabled: false });
+  test("the footer groups resources, legal pages and contact without scripts", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.goto("/models/cerebras/inkling-2-small");
+    const docs = await page
+      .getByRole("link", { name: "Catalog docs" })
+      .getAttribute("href");
+    const footer = page.getByRole("contentinfo");
+    await expect(footer).toContainText("WardnAI");
+    await expect(footer.getByRole("link", { name: "GitHub" })).toHaveText(
+      "GitHub",
+    );
+    for (const name of ["Resources", "Legal", "Contact"]) {
+      await expect(
+        footer.getByRole("heading", { name, exact: true }),
+      ).toBeVisible();
+    }
+    for (const [name, path] of [
+      ["Quick Start", ""],
+      ["API Reference", "api-reference/"],
+      ["Agents and MCP", "agents/"],
+    ]) {
+      await expect(footer.getByRole("link", { name })).toHaveAttribute(
+        "href",
+        docs + path,
+      );
+    }
+    await expect(
+      footer.getByRole("link", { name: "desk.abhimanyu@gmail.com" }),
+    ).toHaveAttribute("href", "mailto:desk.abhimanyu@gmail.com");
+    await expect(
+      footer.getByRole("link", { name: "desk.abhimanyu@gmail.com" }),
+    ).toHaveText("desk.abhimanyu@gmail.com");
+    for (const [name, path, detail] of [
+      ["Terms and Conditions", "/legal/terms", "permanent ban"],
+      ["Privacy Policy", "/legal/privacy", "IP address"],
+      ["Cookie Policy", "/legal/cookies", "Cookie settings"],
+    ]) {
+      const link = footer.getByRole("link", { name });
+      await expect(link).toHaveAttribute("href", path);
+      await link.press("Enter");
+      await expect(page).toHaveURL(baseURL + path);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+      const main = await page.getByRole("main").boundingBox();
+      const article = await page.getByRole("article").boundingBox();
+      expect(article?.x).toBe(main?.x);
+      expect(article?.width).toBe(main?.width);
+      await expect(page.getByRole("article")).toContainText(detail);
+      await expect(page.getByRole("article")).toContainText("WardnAI");
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        "href",
+        baseURL + path,
+      );
+    }
+    expect((await page.goto("/legal/unknown"))?.status()).toBe(404);
+  });
   for (const path of ["/providers", "/providers/cerebras", "/deprecations"]) {
     test(
       path + " describes the same entries as its visible links",
@@ -220,6 +277,9 @@ test("robots and the agent index point to the public sitemap with unique canonic
     "/",
     "/providers",
     "/deprecations",
+    "/legal/terms",
+    "/legal/privacy",
+    "/legal/cookies",
     "/providers/cerebras",
     "/models/cerebras/inkling-2-small",
   ]) {
@@ -263,12 +323,21 @@ test("machine-readable discovery and real Markdown resolve at the public origin"
   expect(card.headers()["content-type"]).toContain(
     "application/mcp-server-card+json",
   );
-  expect(await card.json()).toMatchObject({
+  const serverCard: unknown = await card.json();
+  expect(serverCard).toMatchObject({
     name: "io.github.abhi1693/ai-model-catalog",
+    description: expect.stringMatching(/^.{1,100}$/),
     remotes: [{ type: "streamable-http", url: apiOrigin + "/mcp" }],
+  });
+  expect(serverCard).toMatchObject({
+    description: expect.stringMatching(
+      /commercial.*https:\/\/models\.wardnai\.dev\/legal\/terms/,
+    ),
   });
   const text = await (await request.get("/llms.txt")).text();
   expect(text).toContain(apiOrigin + "/v1/catalog.json");
+  expect(text).toContain("/legal/terms");
+  expect(text).toContain("desk.abhimanyu@gmail.com");
   expect(text).not.toContain("http://backend:");
   const markdown = await request.get("/models/cerebras/inkling-2-small", {
     headers: { Accept: "text/markdown" },

@@ -61,6 +61,11 @@ curl -fsS 'https://models-api.wardnai.dev/v1/model?provider=cerebras&upstream_id
 Read `models[0].prices` for USD per million text tokens. Match `price_source`
 to a URL in `sources` to check when the rate was verified. No provider key is required.
 
+The hosted API, MCP server and WebMCP tools are free for personal use. For
+commercial use, [contact WardnAI](mailto:desk.abhimanyu@gmail.com) for a
+paid agreement before connecting. The [hosted terms](https://models.wardnai.dev/legal/terms)
+leave the [MIT license](LICENSE) for self-hosted code unchanged.
+
 [Quick Start](https://docs.wardnai.dev/models/) ·
 [Data sources](https://docs.wardnai.dev/models/sources/) ·
 [Contributing](https://docs.wardnai.dev/models/contributing/) ·

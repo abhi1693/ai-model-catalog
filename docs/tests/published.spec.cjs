@@ -3,15 +3,35 @@ const { test, expect } = require("./coverage.cjs");
 const contract = require("../../frontend/openapi.json");
 const base = "https://docs.wardnai.dev/models/";
 
-test("docs initialize their own tag manager just once on client navigation", async ({
+test("docs wait for consent, initialize their own tag manager once and honor withdrawal", async ({
   page,
 }) => {
   const requests = [];
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
   page.on("request", (request) => {
     if (request.url().startsWith("https://www.googletagmanager.com/"))
       requests.push(request.url());
   });
   await page.goto("./");
+  const prompt = page.getByRole("region", { name: "Analytics cookies" });
+  const settings = page
+    .getByRole("contentinfo")
+    .getByRole("button", { name: "Cookie settings" });
+  await expect(prompt).toBeVisible();
+  expect(errors).toEqual([]);
+  expect(requests).toEqual([]);
+  expect(await page.evaluate(() => "dataLayer" in window)).toBe(false);
+  await prompt
+    .getByRole("button", { name: "Decline analytics" })
+    .press("Enter");
+  await page.reload();
+  await settings.press("Enter");
+  expect(requests).toEqual([]);
+  await prompt.getByRole("button", { name: "Allow analytics" }).press("Enter");
+  await expect(settings).toBeFocused();
   await expect(
     page.locator('script[src*="googletagmanager.com"]'),
   ).toHaveJSProperty("async", true);
@@ -28,6 +48,77 @@ test("docs initialize their own tag manager just once on client navigation", asy
       window.dataLayer.map((entry) => [entry[0], entry[1] instanceof Date]),
     ),
   ).toEqual([["js", true]]);
+  await settings.click();
+  await Promise.all([
+    page.waitForEvent("load"),
+    prompt.getByRole("button", { name: "Decline analytics" }).click(),
+  ]);
+  await expect(settings).toBeEnabled();
+  await expect(prompt).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+  expect(await page.evaluate(() => "dataLayer" in window)).toBe(false);
+});
+
+test("the API footer leads to the hosted terms, contact and privacy choices", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./api-reference/");
+  const footer = page.getByRole("contentinfo");
+  await expect(footer).toContainText("WardnAI");
+  for (const name of ["Resources", "Legal", "Contact"]) {
+    await expect(
+      footer.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+  }
+  await expect(
+    footer.getByRole("link", { name: "API Reference" }),
+  ).toHaveAttribute("href", "/models/api-reference/");
+  await expect(
+    footer.getByRole("link", { name: "desk.abhimanyu@gmail.com" }),
+  ).toHaveAttribute("href", "mailto:desk.abhimanyu@gmail.com");
+  const terms = footer.getByRole("link", { name: "Terms and Conditions" });
+  await expect(terms).toHaveAttribute("href", "/models/legal/terms/");
+  await expect(
+    footer.getByRole("link", { name: "Privacy Policy" }),
+  ).toHaveAttribute("href", "/models/legal/privacy/");
+  await expect(
+    footer.getByRole("link", { name: "Cookie Policy" }),
+  ).toHaveAttribute("href", "/models/legal/cookies/");
+  await expect(
+    page.getByRole("region", { name: "Analytics cookies" }),
+  ).toBeVisible();
+  await page.keyboard.press("End");
+  await terms.click();
+  const article = page.getByRole("article");
+  await expect(article.getByRole("heading", { level: 1 })).toHaveText(
+    "Terms and Conditions",
+  );
+  await expect(
+    article.getByRole("link", { name: "desk.abhimanyu@gmail.com" }).first(),
+  ).toHaveAttribute("href", "mailto:desk.abhimanyu@gmail.com");
+  await expect(article).toContainText(/permanent ban/i);
+  await expect(article).toContainText("WardnAI");
+  await expect(article).toContainText("WebMCP");
+  await expect(
+    article.getByRole("link", { name: "MIT license" }),
+  ).toHaveAttribute(
+    "href",
+    "https://github.com/abhi1693/ai-model-catalog/blob/master/LICENSE",
+  );
+  for (const [path, section] of [
+    ["./", "#commercial-access"],
+    ["./gateway/", "#commercial-access"],
+    ["./agents/", ""],
+    ["./api-reference/", ""],
+  ]) {
+    const $ = load(await (await request.get(path)).text());
+    expect(
+      $(`article a[href="/models/legal/terms/${section}"]`).length,
+      path,
+    ).toBeGreaterThan(0);
+  }
 });
 
 test("the documentation share image is mounted under the docs prefix and works without JavaScript", async ({

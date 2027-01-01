@@ -41,6 +41,7 @@ from .monitoring import RequestTelemetry, active
 from .origins import BrowserAccess, docs_origin, local_address
 from .rate_limit import READINESS_PATH, TOO_MANY, RateLimiter, RateLimitMiddleware
 from .telemetry import Telemetry, monitoring, task_reason
+from .terms import CONTACT_EMAIL, HOSTED_USE, TERMS_URL
 
 transport: httpx.AsyncBaseTransport | None = None
 
@@ -304,7 +305,14 @@ UNAVAILABLE: Responses = {503: {"model": Error}}
 LOOKUP_ERRORS: Responses = {**UNAVAILABLE, 404: {"model": Error}}
 
 
-app = CatalogAPI(title="AI Model Catalog", lifespan=lifespan, responses=RATE_LIMITED)
+app = CatalogAPI(
+    title="AI Model Catalog",
+    description=HOSTED_USE,
+    terms_of_service=TERMS_URL,
+    contact={"name": "WardnAI", "email": CONTACT_EMAIL},
+    lifespan=lifespan,
+    responses=RATE_LIMITED,
+)
 app.add_middleware(RateLimitMiddleware)
 
 

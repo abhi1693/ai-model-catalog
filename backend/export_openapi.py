@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from catalog.api import app
+from catalog.api.terms import TERMS_URL
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
 BROWSER_TOOLS = {
@@ -31,7 +32,10 @@ def main() -> None:
         params = operation["parameters"]
         tools[key] = {
             "name": BROWSER_TOOLS[key],
-            "description": operation["description"],
+            "description": (
+                f"{operation['description']} Personal use on wardnai.dev is free. "
+                f"Commercial use requires a paid agreement ({TERMS_URL})."
+            ),
             "inputSchema": {
                 "type": "object",
                 "additionalProperties": False,

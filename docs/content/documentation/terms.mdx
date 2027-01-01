@@ -1,0 +1,16 @@
+---
+title: "Terms and Conditions"
+slug: /legal/terms/
+sidebar_class_name: doc-terms
+description: "When personal use is free, how to arrange commercial access and which rules apply to the hosted API, MCP server and WebMCP tools."
+---
+
+import MDXComponents from "@theme/MDXComponents";
+import useBaseUrl from "@docusaurus/useBaseUrl";
+import { Terms } from "../../../frontend/src/catalog/footer/policies/terms";
+import { policyLinks } from "../../../frontend/src/catalog/footer/policies/links";
+
+<Terms
+  Heading={MDXComponents.h2}
+  links={policyLinks(useBaseUrl("/"), "docs")}
+/>

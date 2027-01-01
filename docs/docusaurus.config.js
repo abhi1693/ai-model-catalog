@@ -17,30 +17,16 @@ const docs = {
 const config = {
   title: "AI Model Catalog",
   tagline: "Model prices, capabilities and retirement dates by provider",
-  customFields: { apiOrigin, siteOrigin },
+  customFields: {
+    apiOrigin,
+    siteOrigin,
+    analyticsContainer:
+      container && /^GTM-[A-Z0-9]+$/.test(container) ? container : null,
+  },
   url,
   baseUrl,
   trailingSlash: true,
   favicon: "wardn-ai.svg",
-  headTags:
-    container && /^GTM-[A-Z0-9]+$/.test(container)
-      ? [
-          {
-            tagName: "script",
-            attributes: {
-              async: true,
-              src: "https://www.googletagmanager.com/gtm.js?id=" + container,
-            },
-          },
-          {
-            tagName: "script",
-            attributes: {},
-            innerHTML: `window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());`,
-          },
-        ]
-      : [],
   onBrokenLinks: "throw",
   onBrokenAnchors: "throw",
   markdown: {

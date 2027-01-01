@@ -238,6 +238,15 @@ html:root[data-theme="dark"] {
 .doc-agents {
   --icon: url("lucide-static/icons/bot.svg");
 }
+.doc-terms {
+  --icon: url("lucide-static/icons/scale.svg");
+}
+.doc-privacy {
+  --icon: url("lucide-static/icons/shield-check.svg");
+}
+.doc-cookies {
+  --icon: url("lucide-static/icons/cookie.svg");
+}
 .doc-changes {
   --icon: url("lucide-static/icons/rss.svg");
 }

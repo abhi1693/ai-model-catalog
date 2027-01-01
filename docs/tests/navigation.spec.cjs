@@ -108,6 +108,46 @@ test("search opens a generated operation and the keyboard reaches its schema and
   await expect(language).toHaveText("TypeScript");
 });
 
+for (const guide of ["find-and-compare", "prices"]) {
+  test(
+    guide +
+      " loads the lead screenshot early and enlarges the original on demand",
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1350, height: 940 });
+      await page.goto("./" + guide + "/");
+      const shots = page
+        .getByRole("article")
+        .getByRole("button", { name: /^Enlarge / });
+      const first = shots.first().getByRole("img");
+      await expect(first).toHaveAttribute("loading", "eager");
+      await expect(first).toHaveAttribute("fetchpriority", "high");
+      await expect(shots.last().getByRole("img")).toHaveAttribute(
+        "loading",
+        "lazy",
+      );
+
+      const { thumbnail, original } = await first.evaluate(async (img) => {
+        await img.decode();
+        return { thumbnail: img.currentSrc, original: img.src };
+      });
+      expect(thumbnail).not.toBe(original);
+      const small = await page.request.get(thumbnail);
+      const full = await page.request.get(original);
+      expect(small.ok()).toBe(true);
+      expect(full.ok()).toBe(true);
+      expect((await small.body()).length).toBeLessThan(
+        (await full.body()).length,
+      );
+      await shots.first().click();
+      const expanded = page
+        .getByRole("dialog", { name: "Enlarged screenshot" })
+        .getByRole("img");
+      await expect(expanded).toHaveJSProperty("src", original);
+      await expanded.evaluate((img) => img.decode());
+    },
+  );
+}
+
 test("guide images can be enlarged and dismissed using only the keyboard", async ({
   page,
 }) => {

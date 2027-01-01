@@ -1,6 +1,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { load } = require("cheerio");
+const sharp = require("sharp");
+const thumbnails = require("../src/thumbnails");
 const { compileSheet } = require("beasties/compiler");
 const {
   collectPrograms,
@@ -174,7 +176,8 @@ function inlineStyles(base) {
       {
         href,
         allowRules: [
-          /data-theme|cookie-|analytics-|navbar|search|menu/,
+          // Keep the search input in place. Results and dropdowns can wait.
+          /data-theme|cookie-|analytics-|navbar|\.menu|\.search(?:BarContainer|Icon|Input|Hint)/,
           // Docusaurus mounts code controls after hydration. Keep them
           // positioned over the example even on a slow connection.
           /\.buttonGroup|\.copyButton|\.wordWrapButton/,
@@ -218,7 +221,22 @@ function inlineStyles(base) {
   for (const [file, html] of pages) fs.writeFileSync(file, html);
 }
 
-function publish() {
+async function buildThumbnails() {
+  for (const name of fs.globSync("assets/images/*.png", { cwd: build })) {
+    const file = path.join(build, name);
+    const image = sharp(file);
+    const { width } = await image.metadata();
+    for (const preview of thumbnails(file, width)) {
+      await image
+        .clone()
+        .resize(preview.width)
+        .webp({ quality: 92, smartSubsample: true })
+        .toFile(preview.src);
+    }
+  }
+}
+
+async function publish() {
   const root = load(fs.readFileSync(path.join(build, "index.html")));
   const base = new URL(root('link[rel="canonical"]').attr("href"));
   const sitemap = load(fs.readFileSync(path.join(build, "sitemap.xml")), {
@@ -276,6 +294,7 @@ function publish() {
       .join("\n\n---\n\n"),
   );
   inlineStyles(base);
+  await buildThumbnails();
   const manifest = JSON.stringify(catalog(base), null, 2);
   write("ard.json", manifest);
   write("ai-catalog.json", manifest);
@@ -288,4 +307,7 @@ function publish() {
   );
 }
 
-publish();
+publish().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

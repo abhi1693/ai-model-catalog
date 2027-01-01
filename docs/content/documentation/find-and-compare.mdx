@@ -7,10 +7,19 @@ description: "Filter by provider, capabilities, modalities, parameters and conte
 
 import { CatalogLink } from "@site/src/server";
 import ServerCode from "@site/src/ServerCode";
+import Screenshot from "@theme/MDXComponents/Img";
+import search from "./images/search.png";
 
 Open <CatalogLink>Models</CatalogLink> and search for `inkling`. Each row describes one model on one host. Check the **Provider** column before copying an ID or quoting a price.
 
-![An Inkling search showing the Cerebras listing and its input and output prices](./images/search.png)
+<Screenshot
+  src={search}
+  alt="An Inkling search showing the Cerebras listing and its input and output prices"
+  width={1054}
+  height={286}
+  loading="eager"
+  fetchPriority="high"
+/>
 
 ## Narrow the results
 

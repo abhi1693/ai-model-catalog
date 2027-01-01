@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React from "react";
+import useOption from "../useOption";
 import Link from "@docusaurus/Link";
 import useBaseUrl from "@docusaurus/useBaseUrl";
 import { useCatalog } from "../server";
@@ -9,7 +10,11 @@ import groups from "@site/content/operations/groups.json";
 export default function Overview() {
   const download = useBaseUrl("/openapi.json");
   const { origin } = useCatalog();
-  const [status, setStatus] = useState("200");
+  const [status, setStatus] = useOption(
+    "status",
+    Object.keys(models.responses),
+    "200",
+  );
   return (
     <div className="api-operation">
       <div className="api-doc">
@@ -38,6 +43,8 @@ export default function Overview() {
               Use <code>provider</code> and <code>upstream_id</code> together.
               Check the source timestamp before using a rate. The examples show
               selected fields. Use <strong>Try it</strong> for a live response.
+              Leave optional fields blank to use the API defaults. Enter times
+              in UTC and repeated values on separate lines.
             </p>
             <p>
               If you receive <code>429 Too Many Requests</code>, wait at least

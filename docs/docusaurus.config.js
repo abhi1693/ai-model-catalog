@@ -100,7 +100,15 @@ const config = {
     prism: {
       theme: themes.github,
       darkTheme: themes.dracula,
-      additionalLanguages: ["bash", "python", "typescript"],
+      additionalLanguages: [
+        "bash",
+        "python",
+        "typescript",
+        "java",
+        "csharp",
+        "php",
+        "ruby",
+      ],
     },
   },
 };

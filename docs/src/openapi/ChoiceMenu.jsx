@@ -1,14 +1,22 @@
 import React, { useRef } from "react";
+import "./choice.css";
 import useIsBrowser from "@docusaurus/useIsBrowser";
 
-export default function ChoiceMenu({ id, label, value, options, onChange }) {
+export default function ChoiceMenu({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+  caption,
+}) {
   const ready = useIsBrowser();
   const trigger = useRef(null);
   const menu = useRef(null);
 
   function openMenu() {
     menu.current.showPopover({ source: trigger.current });
-    menu.current.children[options.indexOf(value)].focus();
+    menu.current.children[Math.max(0, options.indexOf(value))].focus();
   }
 
   function move(event) {
@@ -35,7 +43,7 @@ export default function ChoiceMenu({ id, label, value, options, onChange }) {
         ref={trigger}
         popoverTarget={id}
         aria-haspopup="menu"
-        aria-label={label + ": " + value}
+        aria-label={caption ? label : label + ": " + value}
         style={{ anchorName: "--" + id }}
         onClick={(event) => {
           // Move focus immediately so rapid keystrokes reach the menu.
@@ -51,7 +59,7 @@ export default function ChoiceMenu({ id, label, value, options, onChange }) {
           }
         }}
       >
-        {value}
+        {caption ?? value}
       </button>
       <div
         role="menu"

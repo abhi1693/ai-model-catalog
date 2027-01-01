@@ -12,9 +12,18 @@ async function runExample(language, block) {
   expect(code).toContain(api + "/v1/");
   let command;
   if (language === "cURL") {
-    const match = /^curl -fsS '([^']+)'$/.exec(code.trim());
+    const [line, ...parameters] = code.trim().split(" \\\n");
+    const match = /^curl -fsS (--get )?'([^']+)'$/.exec(line);
     expect(match).not.toBeNull();
-    command = ["curl", ["-fsS", match[1]]];
+    const args = ["-fsS"];
+    if (match[1]) args.push("--get");
+    args.push(match[2]);
+    for (const option of parameters) {
+      const pair = /^  --data '([^']+)'$/.exec(option);
+      expect(pair).not.toBeNull();
+      args.push("--data", pair[1]);
+    }
+    command = ["curl", args];
   } else if (language === "Python") {
     command = ["python3", ["-c", code]];
   } else {
@@ -78,7 +87,7 @@ for (const { title, url } of Object.values(groups).flat()) {
         name: /^Request language:/,
       });
       await expect(languageButton).toBeEnabled();
-      for (const language of ["cURL", "Python", "TypeScript"]) {
+      for (const language of ["cURL", "Python", "JavaScript", "TypeScript"]) {
         if (language !== "cURL") {
           await languageButton.click();
           await page.getByRole("menuitemradio", { name: language }).click();

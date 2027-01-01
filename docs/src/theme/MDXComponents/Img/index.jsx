@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Image from "@theme-original/MDXComponents/Img";
+import { useDialogOption } from "../../../useOption";
 import styles from "./styles.module.css";
 
 function Preview({ src, alt, onClose }) {
@@ -31,7 +32,7 @@ function Preview({ src, alt, onClose }) {
 }
 
 export default function Screenshot(props) {
-  const [open, setOpen] = useState(false);
+  const { open, trigger, show, close } = useDialogOption("image", props.alt);
   if (!props.alt) return <Image {...props} />;
   return (
     <>
@@ -40,17 +41,12 @@ export default function Screenshot(props) {
         aria-label={"Enlarge " + props.alt}
         aria-haspopup="dialog"
         className={styles.thumbnail}
-        onClick={() => setOpen(true)}
+        ref={trigger}
+        onClick={show}
       >
         <Image {...props} />
       </button>
-      {open && (
-        <Preview
-          src={props.src}
-          alt={props.alt}
-          onClose={() => setOpen(false)}
-        />
-      )}
+      {open && <Preview src={props.src} alt={props.alt} onClose={close} />}
     </>
   );
 }

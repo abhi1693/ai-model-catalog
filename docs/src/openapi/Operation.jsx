@@ -1,14 +1,26 @@
-import React, { useState, useSyncExternalStore } from "react";
+import React, { lazy, Suspense, useSyncExternalStore } from "react";
+import useOption, { useDialogOption, useExpansion } from "../useOption";
 import CodeBlock from "@theme/CodeBlock";
 
 import { useCatalog } from "../server";
 import { constraints, fields, typeName } from "./schema";
 import { clients, example } from "./examples";
-import TryIt from "./TryIt";
 import ChoiceMenu from "./ChoiceMenu";
 import "./reference.css";
 
-function Values({ schema }) {
+const TryIt = lazy(() => import("./TryIt"));
+
+function Detail({ field, summary, children }) {
+  const { open, toggle } = useExpansion(field);
+  return (
+    <details open={open}>
+      <summary onClick={toggle}>{summary}</summary>
+      {children}
+    </details>
+  );
+}
+
+function Values({ schema, path }) {
   const variants = schema.anyOf ?? [schema];
   const values = variants.flatMap((item) => item.enum ?? []);
   const patterns = variants.flatMap((item) =>
@@ -25,28 +37,34 @@ function Values({ schema }) {
   return (
     <>
       {values.length > 5 ? (
-        <details>
-          <summary>Allowed values ({values.length})</summary>
+        <Detail
+          field={path + ".values"}
+          summary={"Allowed values (" + values.length + ")"}
+        >
           {choices}
-        </details>
+        </Detail>
       ) : (
         choices
       )}
-      {patterns.map((pattern) => (
-        <details key={pattern}>
-          <summary>Validation pattern</summary>
+      {patterns.map((pattern, index) => (
+        <Detail
+          key={pattern}
+          field={path + ".pattern" + index}
+          summary="Validation pattern"
+        >
           <code>{pattern}</code>
-        </details>
+        </Detail>
       ))}
     </>
   );
 }
 
-function Fields({ items }) {
+function Fields({ items, path }) {
   return (
     <dl className="api-fields">
       {items.map(({ name, schema: s, required, description }) => {
         const nested = fields(s);
+        const key = path + "." + name;
         const limits = constraints(s);
         return (
           <div key={name}>
@@ -57,15 +75,19 @@ function Fields({ items }) {
             <dd>
               {description || s.description}
               {limits && <div className="api-limits">{limits}</div>}
-              <Values schema={s} />
+              <Values schema={s} path={key} />
               {!!nested.length && (
-                <details>
-                  <summary>
-                    <span>Show child attributes</span>
-                    <span>Hide child attributes</span>
-                  </summary>
-                  <Fields items={nested} />
-                </details>
+                <Detail
+                  field={key}
+                  summary={
+                    <>
+                      <span>Show child attributes</span>
+                      <span>Hide child attributes</span>
+                    </>
+                  }
+                >
+                  <Fields items={nested} path={key} />
+                </Detail>
               )}
             </dd>
           </div>
@@ -75,7 +97,7 @@ function Fields({ items }) {
   );
 }
 
-function Shape({ content, showFormat = true }) {
+function Shape({ content, status, showFormat = true }) {
   return Object.entries(content ?? {}).map(([mime, media]) => {
     const schema = media.schema ?? {};
     const items = fields(schema);
@@ -83,7 +105,7 @@ function Shape({ content, showFormat = true }) {
       <div key={mime}>
         {showFormat && <code>{mime}</code>}
         {items.length ? (
-          <Fields items={items} />
+          <Fields items={items} path={"response." + status + "." + mime} />
         ) : (
           media.schema && <p>{typeName(media.schema)}</p>
         )}
@@ -114,6 +136,7 @@ function ResponseDetails({ codes, status, select, response }) {
         <>
           <h3>Response headers</h3>
           <Fields
+            path={"headers." + status}
             items={Object.entries(response.headers).map(([name, h]) => ({
               name,
               ...h,
@@ -123,6 +146,7 @@ function ResponseDetails({ codes, status, select, response }) {
       )}
       <Shape
         key={status}
+        status={status}
         content={response.content}
         showFormat={formats.length > 1}
       />
@@ -185,14 +209,17 @@ function savedLanguage() {
 }
 
 export function RequestExample({ data, origin }) {
-  const [trying, setTrying] = useState(false);
-  const [selected, setLanguage] = useState(null);
+  const dialog = useDialogOption("try", "true");
   const saved = useSyncExternalStore(
     subscribeLanguage,
     savedLanguage,
     () => "cURL",
   );
-  const language = selected ?? saved;
+  const [language, setLanguage] = useOption(
+    "language",
+    Object.keys(clients),
+    saved,
+  );
   function choose(value) {
     setLanguage(value);
     try {
@@ -213,7 +240,8 @@ export function RequestExample({ data, origin }) {
               type="button"
               aria-haspopup="dialog"
               className="api-try"
-              onClick={() => setTrying(true)}
+              ref={dialog.trigger}
+              onClick={dialog.show}
             >
               Try it
             </button>
@@ -229,13 +257,15 @@ export function RequestExample({ data, origin }) {
       >
         {code}
       </CodeBlock>
-      {trying && (
-        <TryIt
-          key={origin}
-          data={data}
-          origin={origin}
-          onClose={() => setTrying(false)}
-        />
+      {dialog.open && (
+        <Suspense fallback={<output>Loading request form…</output>}>
+          <TryIt
+            key={origin}
+            data={data}
+            origin={origin}
+            onClose={dialog.close}
+          />
+        </Suspense>
       )}
     </div>
   );
@@ -256,7 +286,7 @@ function OperationPage({ data }) {
     responses,
   } = data;
   const codes = Object.keys(responses);
-  const [status, setStatus] = useState(codes[0]);
+  const [status, setStatus] = useOption("status", codes, codes[0]);
   const selection = {
     codes,
     status,
@@ -294,7 +324,7 @@ function OperationPage({ data }) {
                   <h2>
                     {location[0].toUpperCase() + location.slice(1)} parameters
                   </h2>
-                  <Fields items={items} />
+                  <Fields items={items} path={location} />
                 </section>
               )
             );

@@ -39,14 +39,13 @@ function prepareCode($) {
       .join("\n");
     $(pre).empty().append($("<code>").addClass(language).text(code));
   });
-  $("[role=tablist]").each((_, list) => {
+  $(".guide-toolbar").each((_, list) => {
     const names = $(list)
       .find("[role=tab]")
       .map((_, tab) => $(tab).text())
       .get();
     $(list)
-      .next()
-      .children("[role=tabpanel]")
+      .siblings("[role=tabpanel]")
       .each((i, panel) => {
         $(panel).prepend($("<h3>").text(names[i]));
       });

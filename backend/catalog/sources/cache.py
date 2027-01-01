@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from datetime import UTC, datetime
 
 import httpx
@@ -38,7 +39,15 @@ async def stored_payload(category: str, name: str) -> tuple[datetime, str] | Non
         StoredSnapshot.checked_at, cast(col(StoredSnapshot.payload), Text)
     ).where(col(StoredSnapshot.category) == category, col(StoredSnapshot.name) == name)
     async with AsyncSession(await database()) as db:
-        row = (await db.exec(statement)).one_or_none()
+        read = asyncio.create_task(db.exec(statement))
+        try:
+            row = (await asyncio.shield(read)).one_or_none()
+        except asyncio.CancelledError:
+            # Let an in-flight snapshot finish before releasing its connection.
+            # A locked table must not hold up shutdown indefinitely.
+            with suppress(TimeoutError):
+                await asyncio.wait_for(asyncio.gather(read, return_exceptions=True), 2)
+            raise
     if row is None:
         return None
     checked_at, body = row

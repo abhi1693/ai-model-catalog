@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from starlette.types import Message, Receive, Scope, Send
 
 from catalog.api import application as api
+from tests.startup import wait_for_refresh
 from tests.test_rich import Remote
 
 
@@ -58,6 +59,7 @@ def test_startup_refresh_and_shutdown_are_correlated(
         with TestClient(api.app) as client:
             assert access.disabled
             assert client.portal
+            wait_for_refresh(client)
             client.portal.call(api.collect, api.app)
         assert access.disabled == original
         records = events(capsys)
@@ -130,11 +132,26 @@ def test_access_logs_use_route_templates_and_generated_ids(
         assert row["bytes"] == len(response.content)
         assert row["duration_ms"] >= 0
         assert "refresh_id" not in row
+        assert "error" not in row
     assert logs[0]["route"] == "/v1/browse"
     assert logs[1]["route"] == "/v1/providers/{provider}.json"
     assert logs[2]["route"] == "unmatched" and logs[2]["method"] == "_OTHER"
     assert logs[3]["level"] == "WARNING"
     assert logs[5]["level"] == "INFO"
+
+
+def test_plain_request_without_an_exception_omits_error(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("CATALOG_LOG_FORMAT", "plain")
+    with TestClient(api.app) as client:
+        assert client.get("/v1/changes").status_code == 200
+    (line,) = [
+        line
+        for line in capsys.readouterr().out.splitlines()
+        if " http.request " in line
+    ]
+    assert "status=200" in line and "error=" not in line
 
 
 def test_database_failure_is_visible_at_error_level_without_details(

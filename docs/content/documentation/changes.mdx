@@ -32,6 +32,8 @@ The first [refresh](./freshness.mdx) establishes a baseline. An empty feed can m
 
 Open a listing’s **Full specs** and select **Price history**. Compare **Previous** and **New** for the same billing unit. For a route update, check which route and charges changed. A price change can coincide with a smaller context window or a change in supported inputs. Those details appear below the rates.
 
+When pricing moves between the default listing and a single route, **Rates unchanged** means the published amounts stayed the same. Select the named route in **Estimate cost** if the listing now requires one. **Rates changed** shows the charges that changed during the move.
+
 ![A price history entry with lower input, cache read and output rates alongside reduced context and output limits](./images/price-history.png)
 
 In this example, the input price fell by 22.2% and the context window shrank to 262,144 tokens. Check the [new limits and price conditions](./prices.mdx#choose-the-right-rate) before sending the same workload.

@@ -1,3 +1,4 @@
+import asyncio
 from decimal import Decimal
 
 import httpx
@@ -7,12 +8,55 @@ from fastapi.testclient import TestClient
 from catalog.api import app
 from tests.market import market
 from tests.postgres import corrections
+from tests.startup import wait_for_refresh
+from tests.test_rich import Remote
 
 
 def test_cold_catalog_is_unavailable_not_empty() -> None:
     response = TestClient(app).get("/v1/catalog.json")
     assert response.status_code == 503
     assert response.json()["detail"]
+
+
+@pytest.mark.anyio
+async def test_restart_serves_committed_history_while_upstreams_are_blocked(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from catalog.api import application as api
+
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+    blocked = asyncio.Event()
+    cancellations: list[int] = []
+
+    async def slow_source(request: httpx.Request) -> httpx.Response:
+        started.set()
+        try:
+            await blocked.wait()
+        finally:
+            task = asyncio.current_task()
+            assert task
+            cancellations.append(task.cancelling())
+            stopped.set()
+        return httpx.Response(503)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+    ) as client:
+        async with api.lifespan(app):
+            original = await client.get("/v1/browse")
+            history = await client.get("/v1/changes?compact=true")
+            assert original.status_code == history.status_code == 200
+        monkeypatch.setattr(api, "transport", httpx.MockTransport(slow_source))
+        async with asyncio.timeout(5), api.lifespan(app):
+            await started.wait()
+            assert (
+                await client.get("/v1/changes?compact=true")
+            ).json() == history.json()
+            assert (await client.get("/v1/browse")).json() == original.json()
+            assert not stopped.is_set()
+        assert stopped.is_set()
+        assert set(cancellations) == {1}
 
 
 def test_browser_reads_never_start_an_upstream_refresh(
@@ -191,6 +235,7 @@ def test_public_snapshots_and_provider_isolation(
         httpx.MockTransport(lambda r: httpx.Response(200, json={"data": []})),
     )
     with TestClient(app) as client:
+        wait_for_refresh(client)
         fallback = client.get("/v1/catalog.json").json()
         assert fallback["models"] == payload["models"]
         assert all(source["stale"] for source in fallback["sources"])
@@ -256,12 +301,14 @@ def test_documented_price_correction_is_scoped_and_auditable(
 
     listing["pricing"] = {"prompt": "0.000001", "completion": "0.000002"}
     with TestClient(app) as client:
+        wait_for_refresh(client)
         model = client.get("/v1/providers/cerebras.json").json()["models"][0]
         assert Decimal(model["prices"]["output"]) == 2
         assert model["price_review"] is None
 
     corrections({**rule, "mode": "replace", "expires": "2026-01-11"})
     with TestClient(app) as client:
+        wait_for_refresh(client)
         model = client.get("/v1/providers/cerebras.json").json()["models"][0]
         assert Decimal(model["prices"]["output"]) == 2
         assert model["price_review"] is None

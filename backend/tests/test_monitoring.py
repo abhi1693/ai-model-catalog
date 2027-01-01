@@ -12,6 +12,7 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
 
 from catalog.api import application as api
 from tests.postgres import execute
+from tests.startup import wait_for_refresh
 from tests.test_discovery import rpc
 from tests.test_rich import Remote
 
@@ -35,6 +36,7 @@ def test_scrape_is_private_scoped_and_does_not_trigger_refresh(
     _, requests, _ = remote
     for _ in range(2):
         with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+            wait_for_refresh(client)
             assert client.get("/metrics").status_code == 404
             assert "/metrics" not in client.get("/openapi.json").json()["paths"]
             assert client.get("/v1/browse?q=private-query").status_code == 200
@@ -123,6 +125,15 @@ def test_cold_failure_is_not_a_successful_publication(
             )
     with TestClient(api.app):
         assert "ai_model_catalog_ready 1.0" in metrics(scrape)
+
+
+def test_restart_rebuilds_missing_history_before_serving(remote: Remote) -> None:
+    with TestClient(api.app) as client:
+        assert client.get("/v1/changes").status_code == 200
+    execute("DELETE FROM history_revision")
+    with TestClient(api.app) as client:
+        assert client.get("/v1/changes").status_code == 200
+        assert client.get("/v1/browse").status_code == 200
 
 
 def test_history_write_failure_does_not_mask_successful_publication(

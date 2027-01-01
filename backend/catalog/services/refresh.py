@@ -48,7 +48,10 @@ async def refresh(
             # gather returns at the first failure. Finish every transaction before
             # closing the HTTP client or letting shutdown dispose the database pool.
             for check in checks:
-                check.cancel()
+                # Cancelling gather already cancelled its children. A second
+                # cancellation can interrupt the driver's PostgreSQL cleanup.
+                if not isinstance(check, asyncio.Task) or not check.cancelling():
+                    check.cancel()
             await asyncio.gather(*checks, return_exceptions=True)
             raise
     return await asyncio.to_thread(

@@ -19,6 +19,7 @@ from catalog.sources.models_dev.parser import (
 )
 from catalog.sources.models_dev.pricing import RichCost
 from tests.postgres import corrections, execute
+from tests.startup import wait_for_refresh
 from tests.test_discovery import rpc
 
 
@@ -288,6 +289,7 @@ def test_polling_only_downloads_changed_shards_and_rejects_corruption(
 
     def read() -> Catalog:
         with TestClient(api.app) as client:
+            wait_for_refresh(client)
             response = client.get("/v1/model?provider=alpha&upstream_id=org%2Fmodel")
             return Catalog.model_validate_json(response.content)
 

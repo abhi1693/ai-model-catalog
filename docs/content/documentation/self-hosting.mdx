@@ -16,7 +16,7 @@ cd ai-model-catalog
 docker compose up --build --watch
 ```
 
-Wait for the backend to finish its first refresh. In another terminal, check one listing.
+On an empty database, wait for the backend to finish its first refresh. On restart, the API checks the saved catalog and history in PostgreSQL. If both are available, it serves them while it checks the upstream sources in the background. In another terminal, check one listing.
 
 ```bash
 curl -fsS 'http://127.0.0.1:8100/v1/model?provider=cerebras&upstream_id=inkling-2-small'
@@ -132,6 +132,7 @@ CATALOG_LOG_LEVEL=INFO
 Choose `plain` for readable lines or `json` for one JSON object per catalog event. Outside Compose the default is `json`. The settings apply to the migration, API and web services. Reload any open browser tabs after restarting. Framework messages and Compose prefixes have their own formatting.
 
 - **Trace a request.** Find `api.request` in the browser console or web server logs. Match its `request_id` to the API’s `http.request` or the `X-Request-ID` response header. Compare the route, status and `duration_ms`. Catalog events omit query strings, provider path values, credentials and request and response bodies.
+- **Check a restart.** Look for `catalog.restored` followed by `service.ready` when the API can use the saved catalog immediately. A request log includes `error` only when an exception or cancellation occurred.
 - **Check a refresh.** Follow one `refresh_id` from `refresh.started` through the source checks, `catalog.published` and `history.recorded`. A `source.failed` warning includes the cause and the fallback. Check `stale_sources` in `refresh.finished` to see how many sources need attention.
 - **Investigate slow reads.** Set `CATALOG_LOG_LEVEL=DEBUG` to see Valkey hits and misses, full or incremental PostgreSQL reads and reuse of a serialized catalog. A `cache.unavailable` warning means the API is reading history from PostgreSQL. Look for `cache.recovered` after the next successful probe.
 - **Identify the database.** Run `docker compose logs postgres` and check the `db=` field on each error. The default catalog uses `db=catalog`. Tests that share this server use disposable databases named `catalog_test_…` and deliberately exercise failures such as missing tables.

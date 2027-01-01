@@ -339,6 +339,29 @@ void test("moving through history returns focus to the panel and identifies the 
   assert.ok(screen.getByText("Latest"));
 });
 
+void test("a pricing move shows unchanged rates once without implying a removal", async () => {
+  openHistory(
+    observation([
+      {
+        kind: "price",
+        label: "Pricing moved to cohere route",
+        after: "Rates unchanged",
+        route_changes: [
+          { label: "Input", unit: "per 1M tokens", after: "$0.15" },
+          { label: "Output", unit: "per 1M tokens", after: "$0.60" },
+        ],
+      },
+    ]),
+  );
+  const move = await screen.findByRole("group", {
+    name: "Pricing moved to cohere route",
+  });
+  assert.match(move.textContent, /Rates unchanged/);
+  assert.match(move.textContent, /\$0\.15/);
+  assert.match(move.textContent, /\$0\.60/);
+  assert.doesNotMatch(move.textContent, /Added|Removed|Unpriced/);
+});
+
 void test("history keeps each route's charges together, including added and removed routes", async () => {
   const input = { label: "Input", unit: "per 1M tokens" } satisfies ChangeValue;
   openHistory(

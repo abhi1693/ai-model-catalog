@@ -10,6 +10,7 @@ from catalog.schemas.snapshots import Notice
 from catalog.sources.notices.anthropic import parse as claude_notices
 from catalog.sources.notices.gemini import parse as gemini_notices
 from tests.notice_fixtures import CLAUDE, GOOGLE
+from tests.startup import wait_for_refresh
 
 
 def test_claude_confirms_dates_and_replacements_from_retirement_history() -> None:
@@ -77,6 +78,7 @@ def test_global_notices_are_scoped_by_host_and_survive_bad_upstream_tables(
         httpx.MockTransport(lambda req: httpx.Response(200, text="unexpected")),
     )
     with TestClient(api.app) as client:
+        wait_for_refresh(client)
         data = client.get("/v1/deprecations.json").json()
         assert data["models"] == rows and all(s["stale"] for s in data["sources"])
 

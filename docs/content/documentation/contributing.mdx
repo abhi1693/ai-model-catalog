@@ -15,6 +15,8 @@ Use Python 3.12 or 3.13, uv, Node.js 24 and npm. The Python and browser fixtures
 - To reuse a development server, set `CATALOG_TEST_DATABASE_URL` to a reachable PostgreSQL URL. From the Compose network, use `postgresql://catalog@postgres:5432/catalog` with `PGPASSWORD` set to the Compose database password. Each test run creates and drops its own database on that server. The role needs permission to create databases.
 - With that variable unset, install the PostgreSQL server tools and run tests as a non-root user. The fixtures use `pg_config --bindir` to find `initdb` and `pg_ctl` and start a temporary cluster on a private Unix socket.
 
+To exercise shared rate limits, set `CATALOG_TEST_VALKEY_URL` to a disposable Valkey server before running pytest. The integration test uses a unique key prefix and skips when the variable is unset.
+
 Install dependencies and Chromium from the repository root.
 
 ```bash

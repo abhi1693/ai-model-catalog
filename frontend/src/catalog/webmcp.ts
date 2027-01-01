@@ -6,8 +6,9 @@ import {
   listChanges,
   searchModels,
 } from "../api/catalog";
-import { ApiError } from "../api/request";
+import { ApiError, rateLimit } from "../api/request";
 import definitions from "../api/tools.json";
+import { rateLimitMessage } from "./format";
 
 type Operation = keyof typeof definitions;
 type BrowserTool = (typeof tools)[number];
@@ -41,6 +42,8 @@ function browserTool<P, R>(
       try {
         return await lookup(params);
       } catch (error) {
+        const limited = rateLimit(error);
+        if (limited) throw new Error(rateLimitMessage(limited.retryAfter));
         if (error instanceof ApiError && error.status === 404)
           throw new Error(
             "Unknown model. Use search_models to find exact provider and upstream IDs.",

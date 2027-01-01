@@ -2,7 +2,7 @@ import { RateNotes } from "./evidence";
 import { CostCalculator } from "./calculator";
 import { nextPriceCheck } from "./expiry";
 import { Skeleton } from "../../ui/atoms/skeleton";
-import { RetryMessage } from "../../ui/molecules/retry-message";
+import { CatalogRetry } from "../catalog-retry";
 import {
   type CacheRatesWrite,
   type Offering,
@@ -278,7 +278,7 @@ export function ModelPricing({
 }) {
   const Section = compact ? "h3" : "h2";
   const needed = compact && !!model.has_rates && !model.tariff;
-  const { data, isError, refetch } = useGetModel(
+  const { data, isError, error, refetch } = useGetModel(
     { provider: model.provider, upstream_id: model.upstream_id },
     {
       query: {
@@ -294,9 +294,9 @@ export function ModelPricing({
   );
   if (needed && !data && !model.prices) {
     return isError ? (
-      <RetryMessage inline retry={() => void refetch()}>
+      <CatalogRetry error={error} inline retry={() => void refetch()}>
         Could not load pricing.
-      </RetryMessage>
+      </CatalogRetry>
     ) : (
       <>
         <Section>Pricing</Section>

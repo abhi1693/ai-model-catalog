@@ -40,6 +40,7 @@ curl -sS -i -H "If-None-Match: $tag" '{server}/v1/index.json'`}</ServerCode>
 
 - **304 Not Modified** means the index is unchanged. Check the age of your data, the listing’s `valid_until` deadline and any correction expiry before reusing a cached price.
 - **200 OK** gives you a new index. Compare the `sha256` of each provider you use. The index can change because a source was checked even if every provider file stayed identical.
+- **429 Too Many Requests** means you should pause the sync for at least the number of seconds in `Retry-After`. Keep the prior revision until every required file passes verification. The [full download has a smaller budget](./self-hosting.mdx#limit-api-requests) than the index and provider files.
 - **503 Service Unavailable** means you should keep your prior revision and investigate. Avoid replacing the local table with an empty result.
 
 Both the index and provider files also accept `HEAD`. Keep separate cache entries for different subscription selections.

@@ -5,9 +5,10 @@ import {
   ListChangesKind,
 } from "../../api/catalog";
 import { publicApiOrigin } from "../../api/endpoints";
+import { ApiError, rateLimit } from "../../api/request";
 import { Changes } from "../../catalog/changes/changes";
-import { CatalogLayout } from "../../catalog/layout";
-import { metadata, origin } from "../../catalog/site";
+import { CatalogLayout, LimitedPage } from "../../catalog/layout";
+import { metadata, origin, serverOptions } from "../../catalog/site";
 
 export const dynamic = "force-dynamic";
 type Props = {
@@ -47,9 +48,14 @@ export default async function Page(props: Props) {
   const base = await origin();
   const api = publicApiOrigin(base);
   const filters = await selection(props);
-  const initial = await listChanges({ ...filters, compact: true }).catch(
-    () => undefined,
-  );
+  const initial = await listChanges(
+    { ...filters, compact: true },
+    await serverOptions(),
+  ).catch(rateLimit);
+  if (initial instanceof ApiError)
+    return (
+      <LimitedPage section="Changes" site={base} seconds={initial.retryAfter} />
+    );
   return (
     <CatalogLayout section="Changes" site={base} apiOrigin={api}>
       <Changes api={api} selection={filters} initial={initial} />

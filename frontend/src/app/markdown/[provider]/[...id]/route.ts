@@ -2,7 +2,11 @@ import { getModel } from "../../../../api/catalog";
 import { ApiError } from "../../../../api/request";
 import { modelPath } from "../../../../catalog/format";
 import { modelText, sourceText } from "../../../../catalog/markdown";
-import { origin } from "../../../../catalog/site";
+import {
+  downloadFailure,
+  origin,
+  serverOptions,
+} from "../../../../catalog/site";
 
 export async function GET(
   _request: Request,
@@ -15,7 +19,7 @@ export async function GET(
     const {
       models: [model],
       sources,
-    } = await getModel({ provider, upstream_id });
+    } = await getModel({ provider, upstream_id }, await serverOptions());
     return new Response(
       modelText(base, model) + "\n\n" + sourceText(sources) + "\n",
       {
@@ -30,6 +34,6 @@ export async function GET(
   } catch (error) {
     if (error instanceof ApiError && error.status === 404)
       return new Response("Unknown model", { status: 404 });
-    return new Response("Catalog unavailable", { status: 503 });
+    return downloadFailure(error);
   }
 }

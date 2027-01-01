@@ -96,3 +96,39 @@ test("a disconnected request can be retried", async ({ page }) => {
   await expect(dialog).toContainText("HTTP 200");
   await expect(dialog).toContainText("Inkling 2 Small");
 });
+
+test("the rate limit response explains when to retry a lookup", async ({
+  page,
+}) => {
+  const dialog = await openRequest(page, "models/get-model");
+  let retryAfter = "8";
+  await page.route("**/v1/model?**", (route) =>
+    route.fulfill({
+      status: 429,
+      headers: {
+        "retry-after": retryAfter,
+        "access-control-expose-headers": "Retry-After",
+      },
+      json: { detail: "Too many requests" },
+    }),
+  );
+  const send = dialog.getByRole("button", { name: "Send request" });
+  await send.click();
+  await expect(dialog).toContainText("HTTP 429");
+  await expect(
+    dialog.getByText("Retry-After: 8 seconds", { exact: true }),
+  ).toBeVisible();
+  retryAfter = "1";
+  await send.click();
+  await expect(
+    dialog.getByText("Retry-After: 1 second", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  const example = page.getByRole("region", { name: "Response example" });
+  await example.getByRole("button", { name: "429" }).click();
+  await expect(example).toContainText("Too many requests");
+  const response = page.getByRole("region", { name: "Response", exact: true });
+  await expect(
+    response.getByText("Retry-After", { exact: true }),
+  ).toBeVisible();
+});

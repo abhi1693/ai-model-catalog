@@ -135,6 +135,6 @@ class BrowserAccess:
                 "Mcp-Session-Id",
                 "Last-Event-ID",
             ],
-            expose_headers=["ETag", "Mcp-Session-Id", "X-Request-ID"],
+            expose_headers=["ETag", "Mcp-Session-Id", "X-Request-ID", "Retry-After"],
         )
         await cors(scope, receive, send)

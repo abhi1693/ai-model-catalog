@@ -10,7 +10,7 @@ from functools import lru_cache
 import httpx
 
 from ...schemas.catalog import Source
-from ..cache import FETCH_ERRORS, recheck, save, stored_payload
+from ..cache import FETCH_ERRORS, commit_snapshot, stored_payload
 from ..diagnostics import get, sync_checked, sync_failed, sync_started
 from .endpoints import BASE, CATALOG, INCLUDE, INDEX
 from .parser import ProviderData, block, provider_id
@@ -84,8 +84,8 @@ async def refresh_directory(
     try:
         headers = {"If-None-Match": cached.etag} if cached and cached.etag else {}
         response = await get(client, INDEX + INCLUDE, headers=headers)
-        if response.status_code == 304 and cached:
-            snapshot = await recheck("directory", "index", cached)
+        if response.status_code == 304 and cached and headers:
+            snapshot = cached
         else:
             response.raise_for_status()
             entries = ProviderIndex.model_validate_json(response.content).providers
@@ -128,7 +128,13 @@ async def refresh_directory(
                 hashes=hashes,
                 blocks=blocks,
             )
-            await save("directory", "index", snapshot)
+        snapshot = await commit_snapshot(
+            "directory",
+            "index",
+            snapshot,
+            load_cached,
+            unchanged=response.status_code == 304,
+        )
         sync_checked("Models.dev", response.status_code, started)
         stale = False
     except FETCH_ERRORS as error:

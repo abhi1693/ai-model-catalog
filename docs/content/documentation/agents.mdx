@@ -26,6 +26,8 @@ Choose **Streamable HTTP** in your client and enter <ServerUrl path="/mcp" />. N
 
 The `catalog://providers` resource lists provider IDs. The `evaluate_model` prompt takes a provider and upstream ID. Clients can discover the service through the <CatalogLink path="/.well-known/ai-catalog.json">AI catalog</CatalogLink> and <CatalogLink path="/mcp/server-card">MCP server card</CatalogLink>.
 
+MCP and JSON requests share the same [rate limits](./self-hosting.mdx#limit-api-requests). On HTTP `429`, pause tool calls for the number of seconds in the `Retry-After` response header.
+
 ### Try a comparison
 
 > Compare cerebras/inkling-2-small and cerebras/gpt-oss-120b for 10,000 input tokens and 2,000 output tokens. Show the two rates, unit and last successful check for each. Flag any missing rates or stale sources.
@@ -46,3 +48,5 @@ The catalog registers the same six operations in browsers that support WebMCP. U
 - The <a href={useBaseUrl("/llms.txt")}>documentation index</a> and <a href={useBaseUrl("/llms-full.txt")}>full documentation</a> cover guides and API operations. Append `index.md` to a documentation page ending in a slash for its Markdown version.
 
 The catalog’s <CatalogLink path="/robots.txt">robots file</CatalogLink> links to its <CatalogLink path="/sitemap.xml">sitemap</CatalogLink>. Model and provider pages include structured data in the initial HTML. Use the API for prices that need predictable field names and precise decimal values.
+
+The catalog sitemap and model Markdown pass through the API’s `429` status and `Retry-After` header. Bulk Markdown uses the [full download budget](./self-hosting.mdx#limit-api-requests).

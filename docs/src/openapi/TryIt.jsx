@@ -71,7 +71,9 @@ export default function TryIt({ origin, data, onClose }) {
         ]),
       });
       const text = await preview(response);
-      setResult({ status: response.status, text, url });
+      const retryAfter =
+        response.status === 429 ? response.headers.get("retry-after") : null;
+      setResult({ status: response.status, text, url, retryAfter });
     } catch (error) {
       if (error.name !== "AbortError")
         setResult({
@@ -150,6 +152,12 @@ export default function TryIt({ origin, data, onClose }) {
                     Open response
                   </a>
                 </div>
+                {result.retryAfter && (
+                  <small>
+                    Retry-After: {result.retryAfter}{" "}
+                    {result.retryAfter === "1" ? "second" : "seconds"}
+                  </small>
+                )}
                 <pre>{result.text}</pre>
               </>
             )}

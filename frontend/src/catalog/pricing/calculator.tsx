@@ -16,7 +16,7 @@ import { Checkbox } from "../../ui/atoms/checkbox";
 import { ChoiceField } from "../../ui/molecules/choice-field";
 import { Skeleton } from "../../ui/atoms/skeleton";
 import { NumberField } from "../../ui/molecules/number-field";
-import { RetryMessage } from "../../ui/molecules/retry-message";
+import { CatalogRetry } from "../catalog-retry";
 import { billingUnit, key, label, price } from "../format";
 import { condition } from "../rules";
 import {
@@ -45,7 +45,7 @@ function Breakdown({
   params: EstimateCostParams;
   compare: boolean;
 }) {
-  const { data, isError, refetch } = useEstimateCost(params, {
+  const { data, isError, error, refetch } = useEstimateCost(params, {
     query: {
       retry: false,
       refetchInterval: params.at
@@ -61,9 +61,9 @@ function Breakdown({
         </strong>
       )}
       {isError ? (
-        <RetryMessage inline retry={() => void refetch()}>
+        <CatalogRetry error={error} inline retry={() => void refetch()}>
           Could not calculate this estimate.
-        </RetryMessage>
+        </CatalogRetry>
       ) : !data ? (
         <span role="status">Calculating…</span>
       ) : (

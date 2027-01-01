@@ -7,9 +7,27 @@ interface CatalogResponse extends Response {
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  readonly retryAfter?: number;
+
+  constructor(
+    readonly status: number,
+    retryAfter?: string | null,
+  ) {
     super("Catalog request failed (" + status + ")");
+    if (status === 429 && retryAfter && /^[1-9]\d{0,5}$/.test(retryAfter))
+      this.retryAfter = Number(retryAfter);
   }
+}
+
+export function rateLimit(error: unknown) {
+  if (error instanceof ApiError && error.status === 429) return error;
+}
+
+async function readResponse(response: CatalogResponse) {
+  if (!response.ok)
+    throw new ApiError(response.status, response.headers.get("retry-after"));
+  const format = response.headers.get("content-type")?.split(";")[0].trim();
+  return format === "application/rss+xml" ? response.text() : response.json();
 }
 
 function failure(signal: AbortSignal, response?: Response) {
@@ -49,12 +67,7 @@ export async function request(
       signal,
       cache: "no-store",
     });
-    if (!response.ok) throw new ApiError(response.status);
-    const format = response.headers.get("content-type")?.split(";")[0].trim();
-    result =
-      format === "application/rss+xml"
-        ? await response.text()
-        : await response.json();
+    result = await readResponse(response);
   } catch (error) {
     logRequest(url, started, response, failure(signal, response));
     throw error;

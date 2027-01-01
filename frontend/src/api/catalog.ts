@@ -4103,13 +4103,13 @@ export const getGetSchemaQueryKey = () => {
   return queryKey as DataTag<
     typeof queryKey,
     Awaited<ReturnType<typeof getSchema>>,
-    unknown
+    Error
   >;
 };
 
 export const getGetSchemaQueryOptions = <
   TData = Awaited<ReturnType<typeof getSchema>>,
-  TError = unknown,
+  TError = Error,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof getSchema>>, TError, TData>
@@ -4136,12 +4136,12 @@ export const getGetSchemaQueryOptions = <
 export type GetSchemaQueryResult = NonNullable<
   Awaited<ReturnType<typeof getSchema>>
 >;
-export type GetSchemaQueryError = unknown;
+export type GetSchemaQueryError = Error;
 
 /** @summary Catalog Schema */
 export function useGetSchema<
   TData = Awaited<ReturnType<typeof getSchema>>,
-  TError = unknown,
+  TError = Error,
 >(
   options: {
     query: Partial<
@@ -4164,7 +4164,7 @@ export function useGetSchema<
 /** @summary Catalog Schema */
 export function useGetSchema<
   TData = Awaited<ReturnType<typeof getSchema>>,
-  TError = unknown,
+  TError = Error,
 >(
   options?: {
     query?: Partial<
@@ -4187,7 +4187,7 @@ export function useGetSchema<
 /** @summary Catalog Schema */
 export function useGetSchema<
   TData = Awaited<ReturnType<typeof getSchema>>,
-  TError = unknown,
+  TError = Error,
 >(
   options?: {
     query?: Partial<
@@ -4202,7 +4202,7 @@ export function useGetSchema<
 /** @summary Catalog Schema */
 export function useGetSchema<
   TData = Awaited<ReturnType<typeof getSchema>>,
-  TError = unknown,
+  TError = Error,
 >(
   options?: {
     query?: Partial<

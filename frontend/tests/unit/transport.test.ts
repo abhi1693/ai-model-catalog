@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import os from "node:os";
 import test, { afterEach, beforeEach } from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   type Catalog,
   type Error as CatalogError,
   type ChangePage,
   getChangesRss,
   getGetChangesRssUrl,
+  type GetPaths200,
   getProvider,
   listChanges,
 } from "../../src/api/catalog";
@@ -259,4 +261,191 @@ void test("plain web logs contain the same safe fields as JSON", async (context)
   assert.match(entry, /status=200/);
   assert.match(entry, /request_id=b{32}/);
   assert.doesNotMatch(entry, /private-/);
+});
+
+void test("the generated client reports the advertised wait for a 429 only", async (context) => {
+  const error: CatalogError = { detail: "Too many requests" };
+  for (const [status, value, expected] of [
+    [429, "7", 7],
+    [429, "0", undefined],
+    [429, "private-value", undefined],
+    [429, "1.5", undefined],
+    [503, "7", undefined],
+  ] as const) {
+    const fetch = context.mock.method(globalThis, "fetch", async () =>
+      Response.json(error, { status, headers: { "Retry-After": value } }),
+    );
+    await assert.rejects(listChanges(), (err: unknown) => {
+      assert.ok(err instanceof ApiError);
+      assert.equal(err.status, status);
+      assert.equal(err.retryAfter, expected);
+      assert.doesNotMatch(err.message, /private-/);
+      return true;
+    });
+    fetch.mock.restore();
+  }
+});
+
+void test("Markdown, the bulk export and the sitemap pass on throttling without caching it", async (context) => {
+  const { GET: model } =
+    await import("../../src/app/markdown/[provider]/[...id]/route");
+  const { GET: bulk } = await import("../../src/app/llms-full.txt/route");
+  const { GET: sitemap } = await import("../../src/app/sitemap.xml/route");
+  const old = process.env.CATALOG_SITE_URL;
+  process.env.CATALOG_SITE_URL = "https://example.org";
+  context.after(() => {
+    if (old === undefined) delete process.env.CATALOG_SITE_URL;
+    else process.env.CATALOG_SITE_URL = old;
+  });
+  context.mock.method(globalThis, "fetch", async () =>
+    Response.json({ detail: "Too many requests" } satisfies CatalogError, {
+      status: 429,
+      headers: { "Retry-After": "5" },
+    }),
+  );
+  const response = await model(
+    new Request("https://example.org/models/a/b.md"),
+    {
+      params: Promise.resolve({ provider: "a", id: ["b"] }),
+    },
+  );
+  for (const result of [response, await bulk(), await sitemap()]) {
+    assert.equal(result.status, 429);
+    assert.equal(result.headers.get("retry-after"), "5");
+    assert.equal(result.headers.get("cache-control"), "no-store");
+  }
+});
+
+void test("a limited server render offers a wait instead of a broken model or an immediate client retry", async (context) => {
+  const model = await import("../../src/app/models/[provider]/[...id]/page");
+  const provider = await import("../../src/app/providers/[provider]/page");
+  const changes = await import("../../src/app/changes/page");
+  const { IndexPage } = await import("../../src/catalog/index-page");
+  const { default: nextHeaders } = await import("next/headers.js");
+  context.mock.method(nextHeaders, "headers", async () => new Headers());
+  const params = Promise.resolve({ provider: "example", id: ["one"] });
+  context.mock.method(globalThis, "fetch", async () =>
+    Response.json({ detail: "Too many requests" } satisfies CatalogError, {
+      status: 429,
+      headers: { "Retry-After": "7" },
+    }),
+  );
+  for (const page of [model, provider]) {
+    const meta = await page.generateMetadata({ params });
+    assert.deepEqual(meta, {});
+  }
+  for (const content of [
+    await model.default({ params }),
+    await IndexPage({ section: "Models", provider: "example" }),
+    await IndexPage({ section: "Models" }),
+    await changes.default({ searchParams: Promise.resolve({ q: "test" }) }),
+  ]) {
+    const html = renderToStaticMarkup(content);
+    assert.match(html, /<meta name="robots" content="noindex"/);
+    assert.match(html, /Too many requests/);
+    assert.match(html, /Try again in 7 seconds/);
+  }
+});
+
+void test("server lookups distinguish an outage from a rate limit", async (context) => {
+  const { listing } = await import("../../src/catalog/site");
+  const { GET: sitemap } = await import("../../src/app/sitemap.xml/route");
+  const { default: nextHeaders } = await import("next/headers.js");
+  context.mock.method(nextHeaders, "headers", async () => new Headers());
+  context.mock.method(globalThis, "fetch", async () =>
+    Response.json({ detail: "Catalog unavailable" } satisfies CatalogError, {
+      status: 503,
+      headers: { "Retry-After": "10" },
+    }),
+  );
+  await assert.rejects(
+    listing("example", "one"),
+    (error: unknown) => error instanceof ApiError && error.status === 503,
+  );
+  const result = await sitemap();
+  assert.equal(result.status, 503);
+  assert.equal(result.headers.has("retry-after"), false);
+  assert.equal(await result.text(), "Catalog unavailable");
+});
+
+void test("the sitemap keeps reserved characters in model IDs inside a single URL", async (context) => {
+  const { GET: sitemap } = await import("../../src/app/sitemap.xml/route");
+  const { default: nextHeaders } = await import("next/headers.js");
+  context.mock.method(nextHeaders, "headers", async () => new Headers());
+  context.mock.method(globalThis, "fetch", async () =>
+    Response.json({ "a&b": ["it's/<x>#?"] } satisfies GetPaths200),
+  );
+  const result = await sitemap();
+  assert.equal(result.status, 200);
+  assert.match(
+    await result.text(),
+    /\/models\/a%26b\/it&apos;s\/%3Cx%3E%23%3F<\/loc>/,
+  );
+});
+
+void test("server lookups forward a single proxy-verified IP only on the private API route", async (context) => {
+  const { listing } = await import("../../src/catalog/site");
+  const { default: nextHeaders } = await import("next/headers.js");
+  const incoming = new Headers({
+    "X-Forwarded-For": "198.51.100.1, 192.0.2.2",
+    "X-Real-IP": "203.0.113.7",
+    "CF-Connecting-IP": "240.0.0.7",
+    "CF-Connecting-IPv6": "2001:db8::7",
+    "CF-IPCountry": "IN",
+    Cookie: "private-cookie",
+  });
+  context.mock.method(nextHeaders, "headers", async () => incoming);
+  const requests: Headers[] = [];
+  context.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, init: RequestInit) => {
+      requests.push(new Headers(init.headers));
+      return Response.json({ models: [], sources: [] } satisfies Catalog);
+    },
+  );
+  const saved = {
+    CATALOG_INTERNAL_API: process.env.CATALOG_INTERNAL_API,
+    CATALOG_FORWARD_CLIENT_IP: process.env.CATALOG_FORWARD_CLIENT_IP,
+  };
+  context.after(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  delete process.env.CATALOG_FORWARD_CLIENT_IP;
+  process.env.CATALOG_INTERNAL_API = "http://backend:8100";
+  await listing("a", "disabled");
+  process.env.CATALOG_FORWARD_CLIENT_IP = "true";
+  await listing("a", "trusted");
+  incoming.set("X-Real-IP", "203.0.113.7, 192.0.2.4");
+  await listing("a", "ambiguous");
+  incoming.set("X-Real-IP", "2001:db8::1");
+  await listing("a", "ipv6");
+  process.env.CATALOG_FORWARD_CLIENT_IP = "cloudflare";
+  await listing("a", "cloudflare");
+  incoming.append("CF-Connecting-IP", "192.0.2.8");
+  await listing("a", "duplicate");
+  incoming.set("CF-Connecting-IP", "203.0.113.2");
+  delete process.env.CATALOG_INTERNAL_API;
+  await listing("a", "public");
+  assert.deepEqual(
+    requests.map((h) => h.get("X-Forwarded-For")),
+    [null, "203.0.113.7", null, "2001:db8::1", null, null, null],
+  );
+  assert.deepEqual(
+    requests.map((h) => h.get("CF-Connecting-IP")),
+    [null, null, null, null, "240.0.0.7", null, null],
+  );
+  assert.deepEqual(
+    requests.map((h) => h.get("CF-Connecting-IPv6")),
+    [null, null, null, null, "2001:db8::7", null, null],
+  );
+  assert.deepEqual(
+    requests.map((h) => h.get("CF-IPCountry")),
+    [null, null, null, null, "IN", null, null],
+  );
+  assert.ok(requests.every((h) => !h.has("cookie") && !h.has("X-Real-IP")));
 });

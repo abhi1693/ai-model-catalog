@@ -34,6 +34,10 @@ FETCH_ERRORS = (
 )
 
 
+class SnapshotConflict(ValueError):
+    """Another transaction changed the snapshot before this write."""
+
+
 async def stored_payload(category: str, name: str) -> tuple[datetime, str] | None:
     statement = select(
         StoredSnapshot.checked_at, cast(col(StoredSnapshot.payload), Text)
@@ -85,7 +89,7 @@ async def save(category: str, name: str, snapshot: Checked) -> None:
             ).returning(col(StoredSnapshot.checked_at))
         )
         if result.scalar_one_or_none() is None:
-            raise ValueError("A newer snapshot is already available")
+            raise SnapshotConflict("A newer snapshot is already available")
 
 
 async def recheck[T: Checked](category: str, name: str, cached: T) -> T:
@@ -103,8 +107,30 @@ async def recheck[T: Checked](category: str, name: str, cached: T) -> T:
     async with (await database()).begin() as db:
         result = await db.execute(statement.returning(col(StoredSnapshot.checked_at)))
         if result.scalar_one_or_none() is None:
-            raise ValueError("Snapshot changed during recheck")
+            raise SnapshotConflict("Snapshot changed during recheck")
     return cached.model_copy(update={"checked_at": now})
+
+
+async def commit_snapshot[T: Checked](
+    category: str,
+    name: str,
+    snapshot: T,
+    reload: Callable[[], Awaitable[T | None]],
+    *,
+    unchanged: bool,
+) -> T:
+    try:
+        if unchanged:
+            return await recheck(category, name, snapshot)
+        await save(category, name, snapshot)
+        return snapshot
+    except SnapshotConflict:
+        # The write transaction has released its connection. Read the winning
+        # payload and timestamp together, using the source's normal validator.
+        winner = await reload()
+        if winner is None or winner.checked_at <= snapshot.checked_at:
+            raise
+        return winner
 
 
 async def download[T: Downloaded](
@@ -122,7 +148,7 @@ async def download[T: Downloaded](
 ) -> tuple[Source, T | None]:
     target = document_url or url
 
-    async def previous() -> T | None:
+    async def previous(minimum_revision: int = revision) -> T | None:
         try:
             stored = await load(category, name, schema)
             if stored is None:
@@ -130,7 +156,7 @@ async def download[T: Downloaded](
             receipt = stored.receipt
             if (
                 not receipt
-                or not REVISION <= receipt.revision <= revision
+                or not minimum_revision <= receipt.revision <= revision
                 or receipt.source_url != url
                 or receipt.request_url != target
             ):
@@ -157,9 +183,10 @@ async def download[T: Downloaded](
         return data
 
     started = sync_started(name)
-    cached = await previous()
+    # A competing writer must use the current parser to count as fresh.
+    # Older, readable revisions are eligible only as a fallback.
+    cached = await previous(REVISION)
     headers = {}
-    # A readable older snapshot is a fallback, never a reason to skip parsing.
     if cached and cached.receipt and cached.receipt.revision == revision:
         if cached.receipt.etag:
             headers["If-None-Match"] = cached.receipt.etag
@@ -168,11 +195,13 @@ async def download[T: Downloaded](
     try:
         result = await get(client, target, headers=headers)
         if result.status_code == 304 and cached and headers:
-            snapshot = await recheck(category, name, cached)
+            snapshot = cached
         else:
             result.raise_for_status()
             snapshot = await read(result)
-            await save(category, name, snapshot)
+        snapshot = await commit_snapshot(
+            category, name, snapshot, previous, unchanged=result.status_code == 304
+        )
         sync_checked(name, result.status_code, started)
         stale = False
     except FETCH_ERRORS as error:

@@ -35,9 +35,11 @@ from ..services.estimates import estimate
 from ..services.history import History
 from ..services.publication import Document, Publication
 from ..services.refresh import refresh
+from .client_ip import cloudflare_proxies
 from .mcp import agent_app
 from .monitoring import RequestTelemetry, active
 from .origins import BrowserAccess, docs_origin, local_address
+from .rate_limit import READINESS_PATH, TOO_MANY, RateLimiter, RateLimitMiddleware
 from .telemetry import Telemetry, monitoring, task_reason
 
 transport: httpx.AsyncBaseTransport | None = None
@@ -54,12 +56,14 @@ class RevisionChecks:
         self._tasks: set[StatusTask] = set()
 
     async def read(self) -> tuple[UUID, list[Correction]]:
-        if self._pending is None:
-            self._pending = asyncio.create_task(self._query())
-            self._tasks.add(self._pending)
-            self._pending.add_done_callback(self._finished)
+        pending = self._pending
+        if pending is None:
+            pending = asyncio.create_task(self._query())
+            self._pending = pending
+            self._tasks.add(pending)
+            pending.add_done_callback(self._finished)
         # One disconnected client must not cancel a whole batch.
-        return await asyncio.shield(self._pending)
+        return await asyncio.shield(pending)
 
     async def _query(self) -> tuple[UUID, list[Correction]]:
         async with self._lock:
@@ -189,6 +193,8 @@ async def update(service: FastAPI, pending: asyncio.Task[None] | None = None) ->
 
 @asynccontextmanager
 async def lifespan(service: FastAPI) -> AsyncGenerator[None, None]:
+    service.state.cloudflare_proxies = cloudflare_proxies()
+    service.state.rate_limiter = RateLimiter()
     with console("backend"), monitoring() as telemetry:
         log("service.starting", telemetry=telemetry is not None)
         service.state.telemetry = telemetry
@@ -203,6 +209,8 @@ async def lifespan(service: FastAPI) -> AsyncGenerator[None, None]:
         finally:
             await close_database()
             await close_cache()
+            del service.state.cloudflare_proxies
+            del service.state.rate_limiter
             del service.state.telemetry
             log("service.stopped")
 
@@ -240,6 +248,7 @@ async def serving(service: FastAPI) -> AsyncGenerator[None, None]:
     service.state.listing_changes = None
     service.state.publication_lock = asyncio.Lock()
     service.state.revision_checks = RevisionChecks()
+    service.state.readiness = Readiness()
     restored = await restore_publication(service)
     initial = asyncio.create_task(collect(service))
     service.state.initial_refresh = initial
@@ -261,6 +270,7 @@ async def serving(service: FastAPI) -> AsyncGenerator[None, None]:
         del service.state.initial_refresh
         await service.state.revision_checks.close()
         del service.state.revision_checks
+        del service.state.readiness
         service.state.publication = None
         del service.state.history
         del service.state.revision
@@ -275,13 +285,27 @@ class CatalogAPI(FastAPI):
         return RequestTelemetry(BrowserAccess(super().build_middleware_stack()))
 
 
-app = CatalogAPI(title="AI Model Catalog", lifespan=lifespan)
-
-
 type Responses = dict[int | str, dict[str, object]]
 
+RATE_LIMITED: Responses = {
+    429: {
+        "model": Error,
+        "description": "Too many requests. Wait for Retry-After before retrying.",
+        "headers": {
+            "Retry-After": {
+                "description": "Seconds to wait before retrying.",
+                "schema": {"type": "integer", "minimum": 1},
+            }
+        },
+        "content": {"application/json": {"example": TOO_MANY.model_dump()}},
+    }
+}
 UNAVAILABLE: Responses = {503: {"model": Error}}
 LOOKUP_ERRORS: Responses = {**UNAVAILABLE, 404: {"model": Error}}
+
+
+app = CatalogAPI(title="AI Model Catalog", lifespan=lifespan, responses=RATE_LIMITED)
+app.add_middleware(RateLimitMiddleware)
 
 
 async def publication() -> Publication:
@@ -351,6 +375,36 @@ async def current_publication() -> Publication:
         raise HTTPException(503, "Catalog unavailable") from error
     except ValueError as error:
         raise HTTPException(503, "Price corrections require review") from error
+
+
+class Readiness:
+    """Share probe results so an unmetered endpoint cannot flood PostgreSQL."""
+
+    def __init__(self) -> None:
+        self._lock = asyncio.Lock()
+        self._expires = 0.0
+        self._status = 503
+
+    async def status(self) -> int:
+        async with self._lock:
+            if monotonic() >= self._expires:
+                try:
+                    current = await publication()
+                except HTTPException:
+                    self._status = 503
+                else:
+                    self._status = 200 if current.catalog.models else 503
+                self._expires = monotonic() + 1
+            return self._status
+
+
+@app.api_route(READINESS_PATH, methods=["GET", "HEAD"], include_in_schema=False)
+async def readiness() -> Response:
+    probe: Readiness | None = getattr(app.state, "readiness", None)
+    return Response(
+        status_code=await probe.status() if probe else 503,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 ListQuery = Annotated[list[str] | None, Query()]

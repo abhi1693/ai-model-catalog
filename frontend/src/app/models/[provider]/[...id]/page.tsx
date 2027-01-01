@@ -6,10 +6,11 @@ import Link from "next/link";
 import { Braces, ChevronRight, FileText } from "lucide-react";
 import { getGetModelUrl } from "../../../../api/catalog";
 import { publicApiOrigin } from "../../../../api/endpoints";
+import { ApiError } from "../../../../api/request";
 import { ScheduledRefresh } from "../../../../catalog/pricing/scheduled-refresh";
 import { ModelArticle } from "../../../../catalog/details/model-article";
 import { describe, modelPath } from "../../../../catalog/format";
-import { CatalogLayout } from "../../../../catalog/layout";
+import { CatalogLayout, LimitedPage } from "../../../../catalog/layout";
 import {
   listing,
   metadata,
@@ -22,7 +23,9 @@ type Props = { params: Promise<{ provider: string; id: string[] }> };
 
 export async function generateMetadata({ params }: Props) {
   const { provider, id } = await params;
-  const [model] = (await listing(provider, id.join("/"))).models;
+  const result = await listing(provider, id.join("/"));
+  if (result instanceof ApiError) return {};
+  const [model] = result.models;
   return metadata(
     model.name + " · " + model.provider_name + " · AI Model Catalog",
     describe(model),
@@ -35,22 +38,31 @@ export default async function Page({ params }: Props) {
   // Next encodes page segments but passes decoded IDs to generateMetadata
   // and route handlers. Decode only here to preserve literal percent signs.
   const upstreamId = id.map(decodeURIComponent).join("/");
+  const result = await listing(provider, upstreamId);
+  const base = await origin();
+  if (result instanceof ApiError)
+    return (
+      <LimitedPage section="Models" site={base} seconds={result.retryAfter} />
+    );
   const {
     models: [model],
     sources,
     metadata: labs,
-  } = await listing(provider, upstreamId);
+  } = result;
   const lab = model.canonical_id ? labs?.[model.canonical_id] : undefined;
   const path = modelPath(model);
-  const base = await origin();
   const url = base + path;
   const providerPath = "/providers/" + encodeURIComponent(provider);
   const api = publicApiOrigin(base);
-  const related = model.replacements?.length
-    ? (await providerCatalog(provider)).models.filter((m) =>
-        model.replacements?.includes(m.upstream_id),
-      )
-    : [];
+  const listings = model.replacements?.length
+    ? await providerCatalog(provider)
+    : undefined;
+  const related =
+    listings instanceof ApiError
+      ? []
+      : (listings?.models.filter((m) =>
+          model.replacements?.includes(m.upstream_id),
+        ) ?? []);
   return (
     <>
       <Structured

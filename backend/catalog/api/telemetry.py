@@ -121,6 +121,10 @@ class Telemetry:
             for error, failed in states.items():
                 yield Observation(failed, {"task": task, ERROR_TYPE: error})
 
+    def attempted(self, task: Task, errors: list[str]) -> None:
+        self.task_errors[task] = failure_states(self.task_errors.get(task, {}), errors)
+        self.last_completed.set(time(), {"task": task})
+
     @contextmanager
     def task(self, task: Task) -> Generator[None, None, None]:
         started = monotonic()
@@ -146,12 +150,20 @@ class Telemetry:
                 outcome = "partial" if failures else "success"
             finally:
                 if task == "refresh" and (failures or outcome == "success"):
-                    self.source_errors = failure_states(self.source_errors, failures)
-                if outcome != "cancelled":
-                    self.task_errors[task] = failure_states(
-                        self.task_errors.get(task, {}), errors
+                    # A provider-specific run cannot recover a different feed.
+                    # Keep its last diagnostic until it is rechecked.
+                    stale = {source.name for source in self.sources if source.stale}
+                    retried = {failure.source for failure in failures}
+                    pending = [
+                        failure
+                        for failure, active in self.source_errors.items()
+                        if active and failure.source in stale - retried
+                    ]
+                    self.source_errors = failure_states(
+                        self.source_errors, [*pending, *failures]
                     )
-                    self.last_completed.set(time(), {"task": task})
+                if outcome != "cancelled":
+                    self.attempted(task, errors)
                 span.set_attribute("outcome", outcome)
                 self.duration.record(
                     monotonic() - started, {"task": task, "outcome": outcome}

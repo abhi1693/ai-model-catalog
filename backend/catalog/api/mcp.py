@@ -20,13 +20,8 @@ from ..schemas.discovery import (
     SortColumn,
 )
 from ..schemas.estimates import Estimate, Workload
-from ..services.discovery import (
-    replacements,
-    search,
-    select,
-)
 from ..services.estimates import estimate
-from ..services.publication import Publication
+from ..services.reader import Reader
 from .terms import HOSTED_USE, TERMS_URL
 
 MCP_TERMS = f"{HOSTED_USE} See {TERMS_URL}"
@@ -39,7 +34,7 @@ READ_ONLY = ToolAnnotations(
 
 
 def agent_app(
-    read: Callable[[], Awaitable[Publication]],
+    read: Callable[[], Awaitable[Reader]],
     history: Callable[[ChangeQuery], Awaitable[ChangePage]],
 ) -> Starlette:
     server: MCPServer[None] = MCPServer(
@@ -109,34 +104,32 @@ def agent_app(
             sort=sort,
             descending=descending,
         )
-        return search((await read()).view(include), filters)
+        return await (await read()).search(filters)
 
     @catalog_tool
     async def get_model(provider: str, upstream_id: str) -> Catalog:
         """Inspect one exact provider offering with supported inputs, parameters, lifecycle, all recorded rates and source timestamps."""
-        view = (await read()).view([provider])
-        return select(view.catalog, [view.exact(provider, upstream_id)])
+        return await (await read()).model(provider, upstream_id)
 
     @catalog_tool
     async def find_replacements(provider: str, upstream_id: str) -> ReplacementInfo:
         """Check the shutdown date and replacements for an exact ID, including removed listings. Empty replacements mean no verified recommendation."""
-        return replacements((await read()).view([provider]), provider, upstream_id)
+        return await (await read()).replacements(provider, upstream_id)
 
     @catalog_tool
     async def compare_models(
         ids: Annotated[list[str], Field(min_length=2, max_length=5)],
     ) -> Catalog:
         """Compare two to five provider/upstream_id strings, including multi-part IDs, with full token tiers, limits and source evidence."""
-        return (await read()).compare(ids)
+        return await (await read()).compare(ids)
 
     @catalog_tool
     async def estimate_cost(
         provider: str, upstream_id: str, workload: Workload
     ) -> Estimate:
         """Estimate USD for disjoint usage quantities. A null total means missing evidence or inputs. No inference is performed."""
-        view = (await read()).view([provider])
-        item = view.exact(provider, upstream_id)
-        return estimate(item, workload, select(view.catalog, [item]).sources)
+        result = await (await read()).model(provider, upstream_id)
+        return estimate(result.models[0], workload, result.sources)
 
     @catalog_tool
     async def list_changes(
@@ -170,7 +163,7 @@ def agent_app(
         """Provider IDs and listing counts."""
         return (
             TypeAdapter(list[Provider])
-            .dump_json((await read()).view().providers)
+            .dump_json(await (await read()).providers())
             .decode()
         )
 

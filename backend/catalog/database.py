@@ -30,6 +30,28 @@ from sqlmodel import Field, SQLModel
 from .console import elapsed_ms, log
 
 
+class SyncSchedule(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "sync_schedules"
+    __table_args__ = (
+        CheckConstraint("interval_seconds BETWEEN 60 AND 2592000"),
+        CheckConstraint("last_result IN ('completed','partial','failed')"),
+    )
+
+    target: str = Field(primary_key=True)
+    interval_seconds: int | None = None
+    paused: bool = False
+    last_run_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    last_result: str | None = None
+    next_run_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+
+class RateLimit(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "rate_limits"
+
+    bucket: str = Field(primary_key=True)
+    expires_at: datetime = Field(sa_type=DateTime(timezone=True), index=True)
+
+
 class StoredSnapshot(SQLModel, table=True):
     __tablename__: ClassVar[str] = "snapshots"
 
@@ -302,6 +324,11 @@ class CatalogSource(SQLModel, table=True):
     checked_at: datetime | None = Field(sa_type=DateTime(timezone=True))
     published_on: date | None
     stale: bool
+    provider_checks: dict[str, object] = Field(
+        default_factory=dict,
+        sa_type=JSONB,
+        sa_column_kwargs={"server_default": text("'{}'::jsonb")},
+    )
 
 
 class RemovedNotice(SQLModel, table=True):
@@ -325,6 +352,60 @@ class CatalogRevision(SQLModel, table=True):
     id: int = Field(primary_key=True)
     revision: UUID
     listing_count: int
+
+
+class PublicationWindow(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "publication_window"
+    __table_args__ = (
+        CheckConstraint("id=1 AND started < until AND listing_count > 0"),
+    )
+
+    id: int = Field(primary_key=True, sa_column_kwargs={"autoincrement": False})
+    token: UUID
+    revision: UUID
+    policy: bytes
+    started: datetime = Field(sa_type=DateTime(timezone=True))
+    until: datetime = Field(sa_type=DateTime(timezone=True))
+    listing_count: int
+
+
+class PublicListing(SQLModel, table=True):
+    """Derived fields for the current corrected and time-resolved publication."""
+
+    __tablename__: ClassVar[str] = "public_listings"
+    __table_args__ = (
+        Index(
+            "public_terms",
+            "terms",
+            postgresql_using="gin",
+            postgresql_ops={"terms": "gin_trgm_ops"},
+        ),
+        Index("public_tags", "tags", postgresql_using="gin"),
+    )
+
+    provider: str = Field(primary_key=True)
+    upstream_id: str = Field(primary_key=True)
+    version: bytes
+    digest: bytes
+    original: str = Field(sa_type=Text)
+    body: str = Field(sa_type=Text)
+    terms: str = Field(sa_type=Text)
+    tags: list[str] = Field(sa_type=ARRAY(Text))
+    model_type: str | None
+    model_key: str = Field(sa_type=Text)
+    provider_key: str = Field(sa_type=Text)
+    input_price: Decimal | None = Field(sa_type=Numeric)
+    output_price: Decimal | None = Field(sa_type=Numeric)
+    priced: bool
+    status: str
+
+
+class PublicationFile(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "publication_files"
+
+    name: str = Field(primary_key=True)
+    digest: str
+    body: bytes
 
 
 class HistoryRevision(SQLModel, table=True):
@@ -372,9 +453,11 @@ async def database() -> AsyncEngine:
 
 
 async def close_database() -> None:
-    global _engine
+    global _engine, _lock
     async with _lock:
         if _engine is not None:
             await _engine.dispose()
             _engine = None
             log("database.closed")
+        # Like the connection pool, a contended lock belongs to the lifespan's event loop.
+        _lock = Lock()

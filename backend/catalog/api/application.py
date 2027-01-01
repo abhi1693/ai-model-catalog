@@ -3,7 +3,6 @@ import logging
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, nullcontext
-from datetime import UTC, datetime
 from time import monotonic
 from typing import Annotated
 from uuid import UUID
@@ -28,13 +27,16 @@ from ..schemas.errors import Error
 from ..schemas.estimates import Estimate, EstimateRequest
 from ..schemas.pricing import Correction
 from ..schemas.publication import Manifest, Shard
-from ..services import discovery, rss
-from ..services.catalog_store import current_status, publish, read_catalog
+from ..services import rss
+from ..services.catalog_store import current_status
 from ..services.change_cache import close_cache
 from ..services.estimates import estimate
 from ..services.history import History
 from ..services.publication import Document, Publication
+from ..services.reader import Reader
 from ..services.refresh import refresh
+from ..services.shared_publication import activated, prepare, publish_catalog
+from ..services.sync import Run, scheduled
 from .client_ip import cloudflare_proxies
 from .mcp import agent_app
 from .monitoring import RequestTelemetry, active
@@ -46,6 +48,9 @@ from .terms import CONTACT_EMAIL, HOSTED_USE, TERMS_URL
 transport: httpx.AsyncBaseTransport | None = None
 
 type StatusTask = asyncio.Task[tuple[UUID, list[Correction]]]
+
+
+POLL_SECONDS = 30
 
 
 class RevisionChecks:
@@ -83,16 +88,27 @@ class RevisionChecks:
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
 
-async def collect(service: FastAPI) -> None:
+async def collect(
+    service: FastAPI, *, automatic: bool = False, wait: bool = False
+) -> bool:
     with correlate("refresh_id"):
         started = monotonic()
-        log("refresh.started")
+        attempted = False
         try:
-            current = await refresh_catalog(service)
+            async with scheduled(manual=not automatic, wait=wait) as run:
+                if run is None:
+                    return False
+                attempted = True
+                log("refresh.started")
+                current = await refresh_catalog(service, run)
+                run.completed(current.catalog)
         except asyncio.CancelledError:
             log("refresh.cancelled", duration_ms=elapsed_ms(started))
             raise
         except Exception as exc:
+            if not attempted and (telemetry := active(service)):
+                # A failed database check precedes the provider task.
+                telemetry.attempted("refresh", [task_reason(exc)])
             log(
                 "refresh.failed",
                 level=logging.ERROR,
@@ -111,20 +127,29 @@ async def collect(service: FastAPI) -> None:
                 duration_ms=elapsed_ms(started),
             )
 
+        return True
 
-async def refresh_catalog(service: FastAPI) -> Publication:
+
+async def refresh_catalog(service: FastAPI, run: Run) -> Publication:
     telemetry = active(service)
     try:
         with telemetry.task("refresh") if telemetry else nullcontext():
-            collected = await refresh(transport)
+            collected = await refresh(transport, selection=run.selection, report=run)
             if telemetry:
                 telemetry.assembled(collected)
-            # Warm requests continue reading the committed revision during writes.
-            # A reader that sees the new commit must also see its change list.
-            async with service.state.publication_lock:
-                service.state.listing_changes = await publish(collected)
-            del collected
-            current = await publication()
+            if not collected.models:
+                raise HTTPException(503, "Catalog unavailable")
+            try:
+                window, current = await publish_catalog(collected)
+                del collected
+            except LookupError:
+                raise HTTPException(503, "Catalog unavailable") from None
+            except ValueError as error:
+                raise HTTPException(503, "Price corrections require review") from error
+            service.state.reader = Reader(window)
+            service.state.revision = window.revision
+            if telemetry:
+                telemetry.ready.set(1)
     except (SQLAlchemyError, ValueError):
         if telemetry:
             telemetry.ready.set(0)
@@ -160,9 +185,11 @@ async def record_history(
 
 async def changes(query: ChangeQuery) -> ChangePage:
     telemetry = active(app)
-    history: History | None = getattr(app.state, "history", None)
-    if not history:
+    if not hasattr(app.state, "history"):
         raise HTTPException(503, "Change history unavailable")
+    # A peer or CLI job can initialize or repair the shared history while
+    # this worker is serving. Never pin a previous read or write failure.
+    history: History = app.state.history or History()
     try:
         page = await history.read(query)
     except (SQLAlchemyError, ValueError, OSError) as exc:
@@ -175,21 +202,26 @@ async def changes(query: ChangeQuery) -> ChangePage:
         if telemetry:
             telemetry.history.set(0)
         raise HTTPException(503, "Change history unavailable") from exc
+    app.state.history = history
     if telemetry:
         telemetry.history.set(1)
     return page
 
 
-async def update(service: FastAPI, pending: asyncio.Task[None] | None = None) -> None:
+async def update(service: FastAPI, pending: asyncio.Task[bool] | None = None) -> None:
     while True:
         if pending is None:
-            await asyncio.sleep(1800)
-            pending = asyncio.create_task(collect(service))
+            await asyncio.sleep(POLL_SECONDS)
+            pending = asyncio.create_task(collect(service, automatic=True))
         # A failed run must not terminate the scheduler. Cancellation still propagates.
         (result,) = await asyncio.gather(pending, return_exceptions=True)
         pending = None
         if isinstance(result, Exception):
-            log("refresh.retry_scheduled", level=logging.WARNING, delay_seconds=1800)
+            log(
+                "refresh.retry_scheduled",
+                level=logging.WARNING,
+                delay_seconds=POLL_SECONDS,
+            )
 
 
 @asynccontextmanager
@@ -232,13 +264,20 @@ async def restore_publication(service: FastAPI) -> bool:
             action="restore",
             reason=task_reason(exc),
         )
-        return False
+        _, full = await activated()
+        restored = await record_history(full, active(service))
+        if restored is None:
+            return False
+        history = restored
     service.state.history = history
     if telemetry := active(service):
-        telemetry.assembled(current.raw)
+        telemetry.sources = tuple(
+            (await current.browse(BrowseFilters(limit=1))).sources
+        )
+        telemetry.models.set(current.window.listing_count)
         telemetry.ready.set(1)
         telemetry.history.set(1)
-    log("catalog.restored", listings=len(current.catalog.models))
+    log("catalog.restored", listings=current.window.listing_count)
     return True
 
 
@@ -246,15 +285,16 @@ async def restore_publication(service: FastAPI) -> bool:
 async def serving(service: FastAPI) -> AsyncGenerator[None, None]:
     service.state.history = None
     service.state.revision = None
-    service.state.listing_changes = None
+    service.state.reader = None
     service.state.publication_lock = asyncio.Lock()
     service.state.revision_checks = RevisionChecks()
     service.state.readiness = Readiness()
     restored = await restore_publication(service)
-    initial = asyncio.create_task(collect(service))
+    initial = asyncio.create_task(collect(service, automatic=True, wait=not restored))
     service.state.initial_refresh = initial
-    if not restored:
-        await initial
+    if not restored and not await initial:
+        # A peer can complete the first publication while we wait for its lock.
+        await restore_publication(service)
     mcp = agent_app(publication, changes)
     service.state.mcp = mcp
     task = asyncio.create_task(update(service, initial if restored else None))
@@ -272,10 +312,9 @@ async def serving(service: FastAPI) -> AsyncGenerator[None, None]:
         await service.state.revision_checks.close()
         del service.state.revision_checks
         del service.state.readiness
-        service.state.publication = None
+        del service.state.reader
         del service.state.history
         del service.state.revision
-        del service.state.listing_changes
         del service.state.publication_lock
         del service.state.mcp
 
@@ -316,7 +355,7 @@ app = CatalogAPI(
 app.add_middleware(RateLimitMiddleware)
 
 
-async def publication() -> Publication:
+async def publication() -> Reader:
     telemetry = active(app)
     try:
         current = await current_publication()
@@ -330,19 +369,12 @@ async def publication() -> Publication:
     return current
 
 
-def verified(revision: UUID, rules: list[Correction]) -> Publication | None:
-    current: Publication | None = getattr(app.state, "publication", None)
-    if (
-        current is not None
-        and app.state.revision == revision
-        and current.rules == rules
-        and current.started <= datetime.now(UTC) < current.until
-    ):
-        return current
-    return None
+def verified(revision: UUID, rules: list[Correction]) -> Reader | None:
+    current: Reader | None = getattr(app.state, "reader", None)
+    return current if current and current.window.matches(revision, rules) else None
 
 
-async def current_publication() -> Publication:
+async def current_publication() -> Reader:
     if not hasattr(app.state, "publication_lock"):
         raise HTTPException(503, "Catalog unavailable")
     try:
@@ -350,32 +382,12 @@ async def current_publication() -> Publication:
         if current := verified(*observed):
             return current
         async with app.state.publication_lock:
-            # A peer may have rebuilt exactly the revision this request checked.
-            # Reuse it without serializing another transaction for every waiter.
             if current := verified(*observed):
                 return current
-            existing: Publication | None = getattr(app.state, "publication", None)
-            started = monotonic()
-            revision, catalog, rules = await read_catalog(
-                app.state.revision,
-                existing.raw if existing else None,
-                app.state.listing_changes,
-            )
-            if catalog is None:
-                assert existing is not None
-                catalog = existing.raw
-            current = await asyncio.to_thread(
-                Publication, catalog, rules, datetime.now(UTC)
-            )
-            app.state.publication = current
-            app.state.revision = revision
-            log(
-                "catalog.loaded",
-                revision=str(revision),
-                listings=len(current.catalog.models),
-                corrections=len(rules),
-                duration_ms=elapsed_ms(started),
-            )
+            window, _ = await prepare()
+            current = Reader(window)
+            app.state.reader = current
+            app.state.revision = window.revision
             return current
     except LookupError:
         raise HTTPException(503, "Catalog unavailable") from None
@@ -401,7 +413,7 @@ class Readiness:
                 except HTTPException:
                     self._status = 503
                 else:
-                    self._status = 200 if current.catalog.models else 503
+                    self._status = 200 if current.window.listing_count else 503
                 self._expires = monotonic() + 1
             return self._status
 
@@ -454,7 +466,7 @@ def conditional(
 async def get_index(request: Request, include: ListQuery = None) -> Response:
     """Poll with If-None-Match. Fetch only files whose SHA-256 changed, then check bytes and digest."""
     current = await publication()
-    return conditional(request, await asyncio.to_thread(current.manifest, include))
+    return conditional(request, await current.manifest(include))
 
 
 @app.head("/v1/shards/{provider}.json", include_in_schema=False)
@@ -468,7 +480,7 @@ async def get_shard(request: Request, provider: str) -> Response:
     """Exact provider payload, independent of source poll times. Supports conditional GET and HEAD."""
     try:
         current = await publication()
-        _, document = await asyncio.to_thread(current.shard, provider)
+        document = await current.document("shard/" + provider)
     except KeyError as error:
         raise HTTPException(404, "Unknown provider") from error
     return conditional(request, document)
@@ -477,10 +489,7 @@ async def get_shard(request: Request, provider: str) -> Response:
 @app.get("/v1/paths.json", operation_id="getPaths", responses=UNAVAILABLE)
 async def paths() -> dict[str, list[str]]:
     """Exact upstream IDs grouped by provider, for sitemap generation and local autocomplete."""
-    return {
-        provider: [m.upstream_id for m in rows]
-        for provider, rows in (await publication()).view().groups.items()
-    }
+    return await (await publication()).paths()
 
 
 @app.get(
@@ -500,7 +509,7 @@ async def get_catalog(
 @app.get("/v1/models.json", operation_id="getMetadata", responses=UNAVAILABLE)
 async def metadata(model_types: TypeQuery = None) -> dict[str, ModelMetadata]:
     """Provider-independent lab data, indexed by exact canonical ID."""
-    return (await publication()).selected(None, model_types).metadata
+    return await (await publication()).metadata(model_types)
 
 
 @app.get(
@@ -509,35 +518,22 @@ async def metadata(model_types: TypeQuery = None) -> dict[str, ModelMetadata]:
     responses=LOOKUP_ERRORS,
 )
 async def get_provider(provider: str, model_types: TypeQuery = None) -> Catalog:
-    view = (await publication()).view([provider])
-    catalog = view.catalog
-    models = view.groups.get(provider, [])
-    kinds = discovery.values(model_types)
-    if kinds and "all" not in kinds:
-        models = [m for m in models if m.model_type in kinds]
-    if not models:
+    result = await (await publication()).selected(provider=provider, types=model_types)
+    if not result.models:
         raise HTTPException(404, "Unknown provider")
-    return discovery.select(catalog, models)
+    return result
 
 
 @app.get("/v1/deprecations.json", operation_id="getDeprecations", responses=UNAVAILABLE)
 async def deprecations() -> Catalog:
-    catalog = (await publication()).view().catalog
-    return Catalog(
-        sources=catalog.sources,
-        models=[m for m in catalog.models if m.status in {"deprecated", "retired"}],
-    )
+    return await (await publication()).selected(deprecated=True)
 
 
 @app.get("/v1/providers.json", operation_id="getProviders", responses=UNAVAILABLE)
 async def list_providers(
     include: ListQuery = None, model_types: TypeQuery = None
 ) -> list[Provider]:
-    return (
-        discovery.providers((await publication()).selected(include, model_types))
-        if model_types
-        else (await publication()).view(include).providers
-    )
+    return await (await publication()).providers(include, model_types)
 
 
 @app.get("/v1/browse", operation_id="browseCatalog", responses=UNAVAILABLE)
@@ -545,7 +541,7 @@ async def browse_catalog(
     filters: Annotated[BrowseFilters, Query()],
 ) -> BrowsePage:
     """Page through complete listings with capability, type, modality, parameter, protocol and context filters."""
-    return discovery.browse((await publication()).view(filters.include), filters)
+    return await (await publication()).browse(filters)
 
 
 @app.get("/v1/search", operation_id="searchModels", responses=UNAVAILABLE)
@@ -553,7 +549,7 @@ async def search_models(
     filters: Annotated[SearchFilters, Query()],
 ) -> Page:
     """Filter by type, modalities, parameters, protocol, context and all requested capabilities. Check base_rates for media units and get_model for full pricing rules."""
-    return discovery.search((await publication()).view(filters.include), filters)
+    return await (await publication()).search(filters)
 
 
 @app.get(
@@ -563,13 +559,10 @@ async def search_models(
 )
 async def model(provider: str, upstream_id: str) -> Catalog:
     """Read one provider listing by exact upstream ID, including IDs with slashes."""
-    view = (await publication()).view([provider])
-    catalog = view.catalog
     try:
-        item = view.by_id[provider, upstream_id]
-    except KeyError as error:
+        return await (await publication()).model(provider, upstream_id)
+    except ValueError as error:
         raise HTTPException(404, "No matching provider and upstream ID") from error
-    return discovery.select(catalog, [item])
 
 
 RSS = "application/rss+xml"
@@ -622,7 +615,7 @@ async def compare_models(
 ) -> Catalog:
     """Compare two to five exact provider/upstream_id values. Repeat ids for each model."""
     try:
-        return (await publication()).compare(ids)
+        return await (await publication()).compare(ids)
     except ValueError as error:
         raise HTTPException(
             404, "Unknown model. Search for exact provider and upstream IDs."
@@ -633,9 +626,7 @@ async def compare_models(
 async def find_replacements(provider: str, upstream_id: str) -> ReplacementInfo:
     """Look up an exact ID’s retirement date and replacements, including documented removals."""
     try:
-        return discovery.replacements(
-            (await publication()).view([provider]), provider, upstream_id
-        )
+        return await (await publication()).replacements(provider, upstream_id)
     except ValueError as error:
         raise HTTPException(404, "No matching provider and upstream ID") from error
 

@@ -374,7 +374,7 @@ def test_scheduler_retries_after_a_failed_run_and_keeps_the_last_publication(
 
     async def tick(seconds: float) -> None:
         nonlocal calls
-        if seconds != 1800:
+        if seconds != api.POLL_SECONDS:
             await sleep(seconds)
             return
         calls += 1
@@ -383,6 +383,9 @@ def test_scheduler_retries_after_a_failed_run_and_keeps_the_last_publication(
 
     with TestClient(api.app) as client:
         with monkeypatch.context() as patch:
+            execute(
+                "UPDATE sync_schedules SET next_run_at=now() WHERE target='@directory'"
+            )
             patch.setattr("asyncio.sleep", tick)
             if reason == "database":
                 from catalog.database import close_database
@@ -427,3 +430,17 @@ def test_correction_failure_is_distinct_from_missing_snapshots(
         report = metrics(scrape)
         assert 'error_type="corrections",task="refresh"' in report
         assert "private-config-file" not in report
+
+
+def test_unrelated_schedule_does_not_report_a_false_recovery(
+    remote: Remote, scrape: str
+) -> None:
+    from functools import partial
+
+    with TestClient(api.app) as client:
+        unavailable = 'ai_model_catalog_source_sync_failure{error_type="http_503",fallback="none",source="Cerebras"} 1.0'
+        assert unavailable in metrics(scrape)
+        execute("UPDATE sync_schedules SET next_run_at=now() WHERE target='@directory'")
+        assert client.portal
+        assert client.portal.call(partial(api.collect, automatic=True), api.app)
+        assert unavailable in metrics(scrape)

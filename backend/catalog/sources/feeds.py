@@ -132,7 +132,7 @@ class ComparisonFeed:
     published_on: Callable[[bytes], date] | None = None
 
     async def fetch(
-        self, client: httpx.AsyncClient
+        self, client: httpx.AsyncClient, *, cache_only: bool = False
     ) -> tuple[Source, ReferenceBook | None]:
         def parse(body: bytes) -> ReferenceBook:
             return ReferenceBook(
@@ -158,6 +158,7 @@ class ComparisonFeed:
             self.url,
             parse,
             ReferenceBook,
+            cache_only=cache_only,
             reconcile=reconcile,
         )
         if book:

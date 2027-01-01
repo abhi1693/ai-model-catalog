@@ -117,7 +117,7 @@ def test_rate_limit_console_reports_the_wait_and_budget_once_per_rejection(
         assert event["status"] == response.status_code == 429
         assert event["level"] == "WARNING"
         assert event["budget"] == budget
-        assert event["source"] == "local"
+        assert event["source"] == "postgresql"
         assert event["retry_after"] == int(response.headers["retry-after"])
         assert "country" not in event
 
@@ -316,7 +316,7 @@ def test_debug_export_reports_reuse_without_exposing_filters(
     reads = [row["mode"] for row in rows if row["event"] == "catalog.read"]
     assert reads == ["full", "incremental"]
     exports = [row for row in rows if row["event"] == "catalog.export"]
-    assert [row["mode"] for row in exports] == ["build", "reuse", "filtered"]
+    assert [row["mode"] for row in exports] == ["shared", "shared", "filtered"]
     for row, response in zip(exports, responses, strict=True):
         assert response.status_code == 200
         assert row["request_id"] == response.headers["x-request-id"]

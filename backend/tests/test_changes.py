@@ -390,7 +390,7 @@ def test_change_rss_is_filterable_conditional_and_escapes_untrusted_labels(
         assert not ElementTree.fromstring(
             client.get(path + "?provider=other").content
         ).findall("channel/item")
-        api.app.state.history = None
+        execute("DELETE FROM history_revision")
         assert client.get(path).status_code == 503
 
 
@@ -511,11 +511,12 @@ def test_periodic_refresh_records_an_updated_publication(
         assert client.get("/v1/changes").json()["items"] == []
         items["alpha"] = provider(price="4")
         version["version"] = "v2"
+        execute("UPDATE sync_schedules SET next_run_at=now() WHERE target='@directory'")
         ticks: list[float] = []
         sleep = asyncio.sleep
 
         async def tick(seconds: float) -> None:
-            if seconds != 1800:
+            if seconds != api.POLL_SECONDS:
                 await sleep(seconds)
                 return
             if ticks:
@@ -529,7 +530,7 @@ def test_periodic_refresh_records_an_updated_publication(
             assert client.portal
             with pytest.raises(CancelledError):
                 client.portal.call(api.update, api.app)
-        assert ticks == [1800]
+        assert ticks == [api.POLL_SECONDS]
         (event,) = client.get("/v1/changes?kind=price").json()["items"]
         assert event["after"]["prices"]["input"] == "4"
 

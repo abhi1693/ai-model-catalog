@@ -47,6 +47,12 @@ async def test_restart_serves_committed_history_while_upstreams_are_blocked(
             original = await client.get("/v1/browse")
             history = await client.get("/v1/changes?compact=true")
             assert original.status_code == history.status_code == 200
+        from tests.postgres import execute
+
+        await asyncio.to_thread(
+            execute,
+            "UPDATE sync_schedules SET next_run_at=now() WHERE target='@directory'",
+        )
         monkeypatch.setattr(api, "transport", httpx.MockTransport(slow_source))
         async with asyncio.timeout(5), api.lifespan(app):
             await started.wait()

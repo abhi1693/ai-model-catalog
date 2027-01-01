@@ -1,4 +1,4 @@
-"""Optional, bounded Valkey cache for pages of a committed history revision."""
+"""Bounded Valkey cache for immutable revisions of catalog and history results."""
 
 import asyncio
 import logging
@@ -11,6 +11,7 @@ from uuid import UUID
 from valkey.asyncio import Sentinel, Valkey, ValkeyError
 
 from ..console import log
+from ..schemas.base import Record
 from ..schemas.changes import ChangePage, ChangeQuery
 
 _client: Valkey | None = None
@@ -102,7 +103,7 @@ def back_off(action: str, error: Exception) -> None:
         _retry_at = monotonic() + _BACKOFF
 
 
-async def cached_page(key: str) -> ChangePage | None:
+async def cached_bytes(key: str) -> bytes | None:
     global _retry_at
     if monotonic() < _retry_at:
         return None
@@ -125,8 +126,15 @@ async def cached_page(key: str) -> ChangePage | None:
     if not body:
         log("cache.miss", level=logging.DEBUG)
         return None
+    return body if isinstance(body, bytes) else None
+
+
+async def cached_record[T: Record](key: str, schema: type[T]) -> T | None:
+    body = await cached_bytes(key)
+    if not body:
+        return None
     try:
-        page = ChangePage.model_validate_json(body)
+        page = schema.model_validate_json(body)
     except ValueError:
         # Repair an invalid entry on the next write without disabling Valkey.
         log("cache.invalid", level=logging.WARNING, fallback="postgresql")
@@ -135,12 +143,21 @@ async def cached_page(key: str) -> ChangePage | None:
     return page
 
 
-async def cache_page(key: str, page: ChangePage) -> None:
+async def cached_page(key: str) -> ChangePage | None:
+    return await cached_record(key, ChangePage)
+
+
+async def cache_page(key: str, page: Record) -> None:
+    if _client is not None:
+        await cache_bytes(key, page.model_dump_json().encode())
+
+
+async def cache_bytes(key: str, body: bytes) -> None:
     if _client is None or monotonic() < _retry_at:
         return
     try:
         async with asyncio.timeout(_TIMEOUT):
-            await _client.set(key, page.model_dump_json(), ex=300)
+            await _client.set(key, body, ex=300)
     except (ValkeyError, OSError) as error:
         back_off("write", error)
     else:

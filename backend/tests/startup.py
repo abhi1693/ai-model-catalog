@@ -1,12 +1,13 @@
-"""Synchronize checks that need the first upstream refresh after a warm start."""
+"""Request one real refresh for tests that change upstream fixtures between lifespans."""
 
 import asyncio
 
 from fastapi.testclient import TestClient
 
-from catalog.api import app
+from catalog.api import app, application
 
 
 def wait_for_refresh(client: TestClient) -> None:
     assert client.portal
-    client.portal.call(asyncio.wait_for, app.state.initial_refresh, 10)
+    if not client.portal.call(asyncio.wait_for, app.state.initial_refresh, 10):
+        client.portal.call(application.collect, app)

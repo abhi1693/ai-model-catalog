@@ -14,6 +14,11 @@ class ProviderBlock(Record):
     models: list[Offering]
 
 
+class VerifiedShard(Checked):
+    digest: str = Field(pattern="^[a-f0-9]{16}$")
+    block: ProviderBlock
+
+
 class ProviderIndexEntry(Record):
     id: str
     name: str

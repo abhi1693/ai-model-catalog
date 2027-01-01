@@ -3,24 +3,25 @@
 import asyncio
 import logging
 import os
-from collections import OrderedDict
 from math import ceil
 from time import monotonic
 from typing import NamedTuple
 
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 from valkey.asyncio import ValkeyError
 from valkey.commands.core import AsyncScript
 
 from ..console import log
+from ..database import database
 from ..schemas.errors import Error
 from ..services import change_cache
 from .client_ip import request_client
 
 TOO_MANY = Error(detail="Too many requests")
 READINESS_PATH = "/readyz"
-MAX_CLIENTS = 8192
 PREFIX = "catalog:{rate-limit}:v1:"
 
 # The key's remaining lifetime is the time needed to refill the bucket.
@@ -67,24 +68,6 @@ class Bucket:
         self.label = name.lstrip("_").lower() or "client"
         self.interval = ceil(60_000 / setting(prefix + "_RPM", rpm))
         self.capacity = self.interval * setting(prefix + "_BURST", burst)
-        self._deadlines: OrderedDict[str, int] = OrderedDict()
-
-    def next_deadline(self, key: str, now: int) -> int:
-        return max(self._deadlines.get(key, 0), now) + self.interval
-
-    def record(self, key: str, deadline: int) -> None:
-        self._deadlines[key] = deadline
-        self._deadlines.move_to_end(key)
-        if len(self._deadlines) > MAX_CLIENTS:
-            self._deadlines.popitem(last=False)
-
-    def refund(self, key: str, now: int, wait: int) -> None:
-        # Undo just this reservation, preserving later concurrent charges.
-        deadline = self._deadlines.get(key, now) - self.interval
-        if wait:
-            # Repeated attempts during Valkey's wait can be refused locally.
-            deadline = max(deadline, now + self.capacity - self.interval + wait)
-        self.record(key, deadline)
 
 
 class Rejection(NamedTuple):
@@ -96,6 +79,50 @@ class Rejection(NamedTuple):
 def rejection(buckets: tuple[Bucket, ...], waits: list[int], source: str) -> Rejection:
     longest = max(waits)
     return Rejection(ceil(longest / 1000), buckets[waits.index(longest)].label, source)
+
+
+async def postgres_waits(buckets: tuple[Bucket, ...], keys: list[str]) -> list[int]:
+    """Charge all or none, on the database clock, just like the Valkey script."""
+    async with (await database()).begin() as db:
+        # Every request spends the global bucket. Take the lock *before*
+        # reading to get a fresh READ COMMITTED snapshot after contention.
+        await db.execute(text("SELECT pg_advisory_xact_lock(19113, 1)"))
+        result = await db.execute(
+            text("""
+            WITH charges AS (
+                SELECT b.bucket, b.pos, b.capacity,
+                       greatest(l.expires_at, statement_timestamp())
+                           + b.step * interval '1 millisecond' AS deadline
+                FROM unnest(CAST(:keys AS text[]), CAST(:steps AS bigint[]),
+                            CAST(:capacities AS bigint[]))
+                    WITH ORDINALITY b(bucket, step, capacity, pos)
+                LEFT JOIN rate_limits l USING (bucket)
+            ), waits AS (
+                SELECT *, greatest(0, ceil(extract(epoch FROM
+                    deadline - statement_timestamp()) * 1000) - capacity)::bigint AS wait_ms
+                FROM charges
+            ), spent AS (
+                INSERT INTO rate_limits (bucket, expires_at)
+                SELECT bucket, deadline FROM waits
+                WHERE NOT EXISTS (SELECT FROM waits WHERE wait_ms > 0)
+                ON CONFLICT (bucket) DO UPDATE SET expires_at = excluded.expires_at
+            ), expired AS (
+                DELETE FROM rate_limits WHERE bucket IN (
+                    SELECT bucket FROM rate_limits
+                    WHERE expires_at <= statement_timestamp()
+                      AND bucket <> ALL(CAST(:keys AS text[]))
+                    LIMIT 32
+                )
+            )
+            SELECT wait_ms FROM waits ORDER BY pos
+            """),
+            {
+                "keys": keys,
+                "steps": [b.interval for b in buckets],
+                "capacities": [b.capacity for b in buckets],
+            },
+        )
+        return list(result.scalars())
 
 
 class RateLimiter:
@@ -113,30 +140,17 @@ class RateLimiter:
         keys = [client, "all"]
         if download:
             keys.extend(["download:" + client, "download:all"])
-        now = now_ms()
-        # Charge locally first, without yielding. This bounds Valkey traffic
-        # and keeps enforcing the same policy during connection failures.
-        charges = [
-            (bucket, key, bucket.next_deadline(key, now))
-            for bucket, key in zip(buckets, keys, strict=True)
-        ]
-        local = [deadline - now - bucket.capacity for bucket, _, deadline in charges]
-        if max(local) > 0:
-            return rejection(buckets, local, "local")
-        for bucket, key, deadline in charges:
-            bucket.record(key, deadline)
         waits = await self.shared_waits(buckets, keys)
-        if not waits:
-            return None
-        for (bucket, key, _), remaining in zip(charges, waits, strict=True):
-            bucket.refund(key, now, remaining)
-        return rejection(buckets, waits, "valkey")
+        if waits is None:
+            waits = await postgres_waits(buckets, keys)
+            return rejection(buckets, waits, "postgresql") if any(waits) else None
+        return rejection(buckets, waits, "valkey") if waits else None
 
     async def shared_waits(
         self, buckets: tuple[Bucket, ...], keys: list[str]
-    ) -> list[int]:
+    ) -> list[int] | None:
         if now_ms() < self._retry_at:
-            return []
+            return None
         probe = self._retry_at > 0
         if probe:
             self._retry_at = now_ms() + 5000
@@ -145,7 +159,7 @@ class RateLimiter:
             if script is None:
                 cache = change_cache.client()
                 if cache is None:
-                    return []
+                    return None
                 script = cache.register_script(CHARGE)
                 self._script = script
             async with asyncio.timeout(0.25):
@@ -166,9 +180,13 @@ class RateLimiter:
                 raise ValueError("Invalid rate limit response")
         except (ValkeyError, OSError, ValueError) as exc:
             if not self._retry_at:
-                log("rate_limit.local", level=logging.WARNING, error=type(exc).__name__)
+                log(
+                    "rate_limit.postgresql",
+                    level=logging.WARNING,
+                    error=type(exc).__name__,
+                )
             self._retry_at = now_ms() + 5000
-            return []
+            return None
         if probe:
             self._retry_at = 0
             log("rate_limit.recovered")
@@ -187,10 +205,17 @@ class RateLimitMiddleware:
             if not hasattr(state, "rate_limiter"):
                 state.rate_limiter = RateLimiter()
             limiter: RateLimiter = state.rate_limiter
-            denied = await limiter.check(
-                request_client(scope).key,
-                scope["path"].endswith("/v1/catalog.json"),
-            )
+            try:
+                denied = await limiter.check(
+                    request_client(scope).key,
+                    scope["path"].endswith("/v1/catalog.json"),
+                )
+            except SQLAlchemyError:
+                # Never silently grant a fresh allowance on a disconnected worker.
+                await JSONResponse({"detail": "Catalog unavailable"}, status_code=503)(
+                    scope, receive, send
+                )
+                return
             if denied:
                 # Enrich the existing bounded server access log. Avoid a second
                 # log record per rejected request during a flood.

@@ -16,7 +16,7 @@ cd ai-model-catalog
 docker compose up --build --watch
 ```
 
-On an empty database, wait for the backend to finish its first refresh. On restart, the API checks the saved catalog and history in PostgreSQL. If both are available, it serves them while it checks the upstream sources in the background. In another terminal, check one listing.
+On an empty database, wait for the backend to finish its first refresh. On restart, the API checks the saved catalog and history in PostgreSQL. If both are available, it serves them while it checks for updates that are due. In another terminal, check one listing.
 
 ```bash
 curl -fsS 'http://127.0.0.1:8100/v1/model?provider=cerebras&upstream_id=inkling-2-small'
@@ -42,7 +42,7 @@ docker compose exec postgres psql -U catalog -d catalog -c 'SELECT count(*) FROM
 
 The `postgres_data` volume holds validated source snapshots, published listings, [price corrections](./corrections.mdx) and [change history](./changes.mdx#subscribe-by-rss). Back up the database before replacing the volume. A new database starts with a fresh baseline. Earlier file-based snapshots, corrections and history are not imported. Old change cursors belong to the previous installation.
 
-Several API replicas can refresh the same database. If another replica saves or rechecks a source first, the worker that lost the write reloads and validates the newer snapshot before assembling its catalog. This also applies when the upstream returns `304 Not Modified`.
+Point every replica at the same PostgreSQL database. One worker takes a database lock for each sync. Other replicas serve the last publication and read the shared search index, listing details and downloads by revision. The database also stores the sync schedule, so adding a worker or restarting the API does not start a second copy of a running sync.
 
 For a backend outside Compose, set `DATABASE_URL` to a PostgreSQL connection URL such as `postgresql://catalog@postgres:5432/catalog`. Supply the password through the backend secret environment. Use a dedicated database and a migration role that can create tables and indexes in its schema. History search uses PostgreSQL’s `pg_trgm` extension. The migration enables it automatically in Compose. On a managed server, have the database administrator enable it first if your migration role lacks permission. Run `uv run --locked alembic upgrade head` from `backend/` before starting the API. If migration fails in Compose, check `docker compose logs migrate`, fix the cause and restart the stack. The API needs PostgreSQL even on a warm worker. It returns HTTP `503` if it cannot verify the current revision. The Compose credentials are for local development. Set `POSTGRES_PASSWORD` before the first start to change the initial password.
 
@@ -71,9 +71,41 @@ UPDATE providers SET icon_key = 'fireworks-ai' WHERE id = 'fireworks';
 
 The key accepts letters, digits, periods, underscores and hyphens, starting with a letter or digit. Leave out paths, URLs and the `.svg` suffix. The choice survives feed refreshes. Set the column to `NULL` to restore the default. Provider IDs and model links stay the same.
 
-### Cache change pages
+## Manage sync schedules
 
-Valkey is optional. Set `VALKEY_URL` on the backend for a standalone server, for example `valkey://valkey:6379/0`. A cached page expires after five minutes and is only eligible for the PostgreSQL history revision that produced it. The backend reads PostgreSQL directly on a cache miss or outage.
+Check when a provider last ran and when it is due. Run these commands from the Compose project directory. Outside Compose, run `uv run --locked python -m catalog` with the same arguments from `backend/` against the migrated database.
+
+```bash
+docker compose exec backend .venv/bin/python -m catalog schedule list --provider cerebras
+docker compose exec backend .venv/bin/python -m catalog schedule list --json
+```
+
+Times are in UTC. The result shows whether the last run completed, used partial data or failed. An inherited provider follows the directory. To give it a separate schedule, set its interval. Use minutes, hours or days from `1m` through `30d`. Repeat `--provider` to change several providers together.
+
+```bash
+docker compose exec backend .venv/bin/python -m catalog schedule set --provider cerebras --every 2h
+docker compose exec backend .venv/bin/python -m catalog schedule set --provider cerebras --pause
+docker compose exec backend .venv/bin/python -m catalog schedule set --provider cerebras --resume
+docker compose exec backend .venv/bin/python -m catalog schedule reset --provider cerebras
+```
+
+Use `--source directory` or `--source references` to control the shared directory or comparison feeds. Pausing a provider also excludes it from automatic directory updates. Reset restores the [default schedule](./freshness.mdx). The API checks for due work every 30 seconds. Changes apply across replicas without restarting them.
+
+### Run a sync now
+
+Choose all sources, one or more providers, exact listings or a combination. The first slash separates the provider from the upstream ID. Keep any remaining slashes in the ID.
+
+```bash
+docker compose exec backend .venv/bin/python -m catalog sync --model cerebras/inkling-2-small
+docker compose exec backend .venv/bin/python -m catalog sync --provider cerebras --model fireworks/accounts/fireworks/models/glm-5p3
+docker compose exec backend .venv/bin/python -m catalog sync --all
+```
+
+A provider can supply several listings in a single response. A model sync applies only the selected listings and leaves the next full provider check in place. Manual checks include paused targets when you select them, including with `--all`. A manual check leaves a pause in effect. If another sync holds the lock, wait for it to finish before retrying.
+
+## Share cached responses
+
+Valkey is optional. Set `VALKEY_URL` on every backend replica for a standalone server, for example `valkey://valkey:6379/0`. Valkey caches browse results, search results, change pages and downloads for up to five minutes. The API checks the publication or history revision before using them. On a miss or outage the API reads from PostgreSQL.
 
 For Sentinel discovery, set both of these variables instead of `VALKEY_URL`.
 
@@ -106,9 +138,9 @@ CATALOG_RATE_LIMIT_GLOBAL_DOWNLOAD_BURST=5
 
 To override a default, set the variable to an integer from 1 to 60,000 and restart the API. The API rounds the time to refill one token up to a whole millisecond. Restart Watch after editing `.env`.
 
-Use the same [Valkey server](#cache-change-pages) for every API worker in a deployment. It stores expiring counters and needs permission to run Lua scripts. During an outage, look for `rate_limit.local` in the backend logs and `rate_limit.recovered` when sharing resumes.
+Use the same [Valkey server](#share-cached-responses) for every API worker in a deployment. It stores expiring counters and needs permission to run Lua scripts. During an outage, look for `rate_limit.postgresql` in the backend logs and `rate_limit.recovered` when Valkey recovers.
 
-Without Valkey, each worker enforces its own limits, so the total allowance grows with the worker count. Each worker tracks up to 8,192 clients per budget and drops the least recently used entry when full. The global budgets still apply.
+When Valkey is absent or unavailable, all replicas use PostgreSQL for rate limits. Each store has separate counters, so switching stores can allow an extra burst. If neither store can enforce the limits, the API returns HTTP `503`.
 
 ### Check API readiness
 
@@ -188,11 +220,11 @@ CATALOG_LOG_LEVEL=INFO
 
 Choose `plain` for readable lines or `json` for one JSON object per catalog event. Outside Compose the default is `json`. The settings apply to the migration, API and web services. Reload any open browser tabs after restarting. Framework messages and Compose prefixes have their own formatting.
 
-- **Trace a request.** Find `api.request` in the browser console or web server logs. Match its `request_id` to the API’s `http.request` or the `X-Request-ID` response header. Compare the route, status and `duration_ms`. Catalog events omit query strings, provider path values, credentials and request and response bodies.
-- **Find throttled requests.** Filter the backend console for `rate_limit.exceeded`. Each rejection produces one `http.request` warning with status `429`, the limiting `budget` (`client`, `global`, `download` or `global_download`), the decision `source` (`local` or `valkey`) and `retry_after` in seconds. A local rejection can occur before the worker contacts Valkey. The log omits the client IP.
+- **Trace a request.** For a browser request, copy the `X-Request-ID` response header from the Network panel. For a server-rendered page, find `request_id` in the web server’s `api.request` log. Match the ID to `http.request` on the API. Compare the route, status and `duration_ms`. Catalog events omit query strings, provider path values, credentials and request and response bodies.
+- **Find throttled requests.** Filter the backend console for `rate_limit.exceeded`. Each rejection produces one `http.request` warning with status `429`, the limiting `budget` (`client`, `global`, `download` or `global_download`), the decision `source` (`postgresql` or `valkey`) and `retry_after` in seconds. The log omits the client IP.
 - **Check a restart.** Look for `catalog.restored` followed by `service.ready` when the API can use the saved catalog immediately. A request log includes `error` only when an exception or cancellation occurred.
 - **Check a refresh.** Follow one `refresh_id` from `refresh.started` through the source checks, `catalog.published` and `history.recorded`. A `source.failed` warning includes the cause and the fallback. Check `stale_sources` in `refresh.finished` to see how many sources need attention.
-- **Investigate slow reads.** Set `CATALOG_LOG_LEVEL=DEBUG` to see Valkey hits and misses, full or incremental PostgreSQL reads and reuse of a serialized catalog. A `cache.unavailable` warning means the API is reading history from PostgreSQL. Look for `cache.recovered` after the next successful probe.
+- **Investigate slow reads.** Set `CATALOG_LOG_LEVEL=DEBUG` to see Valkey hits and misses, full or incremental PostgreSQL reads and reuse of a serialized catalog. A `cache.unavailable` warning means the API is reading from PostgreSQL. Look for `cache.recovered` after the next successful probe.
 - **Identify the database.** Run `docker compose logs postgres` and check the `db=` field on each error. The default catalog uses `db=catalog`. Tests that share this server use disposable databases named `catalog_test_…` and deliberately exercise failures such as missing tables.
 
 Use `WARNING` to keep warnings and errors or `ERROR` for errors alone. If console output cannot keep up, the API continues serving requests and reports the number of discarded events in `dropped` on the next line it can queue.
@@ -225,7 +257,7 @@ HTTP timings use the standard `http.server.request.duration` and `http.client.re
 
 ### Diagnose a failed sync
 
-Check the following Prometheus series for your API instance. The scheduler runs at startup and waits 30 minutes between runs. A healthy browse request can still use stale prices. For the two failure metrics, alert on a value of `1`. A successful retry reports `0` for one run before the backend drops the old labels.
+Check the following Prometheus series for your API instance. Check [the provider’s schedule](#manage-sync-schedules) and the replica that ran the sync. A healthy browse request can still use stale prices. For the two failure metrics, alert on a value of `1`. A successful retry reports `0` for one run before the backend drops the old labels.
 
 | Signal                                                            | What to check                                                                                                                                                                                   |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

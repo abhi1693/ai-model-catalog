@@ -316,13 +316,16 @@ test("settings reflect each choice and repeated approval loads analytics only on
     requests.push(route.request().url());
     return route.fulfill({ contentType: "application/javascript", body: "" });
   });
-  await page.goto("http://127.0.0.1:3001/");
+  await page.goto("http://127.0.0.1:3001/legal/cookies");
   const prompt = page.getByRole("region", { name: "Analytics cookies" });
   const settings = page.getByRole("button", { name: "Cookie settings" });
   await expect(prompt).toContainText(
     "These cookies help us measure site traffic.",
   );
-  await page.getByRole("searchbox").press("Escape");
+  await settings.focus();
+  await expect(settings).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeFocused();
   await expect(prompt).toBeAttached();
   await settings.press("Enter");
   await expect(prompt).toBeFocused();

@@ -1,6 +1,6 @@
 import re
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -9,12 +9,23 @@ from pydantic import (
     HttpUrl,
     NonNegativeInt,
     PositiveInt,
+    TypeAdapter,
+    ValidationError,
     model_validator,
 )
 
 from .base import Record, bounds
 
 Amount = Annotated[Decimal, bounds(0), Field(allow_inf_nan=False)]
+_AMOUNT: TypeAdapter[Decimal] = TypeAdapter(Amount)
+
+
+def parse_amount(value: object, error: str) -> Decimal:
+    """Apply the same amount constraints to upstream prices and nested factors."""
+    try:
+        return _AMOUNT.validate_python(value)
+    except ValidationError as exc:
+        raise ValueError(error) from exc
 
 
 class PriceValidity(Record):
@@ -238,12 +249,7 @@ def valid_factors(value: dict[str, object]) -> dict[str, object]:
         if isinstance(child, dict):
             valid_factors(child)
         else:
-            try:
-                number = Decimal(str(child))
-            except InvalidOperation as exc:
-                raise ValueError("Invalid multiplier") from exc
-            if not number.is_finite() or number < 0:
-                raise ValueError("Invalid multiplier")
+            parse_amount(child, "Invalid multiplier")
     return value
 
 

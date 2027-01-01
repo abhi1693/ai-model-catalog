@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import TypedDict, Unpack
 
 from ..schemas.catalog import Access, Offering, Route, Status
-from ..schemas.pricing import CacheCost, Multiplier, Rate, Tariff
+from ..schemas.pricing import CacheCost, Multiplier, Rate, Tariff, parse_amount
 from ..services.tariffs import token_prices
 
 MILLION = 1_000_000
@@ -27,10 +27,7 @@ class ListingFields(TypedDict, total=False):
 
 
 def decimal(value: object) -> Decimal:
-    amount = Decimal(str(value))
-    if not amount.is_finite() or amount < 0:
-        raise ValueError("Invalid nonnegative decimal")
-    return amount
+    return parse_amount(value, "Invalid nonnegative decimal")
 
 
 def tokens(

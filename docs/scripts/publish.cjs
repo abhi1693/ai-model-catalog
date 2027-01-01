@@ -173,9 +173,11 @@ function inlineStyles(base) {
       fs.readFileSync(path.join(directory, name), "utf8"),
       {
         href,
-        // Theme, consent and navigation also have client-only states.
         allowRules: [
-          /data-theme|cookie-|analytics-|navbar|search|menu|\.button/,
+          /data-theme|cookie-|analytics-|navbar|search|menu/,
+          // Docusaurus mounts code controls after hydration. Keep them
+          // positioned over the example even on a slow connection.
+          /\.buttonGroup|\.copyButton|\.wordWrapButton/,
         ],
       },
     );

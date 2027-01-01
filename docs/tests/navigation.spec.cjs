@@ -305,6 +305,13 @@ test("the mobile API reference paints with its final layout while noncritical st
         { timeout: 3000 },
       )
       .toBe(1);
+    // Docusaurus adds the code controls after hydration. They must stay
+    // inside the example while the rest of the stylesheet is pending.
+    await expect(
+      page
+        .getByRole("region", { name: "Response example" })
+        .getByRole("button", { name: /Copy code/ }),
+    ).toBeVisible({ timeout: 3000 });
     const before = await measure();
     styles.resolve();
     await page.waitForLoadState();

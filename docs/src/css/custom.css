@@ -217,9 +217,6 @@ html:root[data-theme="dark"] {
 .doc-install {
   --icon: url("lucide-static/icons/container.svg");
 }
-.doc-configuration {
-  --icon: url("lucide-static/icons/settings-2.svg");
-}
 .doc-browse {
   --icon: url("lucide-static/icons/search.svg");
 }
@@ -231,9 +228,6 @@ html:root[data-theme="dark"] {
 }
 .doc-compare {
   --icon: url("lucide-static/icons/columns-2.svg");
-}
-.doc-troubleshooting {
-  --icon: url("lucide-static/icons/life-buoy.svg");
 }
 .doc-agents {
   --icon: url("lucide-static/icons/bot.svg");
@@ -265,9 +259,6 @@ html:root[data-theme="dark"] {
 .doc-sources {
   --icon: url("lucide-static/icons/git-branch.svg");
 }
-.doc-ui {
-  --icon: url("lucide-static/icons/blocks.svg");
-}
 .doc-accessibility {
   --icon: url("lucide-static/icons/accessibility.svg");
 }
@@ -276,9 +267,6 @@ html:root[data-theme="dark"] {
 }
 .doc-directory {
   --icon: url("lucide-static/icons/library.svg");
-}
-.doc-notices {
-  --icon: url("lucide-static/icons/bell.svg");
 }
 .theme-doc-sidebar-item-link .menu__link::before,
 :is(.nav-docs, .nav-api-reference, .nav-github)::before {

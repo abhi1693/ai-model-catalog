@@ -50,6 +50,7 @@ async def test_restart_serves_committed_history_while_upstreams_are_blocked(
         monkeypatch.setattr(api, "transport", httpx.MockTransport(slow_source))
         async with asyncio.timeout(5), api.lifespan(app):
             await started.wait()
+            assert (await client.get("/readyz")).status_code == 200
             assert (
                 await client.get("/v1/changes?compact=true")
             ).json() == history.json()

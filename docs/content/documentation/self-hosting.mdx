@@ -110,6 +110,19 @@ Use the same [Valkey server](#cache-change-pages) for every API worker in a depl
 
 Without Valkey, each worker enforces its own limits, so the total allowance grows with the worker count. Each worker tracks up to 8,192 clients per budget and drops the least recently used entry when full. The global budgets still apply.
 
+### Check API readiness
+
+Use `GET /readyz` for readiness checks. It returns an empty `200` when the API can serve a published catalog and `503` when it cannot. Each worker checks at most once per second. A successful check can include stale sources. [Monitor source freshness](./freshness.mdx) separately.
+
+After deploying the updated API, replace probes that call `/v1/providers.json` with the following Kubernetes readiness probe. Only `GET` and `HEAD` on `/readyz` bypass both client and global request limits. Catalog routes can return `429` even when the API is ready.
+
+```yaml
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: 8100
+```
+
 ### Preserve client addresses
 
 **Direct access.** No proxy settings are required. The API uses the connection address. Compose ignores forwarding headers by default. Server-rendered reads share the web server’s budget unless you configure forwarding.

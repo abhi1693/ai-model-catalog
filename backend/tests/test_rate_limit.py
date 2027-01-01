@@ -10,12 +10,68 @@ from uvicorn import Config
 from catalog.api import app
 from catalog.api.application import lifespan
 from catalog.api.client_ip import request_client
+from catalog.services.catalog_store import publish
 from tests.test_console import events
 from tests.test_discovery import rpc
 from tests.test_rich import Remote
 
 BASE = "http://127.0.0.1:8100"
 ORIGIN = {"origin": "http://127.0.0.1:3000"}
+
+
+def test_readiness_is_independent_of_api_budgets(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_BURST", "1")
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_RPM", "1")
+    with TestClient(app, base_url=BASE) as client:
+        assert client.get("/readyz").status_code == 200
+        assert client.get("/v1/providers.json").status_code == 200
+        assert client.get("/v1/providers.json").status_code == 429
+        for probe in (client.get, client.head):
+            response = probe("/readyz")
+            assert response.status_code == 200
+            assert response.content == b""
+            assert response.headers["cache-control"] == "no-store"
+            assert "retry-after" not in response.headers
+        assert client.post("/readyz").status_code == 429
+        assert client.get("/readyz/other").status_code == 429
+        assert client.get("/v1/providers.json").status_code == 429
+    assert "/readyz" not in app.openapi()["paths"]
+
+
+def test_readiness_requires_a_servable_catalog(monkeypatch: pytest.MonkeyPatch) -> None:
+    from catalog.api import application
+
+    unavailable = httpx.MockTransport(lambda _: httpx.Response(503))
+    monkeypatch.setattr(application, "transport", unavailable)
+    with TestClient(app, base_url=BASE) as client:
+        assert client.get("/v1/providers.json").status_code == 503
+        response = client.get("/readyz")
+        assert response.status_code == 503
+        assert response.content == b""
+
+
+def test_readiness_samples_publication_once_per_second_and_recovers(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from catalog.api import application
+    from tests.postgres import execute
+
+    assert TestClient(app).get("/readyz").status_code == 503
+    clock = 100.0
+    with TestClient(app, base_url=BASE) as client:
+        monkeypatch.setattr(application, "monotonic", lambda: clock)
+        assert client.get("/readyz").status_code == 200
+        execute("DELETE FROM catalog_revision")
+        assert client.head("/readyz").status_code == 200
+        clock += 1
+        assert client.get("/readyz").status_code == 503
+        assert client.portal
+        client.portal.call(publish, app.state.publication.raw)
+        assert client.get("/readyz").status_code == 503
+        clock += 1
+        assert client.get("/readyz").status_code == 200
 
 
 def test_shared_budget_rejects_work_before_validation_and_mcp(

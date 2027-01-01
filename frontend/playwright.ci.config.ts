@@ -10,7 +10,7 @@ export default defineConfig(config, {
     {
       command: "uv run --locked python -m tests.browser",
       cwd: "../backend",
-      url: "http://127.0.0.1:8100/v1/browse",
+      url: "http://127.0.0.1:8100/readyz",
       gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     },
     {

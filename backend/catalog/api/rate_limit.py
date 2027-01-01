@@ -19,6 +19,7 @@ from ..services import change_cache
 from .client_ip import request_client
 
 TOO_MANY = Error(detail="Too many requests")
+READINESS_PATH = "/readyz"
 MAX_CLIENTS = 8192
 PREFIX = "catalog:{rate-limit}:v1:"
 
@@ -179,7 +180,9 @@ class RateLimitMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http":
+        if scope["type"] == "http" and not (
+            scope["path"] == READINESS_PATH and scope["method"] in {"GET", "HEAD"}
+        ):
             state = scope["app"].state
             if not hasattr(state, "rate_limiter"):
                 state.rate_limiter = RateLimiter()

@@ -26,7 +26,7 @@ module.exports = defineConfig({
     {
       command: "uv run --locked --no-build python -m tests.browser",
       cwd: "../backend",
-      url: api + "/v1/providers.json",
+      url: api + "/readyz",
       env: { CATALOG_DOCS_URL: baseURL, TEST_API_PORT: new URL(api).port },
       gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     },

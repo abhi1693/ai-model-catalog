@@ -45,7 +45,7 @@ export function useComparison(visible: Offering[]) {
   }
   const selection = current.ids.flatMap((id) => known.get(id) ?? []);
   function setSelection(models: Offering[]) {
-    change({ ids: models.map(key), models }, false, [
+    change({ ids: models.map((model) => key(model)), models }, false, [
       "dialog",
       "estimate",
       ...costFields,

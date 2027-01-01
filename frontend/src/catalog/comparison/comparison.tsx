@@ -14,6 +14,7 @@ const CompareDialog = dynamic(
 );
 
 export type SelectionProps = {
+  restoring?: boolean;
   selection: Offering[];
   setSelection: (next: Offering[]) => void;
 };

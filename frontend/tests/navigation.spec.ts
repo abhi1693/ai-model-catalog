@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { getGetModelUrl } from "../src/api/catalog";
 import { chooseOption } from "./choices";
 
 test("model pages restore sorting, repeated filters and a full search edit from history", async ({
@@ -368,4 +369,73 @@ test("modern bundle keeps URL validation on browsers without URL.canParse", asyn
       URL.canParse("not a url"),
     ]),
   ).toEqual([true, false]);
+});
+
+test("an unavailable selection can be removed without losing a slower model", async ({
+  page,
+}) => {
+  const lookup = getGetModelUrl({
+    provider: "cerebras",
+    upstream_id: "inkling-2-small",
+  });
+  const delayed = Promise.withResolvers<void>();
+  await page.route("**" + lookup, async (route) => {
+    await delayed.promise;
+    await route.continue();
+  });
+  const keep = "cerebras/inkling-2-small";
+  const query = new URLSearchParams({ q: "router", ref: "shared" });
+  for (const value of [keep, keep, "missing/gone"])
+    query.append("compare", value);
+  const remove = page.getByRole("button", {
+    name: "Remove unavailable models",
+  });
+  const add = page.getByRole("button", { name: "Add to comparison" }).first();
+  try {
+    const started = page.waitForRequest("**" + lookup);
+    const missing = page.waitForResponse(
+      "**" + getGetModelUrl({ provider: "missing", upstream_id: "gone" }),
+    );
+    await page.goto("/?" + query);
+    await started;
+    expect((await missing).status()).toBe(404);
+    await expect(add).toBeDisabled();
+    await expect(remove).toBeHidden();
+  } finally {
+    delayed.resolve();
+  }
+  await expect(remove).toBeInViewport();
+  await remove.click();
+  const current = new URL(page.url()).searchParams;
+  expect(current.getAll("compare")).toEqual([keep]);
+  expect(current.get("ref")).toBe("shared");
+  await expect(add).toBeEnabled();
+  const selected = page.getByRole("group", { name: "Selected models" });
+  await expect(
+    selected.getByRole("button", { name: "Compare 1 model" }),
+  ).toBeDisabled();
+  await selected.getByRole("button", { name: "Clear comparison" }).click();
+  await expect(selected).toBeHidden();
+  await page.goBack();
+  await expect(selected).toContainText("Inkling 2 Small");
+});
+
+test("negative filters from a link can be removed and restored independently", async ({
+  page,
+}) => {
+  await page.goto("/?priced=false&open_weights=false");
+  const unpriced = page.getByRole("button", { name: "Remove Without pricing" });
+  const closed = page.getByRole("button", {
+    name: "Remove Without open weights",
+  });
+  await unpriced.click();
+  await expect(page).toHaveURL(/\?open_weights=false$/);
+  await expect(closed).toBeVisible();
+  await closed.click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goBack();
+  await expect(closed).toBeVisible();
+  await expect(unpriced).toBeHidden();
+  await page.goBack();
+  await expect(unpriced).toBeVisible();
 });

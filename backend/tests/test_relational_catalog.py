@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from catalog.database import database
 from catalog.schemas.catalog import ModelMetadata, ProviderInfo, ReplacementInfo, Route
-from catalog.services.catalog_store import publish, read_catalog
+from catalog.services.catalog_store import ListingCache, publish, read_catalog
 from tests.test_changes import URL, book, sample
 
 
@@ -173,24 +173,86 @@ async def test_new_listing_reorders_existing_offers_without_replacing_rates() ->
 
 
 @pytest.mark.anyio
+async def test_peer_read_observes_committed_rate_and_route_edits() -> None:
+    cache = ListingCache()
+    entry = sample("1", key="regional")
+    entry.routes = [Route(id="eu", region="eu", source=URL, tariff=entry.tariff)]
+    await publish(book(entry, sample("2", key="other")))
+    revision, original, _ = await read_catalog(None, cache)
+    assert original is not None
+    async with (await database()).begin() as db:
+        await db.execute(
+            text("UPDATE listing_rates SET price=7 WHERE upstream_id='regional'")
+        )
+        await db.execute(text("UPDATE route_rates SET price=9"))
+        await db.execute(text("UPDATE listing_routes SET region='uk'"))
+        await db.execute(text("UPDATE catalog_revision SET revision=gen_random_uuid()"))
+    _, current, _ = await read_catalog(revision, cache)
+    assert current is not None
+    assert current.models[1] is original.models[1]
+    changed = current.models[0]
+    assert changed.tariff and changed.tariff.rates[0].price == 7
+    route = changed.routes[0]
+    assert route.region == "uk"
+    assert route.tariff and route.tariff.rates[0].price == 9
+
+
+@pytest.mark.anyio
+async def test_incomplete_peer_revision_does_not_replace_cached_offers() -> None:
+    cache = ListingCache()
+    first = book(sample("1"))
+    await publish(first)
+    revision, original, _ = await read_catalog(None, cache)
+    assert original is not None
+
+    await publish(book(sample("2")))
+    async with (await database()).begin() as db:
+        await db.execute(text("UPDATE catalog_revision SET listing_count=2"))
+    with pytest.raises(ValueError, match="Incomplete catalog revision"):
+        await read_catalog(revision, cache)
+
+    await publish(first)
+    _, restored, _ = await read_catalog(revision, cache)
+    assert restored == first
+    assert restored.models[0] is original.models[0]
+
+
+@pytest.mark.anyio
 async def test_incremental_read_matches_a_cold_worker_when_a_profile_is_renamed() -> (
     None
 ):
     catalog = book(sample("0", "same"), sample("1", "changed"))
     catalog.provider_info["alpha"] = ProviderInfo(id="alpha", name="Alpha")
     await publish(catalog)
-    parent, previous, _ = await read_catalog(None)
+    listings = ListingCache()
+    parent, previous, _ = await read_catalog(None, listings)
     assert previous is not None
     # A directory profile can change separately from an exact direct listing.
     catalog.provider_info["alpha"].name = "New directory name"
     catalog.models = [sample("2", "changed"), sample("3", "new"), catalog.models[0]]
-    delta = await publish(catalog)
-    _, warm, _ = await read_catalog(parent, previous, delta)
+    await publish(catalog)
+    revision, warm, _ = await read_catalog(parent, listings)
     _, cold, _ = await read_catalog(None)
     assert warm == cold == catalog
     catalog.models = [catalog.models[1]]
     catalog.provider_info["alpha"].name = "Alpha"
-    latest = await publish(catalog)
-    assert delta and latest
-    assert (await read_catalog(delta.revision, warm, latest))[1] == catalog
+    await publish(catalog)
+    assert (await read_catalog(revision, listings))[1] == catalog
     assert (await read_catalog(None))[1] == catalog
+
+
+@pytest.mark.parametrize("column", ["provider", "upstream_id"])
+def test_decode_rejects_non_text_listing_keys_without_coercing_them(
+    column: str,
+) -> None:
+    from catalog.services.catalog_rows import Row, decode_rates
+
+    row: Row = {
+        "provider": "alpha",
+        "upstream_id": "42",
+        "position": 0,
+        "attributes": {},
+    }
+    row[column] = 42
+    with pytest.raises(TypeError, match="text"):
+        decode_rates([row])

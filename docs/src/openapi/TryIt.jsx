@@ -1,4 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
+import { ArrowRight, RotateCcw, X } from "lucide-react";
+import { PopupContainer } from "../../../frontend/src/ui/atoms/popup-container";
+import RequestFields, { parameters } from "./RequestFields";
+import RequestResult from "./RequestResult";
+import "./try-controls.css";
 import { createPortal } from "react-dom";
 import { requestUrl } from "./examples";
 import styles from "./TryIt.module.css";
@@ -7,7 +12,7 @@ const previewLimit = 64 * 1024;
 
 // Avoid downloading the entire catalog into a dialog.
 async function preview(response) {
-  if (!response.body) return "";
+  if (!response.body) return { text: "" };
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let text = "";
   try {
@@ -15,17 +20,20 @@ async function preview(response) {
       const { done, value } = await reader.read();
       if (done) {
         try {
-          return JSON.stringify(JSON.parse(text), null, 2);
+          return {
+            text: JSON.stringify(JSON.parse(text), null, 2),
+            format: "json",
+          };
         } catch {
-          return text;
+          return {
+            text,
+            format: text.trimStart().startsWith("<") ? "xml" : "text",
+          };
         }
       }
       text += value;
     }
-    return (
-      text.slice(0, previewLimit) +
-      "\n… Preview truncated. Open the response for the complete file."
-    );
+    return { text: text.slice(0, previewLimit), truncated: true };
   } finally {
     await reader.cancel();
   }
@@ -36,6 +44,9 @@ export default function TryIt({ origin, data, onClose }) {
   const controller = useRef(null);
   const [result, setResult] = useState(null);
   const [pending, setPending] = useState(false);
+  const [showResponse, setShowResponse] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const hasFields = data.parameters.length > 0;
   useEffect(() => {
     const element = dialog.current;
     element.showModal();
@@ -47,19 +58,10 @@ export default function TryIt({ origin, data, onClose }) {
 
   async function send(event) {
     event.preventDefault();
-    const inputs = Object.fromEntries(new FormData(event.currentTarget));
-    for (const parameter of data.parameters) {
-      const name = parameter.name;
-      if (parameter.schema.type === "array")
-        inputs[name] = inputs[name]
-          .split("\n")
-          .map((s) => s.trim())
-          .filter(Boolean);
-    }
+    const inputs = parameters(data, new FormData(event.currentTarget));
     const url = requestUrl(origin, data, inputs);
     controller.current = new AbortController();
     setPending(true);
-    setResult(null);
     try {
       const response = await fetch(url, {
         credentials: "omit",
@@ -70,110 +72,110 @@ export default function TryIt({ origin, data, onClose }) {
           AbortSignal.timeout(15000),
         ]),
       });
-      const text = await preview(response);
+      const body = await preview(response);
       const retryAfter =
         response.status === 429 ? response.headers.get("retry-after") : null;
-      setResult({ status: response.status, text, url, retryAfter });
+      setResult({
+        ...body,
+        status: response.status,
+        ok: response.ok,
+        url,
+        retryAfter,
+      });
     } catch (error) {
-      if (error.name !== "AbortError")
-        setResult({
-          error:
-            error.name === "TimeoutError"
-              ? "The server took longer than 15 seconds. Try again."
-              : "Could not reach the API. Check the server address and allowed documentation origin.",
-        });
+      if (error.name === "AbortError") return;
+      setResult({
+        error:
+          error.name === "TimeoutError"
+            ? "The server took longer than 15 seconds. Try again."
+            : "Could not reach the API. Check the server address and allowed documentation origin.",
+      });
     } finally {
       setPending(false);
-      dialog.current
-        ?.querySelector("output")
-        ?.scrollIntoView({ block: "nearest" });
     }
+    setShowResponse(true);
   }
 
   return createPortal(
     <dialog
-      className={styles.dialog}
+      className={styles.dialog + " api-console"}
       ref={dialog}
       aria-labelledby="try-title"
       onClose={onClose}
+      data-result={!!result}
+      data-response={showResponse}
+      data-fields={hasFields}
     >
-      <form onSubmit={send}>
-        <header>
-          <h2 id="try-title">{data.title}</h2>
-          <button
-            className={styles.close}
-            aria-label="Close"
-            type="button"
-            onClick={() => dialog.current.close()}
-          />
-        </header>
-        <div className={styles.scroll}>
-          <div className={styles.endpoint}>
-            <span className="verb operation-GET">GET</span>
-            <code>
-              {origin}
-              {data.route}
-            </code>
-          </div>
-          <fieldset disabled={pending}>
-            {data.parameters.map(({ name, required, schema }) => {
-              const multiple = schema.type === "array";
-              const Input = multiple ? "textarea" : "input";
-              const value = data.inputs[name] ?? "";
-              return (
-                <label key={name}>
-                  <span>
-                    {name}
-                    <small>
-                      {required ? "Required" : "Optional"}
-                      {multiple ? " · One value per line" : ""}
-                    </small>
-                  </span>
-                  <Input
-                    name={name}
-                    required={required}
-                    defaultValue={
-                      Array.isArray(value) ? value.join("\n") : value
-                    }
-                    spellCheck={false}
-                    autoComplete="off"
-                  />
-                </label>
-              );
-            })}
-          </fieldset>
-          <output className={styles.output} aria-live="polite">
-            {result?.error && <p>{result.error}</p>}
-            {result?.url && (
-              <>
-                <div>
-                  <strong>HTTP {result.status}</strong>
-                  <a href={result.url} target="_blank" rel="noreferrer">
-                    Open response
-                  </a>
-                </div>
-                {result.retryAfter && (
-                  <small>
-                    Retry-After: {result.retryAfter}{" "}
-                    {result.retryAfter === "1" ? "second" : "seconds"}
-                  </small>
-                )}
-                <pre>{result.text}</pre>
-              </>
+      <PopupContainer.Provider value={dialog}>
+        <form onSubmit={send}>
+          <header className={styles.header}>
+            <div>
+              <h2 id="try-title">{data.title}</h2>
+              <div className={styles.endpoint}>
+                <span className="verb operation-GET">GET</span>
+                <code>
+                  <span>{origin}</span>
+                  <wbr />
+                  {data.route}
+                </code>
+              </div>
+            </div>
+            <button
+              className={styles.close}
+              aria-label="Close"
+              type="button"
+              onClick={() => dialog.current.close()}
+            >
+              <X size={18} aria-hidden />
+            </button>
+          </header>
+          {result && hasFields && (
+            <fieldset aria-label="Request view" className={styles.views}>
+              <button
+                type="button"
+                aria-pressed={!showResponse}
+                onClick={() => setShowResponse(false)}
+              >
+                Parameters
+              </button>
+              <button
+                type="button"
+                aria-pressed={showResponse}
+                onClick={() => setShowResponse(true)}
+              >
+                Response
+              </button>
+            </fieldset>
+          )}
+          <div className={styles.body}>
+            {(hasFields || !result) && (
+              <RequestFields key={revision} data={data} pending={pending} />
             )}
-          </output>
-        </div>
-        <footer>
-          <small>Read-only request</small>
-          <button
-            className="button button--primary"
-            type="submit"
-            disabled={pending}
-          >
-            {pending ? "Sending…" : "Send request"}
-          </button>
-        </footer>
-      </form>
+            {result && <RequestResult result={result} />}
+          </div>
+          <footer>
+            {hasFields && (
+              <button
+                className={styles.reset}
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  setRevision(revision + 1);
+                  setShowResponse(false);
+                  setResult(null);
+                }}
+              >
+                <RotateCcw size={15} aria-hidden />
+                Reset
+              </button>
+            )}
+            <button className={styles.send} type="submit" disabled={pending}>
+              {pending ? "Sending…" : "Send request"}
+              <ArrowRight size={16} aria-hidden />
+            </button>
+          </footer>
+        </form>
+      </PopupContainer.Provider>
     </dialog>,
     document.body,
   );

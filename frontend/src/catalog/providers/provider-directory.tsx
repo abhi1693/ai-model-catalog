@@ -1,7 +1,6 @@
 import { Skeleton } from "../../ui/atoms/skeleton";
 import { SearchField } from "../../ui/molecules/search-field";
 import { ResultCount } from "../../ui/molecules/result-count";
-import { useState } from "react";
 import { useHydrated } from "../../ui/atoms/use-hydrated";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
@@ -9,12 +8,15 @@ import type { Provider } from "../../api/catalog";
 import { ProviderIcon } from "./provider-icon";
 export function ProviderDirectory({
   providers,
+  query,
+  setQuery,
   loading,
 }: {
   providers: Provider[];
+  query: string;
+  setQuery: (q: string) => void;
   loading: boolean;
 }) {
-  const [query, setQuery] = useState("");
   const active = useHydrated();
   const pending = loading && !providers.length;
   const term = query.toLowerCase().trim();

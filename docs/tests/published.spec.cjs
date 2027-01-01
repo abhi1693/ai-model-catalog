@@ -248,3 +248,86 @@ test("every page is navigable, canonical and available in HTML and Markdown", as
   );
   expect(full).toContain("models[].prices.input");
 });
+
+test("documentation links to an ARD manifest under the configured mount", async ({
+  page,
+  request,
+}) => {
+  await page.goto("./");
+  await expect(page.locator('link[rel="ard"]')).toHaveAttribute(
+    "href",
+    "/models/ard.json",
+  );
+  const manifest = await (await request.get("./ard.json")).json();
+  expect(manifest).toEqual(
+    await (await request.get("./ai-catalog.json")).json(),
+  );
+  expect(manifest.entries[0]).toMatchObject({
+    displayName: "AI Model Catalog API",
+    type: "application/vnd.oai.openapi+json",
+  });
+});
+
+test("docs use the site icon for browsers that probe the origin favicon", async ({
+  request,
+}) => {
+  const icon = await request.get("/favicon.ico");
+  expect(icon.ok()).toBe(true);
+  expect(icon.headers()["content-type"]).toContain("image/");
+  expect(await icon.body()).toEqual(
+    await (await request.get("./wardn-ai.svg")).body(),
+  );
+});
+
+test("the docs consent notice paints before scripts and never flashes after a saved choice", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  let ready = Promise.withResolvers();
+  await page.route("**/assets/js/*.js*", async (route) => {
+    await ready.promise;
+    await route.continue();
+  });
+  const heading = page.getByText("Allow analytics cookies?", { exact: true });
+  try {
+    await page.goto("./api-reference/models/browse-catalog/", {
+      waitUntil: "commit",
+    });
+    await expect(heading).toBeVisible();
+    expect(await page.evaluate(() => "dataLayer" in window)).toBe(false);
+  } finally {
+    ready.resolve();
+  }
+  await page.getByRole("button", { name: "Decline analytics" }).click();
+  ready = Promise.withResolvers();
+  try {
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.getByRole("contentinfo")).toBeVisible();
+    await expect(heading).toBeHidden();
+  } finally {
+    ready.resolve();
+  }
+  await expect(
+    page.getByRole("button", { name: "Cookie settings" }),
+  ).toBeEnabled();
+  await expect(heading).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+test.describe("non-scripted guides", () => {
+  test.use({ javaScriptEnabled: false });
+  test("reading the cookie policy does not expose a non-functional consent prompt", async ({
+    page,
+  }) => {
+    await page.goto("./legal/cookies/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(
+      page.getByText("Allow analytics cookies?", { exact: true }),
+    ).toBeHidden();
+    await expect(
+      page.locator('script[src*="googletagmanager.com"]'),
+    ).toHaveCount(0);
+  });
+});

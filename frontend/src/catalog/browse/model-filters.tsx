@@ -2,7 +2,7 @@ import { Button } from "../../ui/atoms/button";
 import { IconButton } from "../../ui/molecules/icon-button";
 import { SearchField } from "../../ui/molecules/search-field";
 import { ResultCount } from "../../ui/molecules/result-count";
-import { useState } from "react";
+import { useToggle } from "../use-page-options";
 import { useHydrated } from "../../ui/atoms/use-hydrated";
 import {
   ArrowDown,
@@ -47,7 +47,7 @@ export function ModelFilters({
 }) {
   // Server-rendered controls must not accept input until their event handlers are attached.
   const interactive = useHydrated();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useToggle("filters", "more");
   const advanced = activeFilters(filters);
   const { q: search = "", sort, descending = false } = filters;
   const provider = filters.provider ?? "";
@@ -78,7 +78,7 @@ export function ModelFilters({
         <SearchField
           label={scoped ? "Search models" : "Search models or providers"}
           value={search}
-          onChange={(q) => filter({ q: q || undefined })}
+          onChange={(q) => filter({ q: q.slice(0, 512) || undefined })}
         />
         {!scoped && (
           <Picker
@@ -150,7 +150,7 @@ export function ModelFilters({
         <MoreFilters
           expanded={expanded}
           count={advanced}
-          toggle={() => setExpanded((v) => !v)}
+          toggle={() => setExpanded(!expanded)}
         />
         {!!(
           search ||

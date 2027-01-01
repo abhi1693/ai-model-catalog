@@ -38,8 +38,8 @@ export function activeFilters(filters: BrowseCatalogParams) {
     [
       filters.min_context,
       filters.protocol,
-      filters.open_weights,
-      filters.priced,
+      filters.open_weights != null,
+      filters.priced != null,
       filters.include?.length,
     ].filter(Boolean).length
   );
@@ -174,8 +174,15 @@ export function ActiveFilters({
       })),
     ),
     ...booleans.flatMap(([key, name]) =>
-      filters[key]
-        ? [{ name, remove: () => filter({ [key]: undefined }) }]
+      filters[key] != null
+        ? [
+            {
+              name: filters[key]
+                ? name
+                : "Without " + (key === "priced" ? "pricing" : "open weights"),
+              remove: () => filter({ [key]: undefined }),
+            },
+          ]
         : [],
     ),
     ...(filters.protocol

@@ -6,19 +6,21 @@ import type { SelectionProps } from "./comparison";
 export function CompareButton({
   model,
   selection,
+  restoring,
   setSelection,
 }: SelectionProps & { model: Offering }) {
   const chosen = selection.some((m) => key(m) === key(model));
   const action = chosen ? "Remove from comparison" : "Add to comparison";
   const full = !chosen && selection.length >= 5;
+  const hint = full ? "Choose up to five models" : action;
   return (
     <IconButton
       className="compare-button"
-      title={full ? "Choose up to five models" : action}
+      title={restoring ? "Loading selected models" : hint}
       label={action}
       icon={chosen ? Check : Plus}
       aria-pressed={chosen}
-      disabled={full}
+      disabled={restoring || full}
       onClick={(event) => {
         event.stopPropagation();
         setSelection(

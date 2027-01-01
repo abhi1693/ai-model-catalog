@@ -8,6 +8,7 @@
 	root * /srv
 	encode zstd gzip
 	redir /models /models/ 308
+	redir /favicon.ico /models/wardn-ai.svg 308
 	header /models/assets/* Cache-Control "public, max-age=31536000, immutable"
 	header ?Cache-Control "no-cache"
 	header X-Content-Type-Options nosniff

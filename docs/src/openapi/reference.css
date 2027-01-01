@@ -41,7 +41,7 @@ main:has(.api-operation) .pagination-nav {
 }
 
 /* Keep the page title and the example column on the same baseline. */
-.api-doc > header > p {
+.api-operation > header > p {
   font-size: 1.04rem;
   line-height: 1.62;
   color: var(--ifm-menu-color);
@@ -62,7 +62,7 @@ main:has(.api-operation) .pagination-nav {
   padding: 0;
   border: 0;
 }
-.api-operation .api-input section {
+.api-operation .api-input > section {
   margin: 2.25rem 0 0;
 }
 .api-operation .api-input h2 {
@@ -71,7 +71,7 @@ main:has(.api-operation) .pagination-nav {
   font-weight: 620;
   margin: 0;
 }
-.api-operation .api-input section > h2 {
+.api-operation .api-input > section > h2 {
   padding-bottom: 0.65rem;
   border-bottom: 1px solid var(--ifm-toc-border-color);
 }
@@ -168,8 +168,16 @@ main:has(.api-operation) .pagination-nav {
 .api-fields summary:hover {
   color: var(--ifm-color-primary);
 }
-.api-fields details > .api-fields > .api-fields {
-  margin: 0 0.85rem;
+.api-fields details > :is(.api-fields, .api-variant) {
+  margin-inline: 0.75rem;
+}
+.api-variant {
+  border-top: 1px solid var(--ifm-toc-border-color);
+  padding-top: 0.85rem;
+}
+.api-variant > div {
+  margin-top: 0.25rem;
+  color: var(--catalog-muted);
 }
 .api-fields details > :is(.api-values, code) {
   display: block;
@@ -266,22 +274,13 @@ main:has(.api-operation) .pagination-nav {
 .response-other p {
   margin: 1rem;
 }
-.api-doc,
 .api-examples {
   display: contents;
 }
-.api-operation header {
-  order: 1;
-}
 .api-request {
   container-type: inline-size;
-  order: 2;
-}
-.api-input {
-  order: 4;
 }
 .api-examples > section {
-  order: 3;
   margin-top: 0;
 }
 body:has(.doc-api-overview)
@@ -298,16 +297,18 @@ body:has(.doc-api-overview)
 @media (min-width: 1150px) {
   .api-operation {
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-    column-gap: clamp(2rem, 3.3vw, 4rem);
-  }
-  .api-doc,
-  .api-examples {
-    display: block;
+    grid-template-rows: auto 1fr;
+    gap: 0 clamp(2rem, 3.3vw, 4rem);
   }
   .api-examples > section {
     margin-top: 1.35rem;
   }
+  /* Keep examples ahead of the fields in the document so a slow response
+     never paints a list of parameters where the mobile examples will go. */
   .api-examples {
+    display: block;
+    grid-column: 2;
+    grid-row: 1 / 3;
     align-self: start;
     @media (min-height: 550px) {
       position: sticky;
@@ -359,7 +360,7 @@ body:has(.doc-api-overview)
   }
 }
 @media (max-width: 520px) {
-  .api-doc > header > p {
+  .api-operation > header > p {
     font-size: 0.98rem;
     margin-bottom: 1rem;
   }
@@ -376,7 +377,7 @@ body:has(.doc-api-overview)
     > div:first-child:not(:has(pre)) {
     padding-left: 0.7rem;
   }
-  .api-operation .api-input section:first-child {
+  .api-operation .api-input > section:first-child {
     margin-top: 0.65rem;
   }
 }
@@ -391,77 +392,6 @@ html[data-theme="light"] .api-examples .theme-code-block .token.property {
   color: var(--catalog-muted);
 }
 
-.api-choice,
-.api-options {
-  border: 1px solid var(--ifm-toc-border-color);
-  border-radius: 0.55rem;
-  color: var(--ifm-heading-color);
-  background: var(--ifm-background-color);
-  font: 550 0.82rem/1.4 var(--ifm-font-family-base);
-}
-.api-choice,
-.api-options button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.65rem;
-  padding: 0.35rem 0.6rem;
-  cursor: pointer;
-}
-.response-details .api-choice,
-#api-response-status {
-  font-family: var(--ifm-font-family-monospace);
-}
-.api-choice::after,
-.api-options button[aria-checked="true"]::after {
-  content: "";
-  width: 1rem;
-  height: 1rem;
-  background: currentColor;
-  mask: url("lucide-static/icons/chevron-down.svg") center / contain no-repeat;
-}
-.api-options button[aria-checked="true"]::after {
-  mask-image: url("lucide-static/icons/check.svg");
-}
-.api-options {
-  padding: 0.3rem;
-  min-width: 7rem;
-  max-height: min(22rem, 45dvh);
-  overflow: auto;
-  box-shadow: var(--ifm-global-shadow-md);
-}
-@supports (right: anchor(right)) {
-  .api-options {
-    margin: 0;
-    inset: calc(anchor(bottom) + 0.35rem) anchor(right) auto auto;
-    position-try-fallbacks:
-      flip-block,
-      flip-inline,
-      flip-block flip-inline;
-  }
-}
-.api-options button {
-  font: inherit;
-  color: inherit;
-  border: none;
-  border-radius: 0.35rem;
-  background: transparent;
-  width: 100%;
-  min-height: 2.25rem;
-}
-.api-choice:hover,
-.api-options button:hover {
-  background: var(--ifm-menu-color-background-hover);
-}
-.api-options button[aria-checked="true"] {
-  color: var(--ifm-color-primary);
-  background: var(--ifm-menu-color-background-active);
-}
-.api-choice:focus-visible,
-.api-options button:focus-visible {
-  outline: 2px solid var(--ifm-color-primary);
-  outline-offset: -2px;
-}
 .theme-doc-sidebar-menu
   .theme-doc-sidebar-item-link.operation-OPTIONS
   .menu__link::before {

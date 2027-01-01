@@ -2,25 +2,27 @@
 title: "How often does the catalog sync?"
 slug: /freshness/
 sidebar_class_name: doc-refresh
-description: "The backend checks upstream sources on startup and every 30 minutes after a refresh. Learn how to detect stale, missing and unchanged data."
+description: "Learn when the catalog checks a provider, how to spot stale or missing prices and where to change a sync schedule."
 sidebar_label: Sync and freshness
 ---
 
 import ServerCode from "@site/src/ServerCode";
 
-The backend checks its sources **at startup and 30 minutes after each refresh finishes**. It checks direct feeds, the directory, price comparisons and retirement notices concurrently. While a scheduled refresh runs, readers continue to see the previous catalog.
+Providers have separate schedules. By default, the catalog checks direct model inventories **every hour**. It checks pricing-only feeds, regional prices and the provider directory every six hours, and comparison feeds every twelve hours. Providers without their own schedule follow the directory.
+
+The first sync establishes a baseline. The catalog staggers the next checks so they don’t all run together. API replicas serve the previous publication while a separate scheduler and worker check the providers that are due. For a self-hosted catalog, see [Manage sync schedules](./self-hosting.mdx#manage-sync-schedules) to adjust the intervals or check one listing immediately.
 
 ## When will I see a change?
 
-Suppose a refresh finishes at 10:00 UTC and a provider publishes a price at 10:02. The next check starts at 10:30. If the source now reports the new rate and validation succeeds, the API can serve it when that refresh completes.
+Suppose an hourly check finishes at 10:00 UTC and a provider publishes a price at 10:02. The next check is due at 11:00. If the source now reports the new rate and validation succeeds, the API can serve it when that refresh completes.
 
 Published schedules can change the displayed price between checks. The catalog reevaluates them at known UTC boundaries. The change log records what a refresh observed, so its timestamp can be later than a rate’s effective time.
 
 An open tab normally checks the catalog every 30 minutes. Visible prices and estimates for the current time can refresh earlier at a scheduled rate change. An estimate for an explicit `at` keeps that time. Reopening the page reads the latest published data. Reading the API, opening a model or refreshing the browser never starts an upstream check.
 
-The interval is a polling schedule. A provider can publish late, a directory can lag behind a provider and a failed check can leave the previous data in use. There is no fixed maximum age.
+A provider can publish late, a directory can lag behind a provider and a failed check can leave the previous data in use. There is no fixed maximum age.
 
-Each source has its own `checked_at` time. If it also reports a publication date, `published_on` tells you when the upstream data changed. A successful check today can confirm a price list published several days ago.
+Each source has its own `checked_at` time. For a feed shared by several providers, the timestamp covers the oldest contributing check. Checking one model does not advance the time for every other listing. If it also reports a publication date, `published_on` tells you when the upstream data changed. A successful check today can confirm a price list published several days ago.
 
 ## Follow changes
 

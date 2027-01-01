@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from starlette.types import Message, Receive, Scope, Send
 
 from catalog.api import application as api
-from tests.startup import wait_for_refresh
+from tests import startup
 from tests.test_rich import Remote
 
 
@@ -61,6 +61,7 @@ def test_country_from_trusted_cloudflare_requests_never_changes_the_limit(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_RPM", "1")
     visitor = {"CF-Connecting-IP": "198.51.100.15"}
     with TestClient(api.app, client=("192.0.2.1", 1234)) as client:
+        startup.publish(client)
         for country in ("IN", "GB", "XX", "T1", "private-country", "IN,US"):
             client.get("/v1/browse", headers={**visitor, "CF-IPCountry": country})
         client.options(
@@ -91,6 +92,7 @@ def test_rate_limit_console_reports_the_wait_and_budget_once_per_rejection(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_BURST", "3")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_RPM", "1")
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        startup.publish(client)
         assert client.get("/v1/catalog.json").is_success
         assert client.get("/v1/catalog.json").is_success
         download = client.get("/v1/catalog.json?include=private-selection")
@@ -117,7 +119,7 @@ def test_rate_limit_console_reports_the_wait_and_budget_once_per_rejection(
         assert event["status"] == response.status_code == 429
         assert event["level"] == "WARNING"
         assert event["budget"] == budget
-        assert event["source"] == "local"
+        assert event["source"] == "postgresql"
         assert event["retry_after"] == int(response.headers["retry-after"])
         assert "country" not in event
 
@@ -129,15 +131,19 @@ def test_startup_refresh_and_shutdown_are_correlated(
     original = access.disabled
     for _ in range(2):
         with TestClient(api.app) as client:
+            startup.publish(client)
             assert access.disabled
             assert client.portal
-            wait_for_refresh(client)
-            client.portal.call(api.collect, api.app)
+            startup.publish(client)
         assert access.disabled == original
         records = events(capsys)
         names = [row["event"] for row in records]
         assert names[0] == "service.starting" and names[-1] == "service.stopped"
-        assert names.count("service.ready") == names.count("database.ready") == 1
+        assert (
+            names.count("service.ready") + names.count("service.degraded")
+            == names.count("database.ready")
+            == 1
+        )
         assert names.count("database.closed") == 1
         ids = [
             row["refresh_id"] for row in records if row["event"] == "refresh.started"
@@ -170,6 +176,7 @@ def test_access_logs_use_route_templates_and_generated_ids(
     remote: Remote, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        startup.publish(client)
         headers = {
             "Origin": "http://127.0.0.1:3000",
             "Authorization": "Bearer private-token",
@@ -217,6 +224,7 @@ def test_plain_request_without_an_exception_omits_error(
 ) -> None:
     monkeypatch.setenv("CATALOG_LOG_FORMAT", "plain")
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.get("/v1/changes").status_code == 200
     (line,) = [
         line
@@ -237,7 +245,7 @@ def test_database_failure_is_visible_at_error_level_without_details(
     records = events(capsys)
     assert {row["level"] for row in records} == {"ERROR"}
     assert any(
-        row["event"] == "refresh.failed" and row["reason"] == "database"
+        row["event"] == "catalog.unavailable" and row["reason"] == "database"
         for row in records
     )
     assert any(
@@ -305,18 +313,19 @@ def test_debug_export_reports_reuse_without_exposing_filters(
 ) -> None:
     monkeypatch.setenv("CATALOG_LOG_LEVEL", "DEBUG")
     with TestClient(api.app) as client:
+        startup.publish(client)
         responses = [
             client.get("/v1/catalog.json"),
             client.get("/v1/catalog.json"),
             client.get("/v1/catalog.json?type=private-filter"),
         ]
         assert client.portal
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
     rows = events(capsys)
     reads = [row["mode"] for row in rows if row["event"] == "catalog.read"]
     assert reads == ["full", "incremental"]
     exports = [row for row in rows if row["event"] == "catalog.export"]
-    assert [row["mode"] for row in exports] == ["build", "reuse", "filtered"]
+    assert [row["mode"] for row in exports] == ["shared", "shared", "filtered"]
     for row, response in zip(exports, responses, strict=True):
         assert response.status_code == 200
         assert row["request_id"] == response.headers["x-request-id"]
@@ -340,14 +349,15 @@ async def test_cancellation_propagates_without_logging_a_server_failure(
         raise asyncio.CancelledError
 
     async with api.lifespan(api.app):
+        await startup.synchronize()
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=interrupt)
         ) as client:
             with pytest.raises(asyncio.CancelledError):
                 await client.get("http://127.0.0.1/v1/browse")
-        monkeypatch.setattr(api, "transport", httpx.MockTransport(cancel_refresh))
+        monkeypatch.setattr(startup, "transport", httpx.MockTransport(cancel_refresh))
         with pytest.raises(asyncio.CancelledError):
-            await api.collect(api.app)
+            await startup.synchronize()
     rows = events(capsys)
     access = next(row for row in rows if row["event"] == "http.request")
     assert access["level"] == "DEBUG" and access["error"] == "cancelled"

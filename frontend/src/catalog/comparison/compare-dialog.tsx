@@ -1,3 +1,4 @@
+import "../details/article.css";
 import { nextPriceCheck } from "../pricing/expiry";
 import { CostCalculator } from "../pricing/calculator";
 import { Skeleton } from "../../ui/atoms/skeleton";

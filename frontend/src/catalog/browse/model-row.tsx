@@ -11,8 +11,7 @@ export function ModelRow({
   model: m,
   scoped,
   select,
-  selection,
-  setSelection,
+  ...comparison
 }: SelectionProps & {
   model: Offering;
   scoped: boolean;
@@ -74,11 +73,7 @@ export function ModelRow({
         <StatusBadge status={m.status} />
       </td>
       <td>
-        <CompareButton
-          model={m}
-          selection={selection}
-          setSelection={setSelection}
-        />
+        <CompareButton model={m} {...comparison} />
       </td>
     </tr>
   );

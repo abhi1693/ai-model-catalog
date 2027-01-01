@@ -1,10 +1,13 @@
-"""Publish relational catalog revisions atomically and rebuild worker indexes on demand."""
+"""Publish and load consistent relational catalog revisions."""
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from contextlib import nullcontext
+from dataclasses import dataclass, field
 from itertools import batched
 from time import monotonic
+from typing import NamedTuple
 from uuid import UUID, uuid4
 
 import psycopg
@@ -12,6 +15,7 @@ from psycopg import sql
 from psycopg.types.json import Json
 from sqlalchemy import (
     JSON,
+    Table,
     column,
     delete,
     inspect,
@@ -41,7 +45,7 @@ from ..database import (
     RouteRate,
     database,
 )
-from ..schemas.catalog import Catalog
+from ..schemas.catalog import Catalog, Offering
 from ..schemas.pricing import Correction
 from . import catalog_rows
 from .catalog_rows import Identity, Key, Offers, Row
@@ -54,8 +58,9 @@ async def copy_rows(
     mapper = inspect(model)
     assert mapper is not None
     table = mapper.local_table
+    assert isinstance(table, Table)
     fields = list(rows[0])
-    json_fields = {field for field in fields if isinstance(table.c[field].type, JSON)}
+    json_fields = {name for name in fields if isinstance(table.c[name].type, JSON)}
     statement = sql.SQL("COPY {} ({}) FROM STDIN").format(
         sql.Identifier(table.name), sql.SQL(", ").join(map(sql.Identifier, fields))
     )
@@ -190,7 +195,11 @@ async def save_offers(
             )
         )
     written = [
-        (str(row["provider"]), str(row["upstream_id"])) for row in offers.listings
+        (
+            catalog_rows.text_value(row["provider"]),
+            catalog_rows.text_value(row["upstream_id"]),
+        )
+        for row in offers.listings
     ]
     replaced = [key for key in written if key in known]
     for batch in batched(replaced, 2000):
@@ -209,22 +218,27 @@ async def save_offers(
     return written
 
 
-@dataclass(frozen=True)
-class ListingChanges:
-    """Only the publishing worker can prove which stored listings were untouched."""
-
-    parent: UUID
-    revision: UUID
-    written: list[Key]
+async def publish(catalog: Catalog) -> None:
+    """Commit just the source relations, e.g. when restoring an existing catalog."""
+    if catalog.models:
+        await store(catalog)
 
 
-async def publish(catalog: Catalog) -> ListingChanges | None:
+async def store[T](
+    catalog: Catalog,
+    derive: Callable[[AsyncSession], Awaitable[T]] | None = None,
+) -> T | None:
+    """Make the new revision visible only after its derived data is ready."""
     if not catalog.models:
-        return None
+        raise ValueError("No usable listings")
     started = monotonic()
     profiles = catalog_rows.providers(catalog)
-    names = {str(p["id"]): str(p["name"]) for p in profiles}
-    async with (await database()).begin() as db:
+    names = {
+        catalog_rows.text_value(p["id"]): catalog_rows.text_value(p["name"])
+        for p in profiles
+    }
+    async with AsyncSession(await database()) as session, session.begin():
+        db = await session.connection()
         await db.execute(text("SELECT pg_advisory_xact_lock(8130003)"))
         # Omit icon_key from refresh writes. Local choices survive a provider's absence.
         await db.execute(
@@ -236,9 +250,8 @@ async def publish(catalog: Catalog) -> ListingChanges | None:
             .values(position=None)
         )
         await put(db, ProviderRow, profiles, ("id",))
-        parent = await db.scalar(
-            rows_of(col(CatalogRevision.revision)).with_for_update()
-        )
+        # Serialize publication with icon edits that invalidate the current revision.
+        await db.scalar(rows_of(col(CatalogRevision.revision)).with_for_update())
         revision = uuid4()
         model_ids, obsolete = await save_models(db, catalog)
         written = await save_offers(db, catalog, names, model_ids)
@@ -254,6 +267,7 @@ async def publish(catalog: Catalog) -> ListingChanges | None:
             [{"id": 1, "revision": revision, "listing_count": len(catalog.models)}],
             ("id",),
         )
+        projection = await derive(session) if derive else None
     log(
         "catalog.published",
         revision=str(revision),
@@ -263,10 +277,7 @@ async def publish(catalog: Catalog) -> ListingChanges | None:
         written=len(written),
         duration_ms=elapsed_ms(started),
     )
-    # Bound the composite IN lists. Large replacements take the full read path.
-    if parent is None or len(written) > 2000:
-        return None
-    return ListingChanges(parent, revision, written)
+    return projection
 
 
 async def status(db: AsyncSession) -> tuple[UUID, list[Correction]]:
@@ -309,16 +320,86 @@ async def read_rows(
     return [dict(row) for row in (await db.execute(statement)).mappings()]
 
 
+class ListingVersion(NamedTuple):
+    key: Key
+    digest: bytes
+
+
+@dataclass
+class ListingCache:
+    """Job-local inputs restored from the shared index for incremental assembly."""
+
+    offers: dict[ListingVersion, Offering] = field(default_factory=dict)
+
+    def changed(self, versions: list[ListingVersion]) -> list[Key] | None:
+        if not self.offers:
+            return None
+        keys = [version.key for version in versions if version not in self.offers]
+        # Bound the composite IN lists for large replacements.
+        return keys if len(keys) <= 2000 else None
+
+    def merge(self, versions: list[ListingVersion], catalog: Catalog) -> None:
+        loaded = {(m.provider, m.upstream_id): m for m in catalog.models}
+        refreshed = {
+            version: (
+                loaded[version.key] if version.key in loaded else self.offers[version]
+            )
+            for version in versions
+        }
+        catalog.models = list(refreshed.values())
+        self.offers = refreshed
+
+
+async def listing_versions(db: AsyncConnection) -> list[ListingVersion]:
+    # Direct SQL edits can leave the feed digest untouched. Compare the rows
+    # that decode_offers uses, including rates, routes and inherited fields.
+    # Ignore only the listing's position. Query order already carries it.
+    statement = text("""
+        WITH children AS (
+            SELECT provider, upstream_id, 'rate' || r::text AS part FROM listing_rates r
+            UNION ALL
+            SELECT provider, upstream_id, 'route' || r::text FROM listing_routes r
+            UNION ALL
+            SELECT provider, upstream_id, 'route_rate' || r::text FROM route_rates r
+        ), versions AS (
+            SELECT provider, upstream_id, array_agg(part ORDER BY part COLLATE "C") AS parts
+            FROM children GROUP BY provider, upstream_id
+        )
+        SELECT l.provider, l.upstream_id, sha256(convert_to(ROW(
+                   jsonb_populate_record(l, '{"position": null}'),
+                   p.name, p.icon_key, m.canonical_id, v.parts
+               )::text, 'UTF8'))
+        FROM listings l
+        JOIN providers p ON l.provider = p.id
+        JOIN models m ON l.model_id = m.id
+        LEFT JOIN versions v USING (provider, upstream_id)
+        ORDER BY l.position
+    """)
+    return [
+        ListingVersion((provider, upstream), digest)
+        for provider, upstream, digest in await db.execute(statement)
+    ]
+
+
 async def read_catalog(
     cached: UUID | None,
-    previous: Catalog | None = None,
-    changes: ListingChanges | None = None,
+    listings: ListingCache | None = None,
+    *,
+    session: AsyncSession | None = None,
 ) -> tuple[UUID, Catalog | None, list[Correction]]:
     """Read the relations in a fixed number of queries, only for a new revision."""
     started = monotonic()
-    async with AsyncSession(await database()) as db:
-        connection = await db.connection(
-            execution_options={"isolation_level": "REPEATABLE READ"}
+    # The publication builder already holds a repeatable-read snapshot and
+    # its advisory lock. Never check out a second pool connection for it.
+    async with (
+        nullcontext(session) if session else AsyncSession(await database())
+    ) as db:
+        connection = (
+            await db.connection()
+            if session
+            else await db.connection(
+                execution_options={"isolation_level": "REPEATABLE READ"}
+            )
         )
         revision, rules = await status(db)
         if revision == cached:
@@ -326,34 +407,19 @@ async def read_catalog(
         header = await db.get(CatalogRevision, 1)
         if header is None:
             raise LookupError("No published catalog")
-        # An intervening write (including a provider icon edit) or an unrelated
-        # publication makes the delta unsafe. Rebuild fully in that case.
-        keys = None
-        order = None
-        if (
-            previous is not None
-            and changes is not None
-            and changes.parent == cached
-            and changes.revision == revision
-        ):
-            keys = changes.written
-            order = [
-                (provider, upstream)
-                for provider, upstream in await connection.execute(
-                    rows_of(col(Listing.provider), col(Listing.upstream_id)).order_by(
-                        col(Listing.position)
-                    )
-                )
-            ]
+        # Compare within the same snapshot as the child rows, even when
+        # another worker published several revisions since our last read.
+        versions = await listing_versions(connection) if listings is not None else []
+        keys = listings.changed(versions) if listings is not None else None
         offers = Offers(
             await read_rows(connection, Listing, keys),
             await read_rows(connection, ListingRate, keys),
             await read_rows(connection, ListingRoute, keys),
             await read_rows(connection, RouteRate, keys),
         )
-        size = len(order) if order is not None else len(offers.listings)
-        if size != header.listing_count or (
-            keys is not None and len(offers.listings) != len(keys)
+        expected = header.listing_count if keys is None else len(keys)
+        if len(offers.listings) != expected or (
+            listings is not None and len(versions) != header.listing_count
         ):
             raise ValueError("Incomplete catalog revision")
         profiles = await read_rows(connection, ProviderRow)
@@ -363,10 +429,8 @@ async def read_catalog(
     catalog = await asyncio.to_thread(
         catalog_rows.decode, profiles, models, offers, sources, removed
     )
-    if order is not None and previous is not None:
-        items = {(m.provider, m.upstream_id): m for m in previous.models}
-        items.update({(m.provider, m.upstream_id): m for m in catalog.models})
-        catalog.models = [items[key] for key in order]
+    if listings is not None:
+        listings.merge(versions, catalog)
     log(
         "catalog.read",
         level=logging.DEBUG,

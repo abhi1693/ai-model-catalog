@@ -272,3 +272,53 @@
     font-weight: 450;
   }
 }
+
+/* An unchanged tariff applies to every adjacent switch in this group. */
+.series-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  background: var(--soft);
+  border-top: 1px solid var(--line);
+  padding: 11px var(--inset);
+}
+.series-summary > strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 580;
+}
+.series-summary .route-values {
+  padding: 0;
+}
+.series-summary .route-values strong {
+  font-weight: 560;
+  color: var(--ink);
+}
+.route-series .route-title {
+  padding-bottom: 4px;
+}
+.route-series .history-update .history-details {
+  border-top: none;
+}
+.route-series .history-details > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+  padding-block: 0 10px;
+}
+.route-series .history-details dt {
+  color: var(--muted);
+}
+.price-history dl.history-details {
+  border-radius: 0;
+}
+@container (min-width:600px) {
+  .route-series .history-date {
+    gap: 2px;
+  }
+  .route-series .history-date > span {
+    margin-top: 3px;
+  }
+}

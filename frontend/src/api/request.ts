@@ -65,7 +65,8 @@ export async function request(
     response = await fetch(base + url, {
       ...options,
       signal,
-      cache: "no-store",
+      // Keep SSR out of the Next data cache. Browser reads must revalidate.
+      cache: typeof window === "undefined" ? "no-store" : "no-cache",
     });
     result = await readResponse(response);
   } catch (error) {

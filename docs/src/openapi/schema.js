@@ -1,13 +1,21 @@
 export function typeName(s) {
-  if (s.anyOf) return s.anyOf.map(typeName).join(" or ");
+  if (s.anyOf) return Array.from(new Set(s.anyOf.map(typeName))).join(" or ");
   if (s.items) return typeName(s.items) + "[]";
 
   return s.format || s.type || "any";
 }
 
-export function fields(s) {
-  if (s.anyOf) return s.anyOf.flatMap(fields);
-  if (s.items) return fields(s.items);
+// Required properties belong to one schema, even when alternatives share names.
+export function fieldGroups(s) {
+  if (s.anyOf) return s.anyOf.flatMap(fieldGroups);
+  if (s.items) return fieldGroups(s.items);
+  const items = fields(s);
+  return items.length
+    ? [{ title: s.title, description: s.description, items }]
+    : [];
+}
+
+function fields(s) {
   if (s.properties)
     return Object.entries(s.properties).map(([name, schema]) => ({
       name,

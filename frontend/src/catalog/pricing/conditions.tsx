@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useOption, useToggle } from "../use-page-options";
 import type { Offering } from "../../api/catalog";
 import { Button } from "../../ui/atoms/button";
 import { adjustmentLabel, ruleLabel } from "./condition-labels";
@@ -31,18 +31,22 @@ function Switch({
 function RateTable({
   group,
   single,
+  suffix,
 }: {
+  suffix: string;
   single: boolean;
   group: ReturnType<typeof rateGroups>[number];
 }) {
-  const [band, setBand] = useState(group.selected);
-  const [view, setView] = useState(0);
-  const [all, setAll] = useState(false);
+  const [choice, setChoice] = useOption("band" + suffix);
+  const band =
+    choice && group.tables[Number(choice)] ? Number(choice) : group.selected;
+  const [showCache, setCache] = useToggle("charges" + suffix, "cache");
+  const [all, setAll] = useToggle("all_rates" + suffix);
   const { items, header, schedule, sameExplicit, reasoning } =
     group.tables[band];
   const hasCache = items.some((row) => row.cache.size > 0);
   const hasPrices = items.some((row) => row.cells.size > 0);
-  const cache = hasCache && (!hasPrices || view === 1);
+  const cache = hasCache && (!hasPrices || showCache);
   const field = cache ? "cache" : "cells";
   const rows = items.filter((row) => row[field].size);
   const columns = [...new Set(rows.flatMap((row) => [...row[field].keys()]))];
@@ -81,8 +85,8 @@ function RateTable({
           <Switch
             label={group.name + " charges"}
             options={["Token rates", "Cache rates"]}
-            value={view}
-            select={setView}
+            value={showCache ? 1 : 0}
+            select={(i) => setCache(i === 1)}
           />
         )}
       </div>
@@ -95,7 +99,7 @@ function RateTable({
             label={group.picker}
             options={group.options}
             value={band}
-            select={setBand}
+            select={(i) => setChoice(i === group.selected ? "" : String(i))}
           />
         </div>
       )}
@@ -171,11 +175,12 @@ export function PricingConditions({ model }: { model: Offering }) {
     <section className="conditions" aria-labelledby="condition-title">
       {groups.length !== 1 && <h2 id="condition-title">Pricing conditions</h2>}
       <div>
-        {groups.map((group) => (
+        {groups.map((group, index) => (
           <RateTable
             key={group.name + group.unit}
             group={group}
             single={groups.length === 1}
+            suffix={index ? "_" + (index + 1) : ""}
           />
         ))}
         {!!adjustments.length && (

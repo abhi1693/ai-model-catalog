@@ -86,6 +86,14 @@ class ModelMetadata(Record):
     # repeating its URL on each public metadata entry.
     _source_url: str | None = PrivateAttr(default=None)
 
+    @property
+    def source_url(self) -> str | None:
+        return self._source_url
+
+    @source_url.setter
+    def source_url(self, url: str | None) -> None:
+        self._source_url = url
+
     id: str
     name: str
     description: str | None = None
@@ -230,7 +238,18 @@ class ReplacementInfo(NoticeEvidence):
     sources: list[Source]
 
 
+ProviderChecks = dict[str, tuple[datetime | None, bool]]
+
+
 class Catalog(Record):
+    # Partial updates to a shared source carry per-provider times and staleness
+    # internally. The public source has one conservative verification time.
+    _checks: dict[str, ProviderChecks] = PrivateAttr(default_factory=dict)
+
+    @property
+    def provider_checks(self) -> dict[str, ProviderChecks]:
+        return self._checks
+
     # Searchable by exact ID through /replacements, never included in listing exports.
     removed_notices: dict[tuple[str, str], ReplacementInfo] = Field(
         default_factory=dict, exclude=True, repr=False

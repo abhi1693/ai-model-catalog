@@ -7,6 +7,44 @@ x-database: &database
   DATABASE_URL: ${DATABASE_URL:-postgresql://catalog@postgres:5432/catalog}
   PGPASSWORD: ${POSTGRES_PASSWORD:-catalog}
 
+x-services-env: &services-env
+  <<: *database
+  VALKEY_URL: ${VALKEY_URL:-valkey://valkey:6379/0}
+  VALKEY_SENTINELS: ${VALKEY_SENTINELS:-}
+  VALKEY_SENTINEL_MASTER: ${VALKEY_SENTINEL_MASTER:-}
+  VALKEY_SENTINEL_USERNAME: ${VALKEY_SENTINEL_USERNAME:-}
+  VALKEY_SENTINEL_PASSWORD: ${VALKEY_SENTINEL_PASSWORD:-}
+  VALKEY_USERNAME: ${VALKEY_USERNAME:-}
+  VALKEY_PASSWORD: ${VALKEY_PASSWORD:-}
+
+x-service: &service
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    valkey:
+      condition: service_started
+  build:
+    context: ./backend
+    target: development
+  init: true
+
+x-consumer: &consumer
+  <<: *service
+  environment: *services-env
+  restart: on-failure
+  develop:
+    watch:
+      - action: sync+restart
+        path: ./backend/catalog
+        target: /app/catalog
+        ignore: ["**/__pycache__/", "*.pyc"]
+      - action: rebuild
+        path: ./backend/pyproject.toml
+      - action: rebuild
+        path: ./backend/uv.lock
+      - action: rebuild
+        path: ./backend/Dockerfile
+
 services:
   postgres:
     image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
@@ -25,7 +63,7 @@ services:
 
   valkey:
     image: valkey/valkey:8-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
-    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 3s
@@ -59,25 +97,18 @@ services:
         - action: rebuild
           path: ./backend/Dockerfile
 
+  scheduler:
+    <<: *consumer
+    command: [".venv/bin/python", "-m", "catalog", "scheduler"]
+
+  worker:
+    <<: *consumer
+    command: [".venv/bin/python", "-m", "catalog", "worker"]
+
   backend:
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      valkey:
-        condition: service_started
-    build:
-      context: ./backend
-      target: development
-    init: true
+    <<: *service
     environment:
-      <<: *database
-      VALKEY_URL: ${VALKEY_URL:-valkey://valkey:6379/0}
-      VALKEY_SENTINELS: ${VALKEY_SENTINELS:-}
-      VALKEY_SENTINEL_MASTER: ${VALKEY_SENTINEL_MASTER:-}
-      VALKEY_SENTINEL_USERNAME: ${VALKEY_SENTINEL_USERNAME:-}
-      VALKEY_SENTINEL_PASSWORD: ${VALKEY_SENTINEL_PASSWORD:-}
-      VALKEY_USERNAME: ${VALKEY_USERNAME:-}
-      VALKEY_PASSWORD: ${VALKEY_PASSWORD:-}
+      <<: *services-env
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
       CATALOG_CF_TRUSTED_PROXIES: ${CATALOG_CF_TRUSTED_PROXIES:-}
       CATALOG_RATE_LIMIT_RPM:
@@ -176,6 +207,9 @@ services:
         - action: sync+restart
           path: ./frontend/src/catalog/footer
           target: /home/node/frontend/src/catalog/footer
+        - action: sync+restart
+          path: ./frontend/src/ui
+          target: /home/node/frontend/src/ui
         - action: sync+restart
           path: ./docs/src/openapi/guide.js
           target: /home/node/docs/src/openapi/guide.js

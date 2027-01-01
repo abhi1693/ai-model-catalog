@@ -15,6 +15,7 @@ import {
   listChanges,
 } from "../../src/api/catalog";
 import { Changes } from "../../src/catalog/changes/changes";
+import { Activity } from "../../src/catalog/changes/activity";
 import { WorkloadEditor } from "../../src/catalog/pricing/calculator";
 import { PricingConditions } from "../../src/catalog/pricing/conditions";
 import { PriceSources } from "../../src/catalog/pricing/evidence";
@@ -39,6 +40,47 @@ function queries() {
   });
 }
 afterEach(cleanup);
+
+void test("changes share a UTC day heading and keep each observation time in feed order", () => {
+  const times = [
+    "2027-01-01T13:37:00Z",
+    "2027-01-01T13:07:00Z",
+    "2027-01-01T13:06:00Z",
+    "2026-12-31T19:00:00-05:00",
+    "2027-01-01T00:59:00+01:00",
+  ];
+  render(
+    <Activity
+      items={times.map((observed_at, id) => ({
+        ...identity,
+        name: "Pro",
+        id,
+        observed_at,
+        kinds: ["price"],
+        details: [],
+      }))}
+    />,
+  );
+  assert.deepEqual(
+    screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+    ["Jan 1, 2027", "Dec 31, 2026"],
+  );
+  assert.deepEqual(
+    screen.getAllByRole("list").map((list) => list.children.length),
+    [4, 1],
+  );
+  const clocks = screen
+    .getAllByRole("listitem")
+    .map((row) => row.querySelector("time"));
+  assert.deepEqual(
+    clocks.map((clock) => clock?.dateTime),
+    times,
+  );
+  assert.deepEqual(
+    clocks.map((clock) => clock?.textContent),
+    ["13:37 UTC", "13:07 UTC", "13:06 UTC", "00:00 UTC", "23:59 UTC"],
+  );
+});
 
 void test("paginating then searching resets the cursor, restores focus and scopes the RSS link", () => {
   const client = queries();
@@ -327,6 +369,17 @@ void test("moving through history returns focus to the panel and identifies the 
     }),
     earlier,
   );
+  // Direct loads of older pages have no previous client-side cursor stack.
+  client.setQueryData(
+    getListChangesQueryKey({
+      ...identity,
+      kind: "price",
+      compact: true,
+      limit: 5,
+      after: 7,
+    }),
+    first,
+  );
   const older = await screen.findByRole("button", { name: "Older changes" });
   fireEvent.click(older);
   assert.ok(
@@ -563,14 +616,91 @@ void test("the estimator keeps a chosen UTC time when the advanced fields are co
   assert.equal(time.getAttribute("aria-invalid"), null);
 });
 
-void test("a missing browser API origin produces a safe diagnostic", async (context) => {
+void test("a missing browser API origin rejects without console logging", async (context) => {
   const errors = context.mock.method(console, "error", () => {});
   await assert.rejects(
     listChanges({ provider: "private-provider" }),
     /Missing catalog API origin/,
   );
-  const message = String(errors.mock.calls[0]?.arguments[0]);
-  assert.match(message, /"outcome":"missing_origin"/);
-  assert.match(message, /"runtime":"browser"/);
-  assert.doesNotMatch(message, /private-/);
+  assert.equal(errors.mock.callCount(), 0);
+});
+
+void test("consecutive route moves share identical amounts and each source switch appears once", async () => {
+  const route = {
+    kind: "price",
+    label: "Pricing moved to cohere route",
+    after: "Rates unchanged",
+    route_changes: [
+      { label: "Input", unit: "per 1M tokens", after: "$0.15" },
+      { label: "Output", unit: "per 1M tokens", after: "$0.60" },
+    ],
+  } satisfies ChangeDetail;
+  const forward = {
+    kind: "evidence",
+    label: "Price source",
+    before: "models.dev",
+    after: "router.huggingface.co",
+  } satisfies ChangeDetail;
+  const page = observation([
+    route,
+    forward,
+    { ...forward, label: "Listing source" },
+  ]);
+  const back = { ...forward, before: forward.after, after: forward.before };
+  const first = page.items[0];
+  page.items.push(
+    {
+      ...first,
+      id: 7,
+      observed_at: "2027-01-01T11:56:00Z",
+      details: [
+        { ...route, label: "Pricing moved from cohere route to default" },
+        back,
+        { ...back, label: "Listing source" },
+      ],
+    },
+    {
+      ...first,
+      id: 6,
+      observed_at: "2027-01-01T09:56:00Z",
+      details: [{ ...tokens, label: "Input", before: "$0.10", after: "$0.15" }],
+    },
+    {
+      ...first,
+      id: 5,
+      observed_at: "2027-01-01T08:56:00Z",
+      details: [
+        {
+          ...route,
+          route_changes: [
+            { label: "Input", unit: "per 1M tokens", after: "$0.10" },
+          ],
+        },
+        forward,
+        { ...forward, label: "Listing source", after: "hf.co" },
+      ],
+    },
+    { ...first, id: 4, observed_at: "2027-01-01T08:01:00Z" },
+  );
+  openHistory(page);
+  const section = await screen.findByRole("group", {
+    name: "2 route updates with unchanged rates",
+  });
+  assert.equal(section.textContent.match(/\$0\.15/g)?.length, 1);
+  assert.equal(section.textContent.match(/\$0\.60/g)?.length, 1);
+  assert.equal(
+    section.textContent.match(/router\.huggingface\.co/g)?.length,
+    2,
+  );
+  assert.match(section.textContent, /11:56 UTC/);
+  assert.match(section.textContent, /15:56 UTC/);
+  assert.match(
+    section.textContent,
+    /Pricing moved from cohere route to default/,
+  );
+  assert.equal(screen.getAllByText("Price and listing source").length, 3);
+  assert.ok(screen.getByText("Price source"));
+  assert.ok(screen.getByText("Listing source"));
+  assert.ok(screen.getByText("hf.co"));
+  assert.ok(screen.getByRole("cell", { name: "+50%" }));
 });

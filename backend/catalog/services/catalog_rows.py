@@ -4,10 +4,13 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from hashlib import sha256
 
+from pydantic import TypeAdapter
+
 from ..schemas.catalog import (
     Catalog,
     ModelMetadata,
     Offering,
+    ProviderChecks,
     ProviderInfo,
     ReplacementInfo,
     Source,
@@ -47,6 +50,13 @@ PROFILE_FIELDS = {"name", "description", "family", "type", "open_weights", "lice
 RATE_FIELDS = {"modality", "direction", "unit", "quantity", "price"}
 
 
+def text_value(value: object) -> str:
+    """Do not turn a missing or malformed database identifier into a new one."""
+    if not isinstance(value, str):
+        raise TypeError("Expected a text column in the catalog")
+    return value
+
+
 def identity(model: Offering) -> Identity:
     if model.canonical_id:
         return model.canonical_id, None, None
@@ -54,10 +64,11 @@ def identity(model: Offering) -> Identity:
 
 
 def providers(catalog: Catalog) -> list[Row]:
-    profiles: dict[str, Row] = {
-        key: {**info.model_dump(exclude={"icon_key"}), "position": index}
-        for index, (key, info) in enumerate(catalog.provider_info.items())
-    }
+    profiles: dict[str, Row] = {}
+    for index, (key, info) in enumerate(catalog.provider_info.items()):
+        profile: Row = info.model_dump(exclude={"icon_key"})
+        profile["position"] = index
+        profiles[key] = profile
     for model in catalog.models:
         if model.provider not in profiles:
             profiles[model.provider] = {
@@ -82,7 +93,7 @@ def providers(catalog: Catalog) -> list[Row]:
 
 
 def model_row(key: Identity, data: ModelMetadata | None, index: int | None) -> Row:
-    url = data._source_url if data else None
+    url = data.source_url if data else None
     encoded = data.model_dump_json(exclude_defaults=True) if data else ""
     fields = (
         data.model_dump(include=PROFILE_FIELDS)
@@ -203,7 +214,7 @@ def changed_offers(
                 }
             )
             if route.tariff:
-                route_key = {**fields, "route_position": i}
+                route_key: Row = {**fields, "route_position": i}
                 result.route_rates.extend(
                     rate_row(route_key, j, rate)
                     for j, rate in enumerate(route.tariff.rates)
@@ -223,23 +234,38 @@ def changed_offers(
     return result
 
 
+CHECKS = TypeAdapter(ProviderChecks)
+
+
 def source_rows(catalog: Catalog) -> list[Row]:
-    return [
-        {**source.model_dump(), "published_on": source.published_on, "position": i}
-        for i, source in enumerate(catalog.sources)
-    ]
+    rows: list[Row] = []
+    for position, source in enumerate(catalog.sources):
+        row: Row = {
+            **source.model_dump(),
+            "published_on": source.published_on,
+            "position": position,
+        }
+        # Full publications use the column default. Partial publications need
+        # the same explicit columns for every source in the COPY batch.
+        if catalog.provider_checks:
+            row["provider_checks"] = CHECKS.dump_python(
+                catalog.provider_checks.get(source.name, {}), mode="json"
+            )
+        rows.append(row)
+    return rows
 
 
 def notices(catalog: Catalog) -> list[Row]:
-    return [
-        {
-            **info.model_dump(exclude={"sources"}),
-            "sources": [s.model_dump(mode="json") for s in info.sources],
-            "notice_last_seen": info.notice_last_seen,
-            "notice_retained": info.notice_retained,
-        }
-        for info in catalog.removed_notices.values()
-    ]
+    rows: list[Row] = []
+    for info in catalog.removed_notices.values():
+        row: Row = info.model_dump(exclude={"sources"})
+        row.update(
+            sources=[s.model_dump(mode="json") for s in info.sources],
+            notice_last_seen=info.notice_last_seen,
+            notice_retained=info.notice_retained,
+        )
+        rows.append(row)
+    return rows
 
 
 def expand(row: Row) -> Row:
@@ -252,8 +278,8 @@ def decode_rates(rows: list[Row]) -> dict[tuple[str, str, object], list[Row]]:
     rates: dict[tuple[str, str, object], list[Row]] = defaultdict(list)
     for row in rows:
         key = (
-            str(row.pop("provider")),
-            str(row.pop("upstream_id")),
+            text_value(row.pop("provider")),
+            text_value(row.pop("upstream_id")),
             row.pop("route_position", None),
         )
         row.pop("position")
@@ -268,7 +294,10 @@ def decode_offers(
     regional = decode_rates(offers.route_rates)
     routes: dict[Key, list[Row]] = defaultdict(list)
     for row in offers.routes:
-        provider, upstream = str(row.pop("provider")), str(row.pop("upstream_id"))
+        provider, upstream = (
+            text_value(row.pop("provider")),
+            text_value(row.pop("upstream_id")),
+        )
         position = row.pop("position")
         row["id"] = row.pop("route_id")
         tariff = row["tariff"]
@@ -277,7 +306,7 @@ def decode_offers(
         routes[provider, upstream].append(row)
     models_out = []
     for row in offers.listings:
-        provider, upstream = str(row["provider"]), str(row["upstream_id"])
+        provider, upstream = text_value(row["provider"]), text_value(row["upstream_id"])
         info = providers_by_id[provider]
         model_id = row.pop("model_id")
         assert isinstance(model_id, int)
@@ -321,25 +350,33 @@ def decode(
         for column in ("local_provider", "local_upstream_id", "digest"):
             row.pop(column)
         model = ModelMetadata.model_validate(expand(row))
-        model._source_url = str(url) if url is not None else None
+        model.source_url = text_value(url) if url is not None else None
         metadata[model.id] = model
-    by_id = {str(row["id"]): row for row in profiles}
+    by_id = {text_value(row["id"]): row for row in profiles}
     info = {
         key: ProviderInfo.model_validate(row)
         for key, row in by_id.items()
         if row.pop("position") is not None
     }
+    checks: dict[str, ProviderChecks] = {}
+    feeds = []
     for source in sources:
         source.pop("position")
-    return Catalog(
-        sources=[Source.model_validate(item) for item in sources],
+        saved = source.pop("provider_checks", None)
+        feed = Source.model_validate(source)
+        feeds.append(feed)
+        if saved:
+            checks[feed.name] = CHECKS.validate_python(saved)
+    notices_by_id = {}
+    for notice in removed:
+        replacement = ReplacementInfo.model_validate(notice)
+        notices_by_id[replacement.provider, replacement.upstream_id] = replacement
+    catalog = Catalog(
+        sources=feeds,
         provider_info=info,
         metadata=metadata,
         models=decode_offers(offers, by_id, canonical_ids),
-        removed_notices={
-            (str(n["provider"]), str(n["upstream_id"])): ReplacementInfo.model_validate(
-                n
-            )
-            for n in removed
-        },
+        removed_notices=notices_by_id,
     )
+    catalog.provider_checks.update(checks)
+    return catalog

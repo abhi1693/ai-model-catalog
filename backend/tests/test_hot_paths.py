@@ -1,11 +1,13 @@
 """Guard against repeated work as more clients and providers share a publication."""
 
 import asyncio
+import os
 from collections import Counter
 from decimal import Decimal
 from unittest.mock import patch
 from uuid import UUID
 
+import psycopg
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -17,6 +19,8 @@ from catalog.schemas.discovery import BrowseFilters, SortColumn
 from catalog.schemas.pricing import Correction
 from catalog.services import catalog_store, discovery
 from catalog.services.publication import Publication
+from catalog.services.shared_publication import policy, prepare
+from tests import startup
 from tests.postgres import corrections, execute
 from tests.test_changes import START, book, sample
 from tests.test_rich import Remote
@@ -58,28 +62,65 @@ def test_paging_and_filtering_share_one_stable_price_order_per_view(
     assert [m.upstream_id for m in index.catalog.models] == ["a", "b", "c", "d"]
 
 
+def listing_versions() -> dict[tuple[str, str], str]:
+    with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+        return {
+            (owner, key): version
+            for owner, key, version in db.execute(
+                "SELECT provider,upstream_id,xmin::text FROM public_listings"
+            )
+        }
+
+
 def test_refresh_reuses_unchanged_database_rows_but_reads_each_new_version(
     remote: Remote,
 ) -> None:
     data, _, state = remote
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
-        first = api.app.state.publication.raw
-        model = first.models[0]
-        client.portal.call(api.collect, api.app)
-        second = api.app.state.publication.raw
-        assert second is not first
-        assert second.models[0] is model
-        assert second.sources != first.sources
+        first = listing_versions()
+        assert ("alpha", "org/model") in first
+        checked = client.get("/v1/browse").json()["sources"]
+        startup.publish(client)
+        assert listing_versions() == first
+        assert client.get("/v1/browse").json()["sources"] != checked
         data["alpha"]["models"]["org/model"]["name"] = "New name"
         state["version"] = "next"
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
         latest = client.get("/v1/model?provider=alpha&upstream_id=org/model").json()
         assert latest["models"][0]["name"] == "New name"
+        assert listing_versions()["alpha", "org/model"] != first["alpha", "org/model"]
         execute("UPDATE providers SET icon_key='custom' WHERE id='alpha'")
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
         updated = client.get("/v1/model?provider=alpha&upstream_id=org/model").json()
         assert updated["models"][0]["provider_icon_key"] == "custom"
+
+
+def test_peer_refresh_reuses_unchanged_offers_across_missed_revisions(
+    remote: Remote,
+) -> None:
+    with TestClient(api.app) as client:
+        startup.publish(client)
+        assert client.portal
+        publish = catalog_store.publish
+        first = book(sample("1", "same"), sample("2", "changed"), sample(key="gone"))
+        client.portal.call(publish, first)
+        original = Catalog.model_validate_json(client.get("/v1/catalog.json").content)
+        before = listing_versions()
+        # Neither publication goes through this worker's refresh scheduler.
+        client.portal.call(publish, book(sample("3", "changed"), sample("1", "same")))
+        latest = book(
+            sample("4", "changed"), sample(key="new"), sample("1", "same"), stale=True
+        )
+        client.portal.call(publish, latest)
+        current = Catalog.model_validate_json(client.get("/v1/catalog.json").content)
+        assert current == Publication(latest, [], START).catalog
+        after = listing_versions()
+        assert after["alpha", "same"] == before["alpha", "same"]
+        assert after["alpha", "changed"] != before["alpha", "changed"]
+        assert ("alpha", "gone") not in after
+        assert original == Publication(first, [], START).catalog
 
 
 @pytest.mark.usefixtures("repeated_downloads")
@@ -89,11 +130,15 @@ def test_default_export_reuses_bytes_only_until_the_next_publication(
     from fastapi import Response
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         first = client.portal.call(api.get_catalog)
-        second = client.portal.call(api.get_catalog)
+        with patch.object(
+            Publication, "__init__", side_effect=AssertionError("rebuilt export")
+        ):
+            second = client.portal.call(api.get_catalog)
         assert isinstance(first, Response) and isinstance(second, Response)
-        assert first.body is second.body
+        assert first.body == second.body
         data = client.get("/v1/catalog.json").json()
         assert Catalog.model_validate_json(bytes(first.body)) == Catalog.model_validate(
             data
@@ -116,38 +161,34 @@ def test_default_export_reuses_bytes_only_until_the_next_publication(
 
 
 def test_comparison_and_mcp_detail_use_existing_identity_index(remote: Remote) -> None:
-    from collections.abc import Iterator
-
+    from catalog.services import search_index
     from tests.test_discovery import rpc
 
-    class CountReads(list[Offering]):
-        reads = 0
-
-        def __iter__(self) -> Iterator[Offering]:
-            self.reads += 1
-            return super().__iter__()
-
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
-        current = api.app.state.publication
-        view = current.view()
-        catalog_rows = CountReads(current.catalog.models)
-        visible_rows = CountReads(view.catalog.models)
-        current.catalog.models = catalog_rows
-        view.catalog.models = visible_rows
-        ids = ["alpha/org/model", "special/org/model"]
-        result = client.get("/v1/compare", params={"ids": ids}).json()
-        assert [m["provider"] for m in result["models"]] == ["alpha", "special"]
-        params = {"provider": "alpha", "upstream_id": "org/model"}
-        call = rpc(client, "tools/call", {"name": "get_model", "arguments": params})
-        assert (
-            Catalog.model_validate(call["structuredContent"]).models[0]
-            == Catalog.model_validate(result).models[0]
-        )
-        assert (catalog_rows.reads, visible_rows.reads) == (0, 0)
-        # Explicitly compared subscription IDs are still available.
-        ids[1] = "openai-codex/org/model"
-        other = client.get("/v1/compare", params={"ids": ids}).json()
-        assert other["models"][1]["provider"] == "openai-codex"
+        startup.publish(client)
+        with (
+            patch.object(
+                Publication, "__init__", side_effect=AssertionError("rebuilt catalog")
+            ),
+            patch.object(search_index, "by_id", wraps=search_index.by_id) as lookups,
+        ):
+            ids = ["alpha/org/model", "special/org/model"]
+            result = client.get("/v1/compare", params={"ids": ids}).json()
+            assert [m["provider"] for m in result["models"]] == ["alpha", "special"]
+            params = {"provider": "alpha", "upstream_id": "org/model"}
+            call = rpc(client, "tools/call", {"name": "get_model", "arguments": params})
+            assert (
+                Catalog.model_validate(call["structuredContent"]).models[0]
+                == Catalog.model_validate(result).models[0]
+            )
+            assert [call.args[1] for call in lookups.await_args_list] == [
+                [("alpha", "org/model"), ("special", "org/model")],
+                [("alpha", "org/model")],
+            ]
+            # Explicitly compared subscription IDs are still available.
+            ids[1] = "openai-codex/org/model"
+            other = client.get("/v1/compare", params={"ids": ids}).json()
+            assert other["models"][1]["provider"] == "openai-codex"
 
 
 @pytest.mark.anyio
@@ -190,20 +231,21 @@ async def test_history_search_supports_indexed_literal_substrings() -> None:
 def test_concurrent_readers_share_a_single_revision_rebuild(remote: Remote) -> None:
     async def burst() -> None:
         with (
-            patch.object(
-                api, "read_catalog", wraps=catalog_store.read_catalog
-            ) as rebuild,
+            patch.object(api, "prepare", wraps=prepare) as rebuild,
             patch.object(
                 api, "current_status", wraps=catalog_store.current_status
             ) as checks,
         ):
             served = await asyncio.gather(*(api.publication() for _ in range(24)))
             assert all(item is served[0] for item in served)
-            assert served[0].raw.provider_info["alpha"].icon_key == "instant"
+            assert (await served[0].model("alpha", "org/model")).provider_info[
+                "alpha"
+            ].icon_key == "instant"
             assert rebuild.await_count == 1
             assert checks.await_count == 1
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         execute("UPDATE providers SET icon_key='instant' WHERE id='alpha'")
         client.portal.call(burst)
@@ -213,6 +255,8 @@ def test_late_reader_observes_new_correction_despite_cancelled_peer(
     remote: Remote,
 ) -> None:
     async def run() -> None:
+        # Prime the reader after the independent worker publishes the baseline.
+        assert (await api.publication()).window.policy == policy([])
         read = asyncio.Event()
         resume = asyncio.Event()
 
@@ -254,11 +298,15 @@ def test_late_reader_observes_new_correction_despite_cancelled_peer(
             late = asyncio.create_task(api.publication())
             await asyncio.sleep(0)
             resume.set()
-            assert (await peer).rules == []
-            assert (await late).rules[0].reason == "Adjusted input price"
+            assert (await peer).window.policy == policy([])
+            updated = await late
+            assert updated.window.policy != policy([])
+            model = (await updated.model("alpha", "org/model")).models[0]
+            assert model.tariff and model.tariff.rates[0].price == Decimal("0.8")
             assert checks.await_count == 2
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         client.portal.call(run)
 
@@ -275,9 +323,10 @@ def test_failed_revision_check_fails_all_waiters_and_next_check_recovers(
                 isinstance(r, HTTPException) and r.status_code == 503 for r in results
             )
             assert checks.await_count == 1
-        assert (await api.publication()).catalog.models
+        assert (await api.publication()).window.listing_count > 0
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         client.portal.call(run)
 
@@ -333,13 +382,15 @@ def test_directory_reuses_only_the_verified_payload_and_isolates_merging(
     from catalog.sources.models_dev.directory import load_cached
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         original = client.portal.call(load_cached)
         assert original
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
         rechecked = client.portal.call(load_cached)
         assert rechecked and rechecked.checked_at > original.checked_at
-        assert rechecked.blocks["alpha"] is original.blocks["alpha"]
+        assert rechecked.blocks["alpha"] == original.blocks["alpha"]
+        assert rechecked.blocks["alpha"] is not original.blocks["alpha"]
         assert rechecked.blocks["alpha"].models[0].comparisons == []
         # Keep the receipt and timestamp but invalidate the actual database body.
         execute(

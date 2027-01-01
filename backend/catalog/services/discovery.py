@@ -12,6 +12,7 @@ from ..schemas.catalog import (
     Offering,
     ProviderInfo,
     ReplacementInfo,
+    Source,
     Status,
 )
 from ..schemas.discovery import (
@@ -99,7 +100,7 @@ def select(catalog: Catalog, models: list[Offering]) -> Catalog:
         key = model.canonical_id
         if key is not None and key in catalog.metadata:
             metadata[key] = catalog.metadata[key]
-    urls.update(item._source_url for item in metadata.values() if item._source_url)
+    urls.update(item.source_url for item in metadata.values() if item.source_url)
     info = {
         m.provider: catalog.provider_info[m.provider]
         for m in models
@@ -458,10 +459,16 @@ def browse(index: BrowseIndex, f: BrowseFilters) -> BrowsePage:
 
 def search(index: BrowseIndex, filters: SearchFilters) -> Page:
     rows, total = page_rows(index, filters)
+    return summaries(rows, total, index.catalog.sources, filters)
+
+
+def summaries(
+    rows: list[Offering], total: int, sources: list[Source], filters: SearchFilters
+) -> Page:
     return Page(
         total=total,
         has_more=filters.offset + filters.limit < total,
-        sources=index.catalog.sources,
+        sources=sources,
         results=[
             Summary(
                 provider=m.provider,

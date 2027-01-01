@@ -1,0 +1,137 @@
+.guide-request {
+  position: relative;
+  container-type: inline-size;
+  min-width: 0;
+  margin-block: 1.25rem;
+  border: 1px solid var(--ifm-toc-border-color);
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+
+.guide-toolbar {
+  display: flex;
+  align-items: center;
+  height: 2.75rem;
+  padding: 0 3.25rem 0 0.5rem;
+  border-bottom: 1px solid var(--ifm-toc-border-color);
+  background: var(--catalog-bg);
+}
+
+.guide-toolbar [role="tablist"] {
+  display: flex;
+  height: 100%;
+}
+
+.guide-toolbar :is([role="tab"], .api-choice) {
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 0.75rem;
+  font: 550 0.875rem/1.5 var(--ifm-font-family-base);
+  color: var(--catalog-muted);
+  cursor: pointer;
+}
+
+.guide-toolbar .api-choice {
+  height: 2.25rem;
+  gap: 0.25rem;
+}
+
+.guide-toolbar :is([role="tab"], .api-choice):hover {
+  color: var(--ifm-heading-color);
+  background: var(--ifm-menu-color-background-hover);
+}
+
+.guide-toolbar [role="tab"][aria-selected="true"] {
+  color: var(--ifm-color-primary);
+  box-shadow: inset 0 -2px currentColor;
+}
+
+.guide-toolbar button:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: -3px;
+}
+
+.guide-language {
+  display: none;
+}
+
+@container (max-width: 30rem) {
+  .guide-toolbar [role="tablist"],
+  .guide-more {
+    display: none;
+  }
+  .guide-language {
+    display: block;
+  }
+}
+
+/* Keep Docusaurus's copy action in the toolbar, clear of the command. */
+.theme-doc-markdown .guide-request .theme-code-block {
+  position: static;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  > div {
+    position: static;
+  }
+  pre {
+    margin: 0;
+    background: var(--catalog-bg) !important;
+    border-radius: 0;
+    code {
+      font-size: 0.8125rem;
+      line-height: 1.75;
+    }
+  }
+  pre + div {
+    top: 0.25rem;
+    right: 0.5rem;
+    opacity: 1;
+  }
+  pre + div button {
+    display: grid;
+    place-items: center;
+    opacity: 1;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: var(--catalog-muted);
+  }
+  pre + div button:is(:hover, :focus-visible) {
+    color: var(--ifm-color-primary);
+    background: var(--ifm-menu-color-background-active);
+  }
+}
+
+html[data-theme="dark"]
+  :is(.guide-request, .api-request)
+  .theme-code-block
+  .token {
+  &.function {
+    color: #91ceff !important;
+  }
+  &.string {
+    color: #9de0c4 !important;
+  }
+  &.parameter {
+    color: #b6c9e4 !important;
+    font-style: normal !important;
+  }
+}
+
+@container (max-width: 23rem) {
+  .theme-doc-markdown .guide-request .theme-code-block pre code {
+    font-size: 0.75rem;
+    padding-inline: 0.75rem;
+    .token.string {
+      display: inline-block;
+      max-width: 100%;
+      vertical-align: top;
+    }
+  }
+}

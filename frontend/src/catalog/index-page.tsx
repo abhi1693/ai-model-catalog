@@ -1,26 +1,39 @@
-import { getGetCatalogUrl } from "../api/catalog";
+import { browseOptions, browseRequest } from "./page-options";
+import {
+  browseCatalog,
+  getBrowseCatalogUrl,
+  getGetCatalogUrl,
+} from "../api/catalog";
 import { publicApiOrigin } from "../api/endpoints";
-import { ApiError } from "../api/request";
+import { ApiError, rateLimit } from "../api/request";
 import { notFound } from "next/navigation";
 import { modelPath } from "./format";
 import { CatalogLayout, LimitedPage, type Section } from "./layout";
 import { Browser } from "./browser";
-import { firstPage, origin } from "./site";
+import { firstPage, origin, serverOptions } from "./site";
 import { collection, Structured } from "./structured";
 
 export async function IndexPage({
   section,
+  query = new URLSearchParams(),
   provider = "",
 }: {
   section: Section;
+  query?: URLSearchParams;
   provider?: string;
 }) {
   const base = await origin();
   const api = publicApiOrigin(base);
   // The browser can retry while the backend starts. Respect explicit waits.
-  const initial = await firstPage(provider, section === "Deprecations").catch(
-    () => undefined,
-  );
+  const selection = browseOptions(query, provider, section === "Providers");
+  const params = browseRequest(selection, provider, section);
+  const initial = await (
+    getBrowseCatalogUrl(selection) ===
+      getBrowseCatalogUrl({ provider: provider || undefined }) ||
+    section === "Providers"
+      ? firstPage(provider, section === "Deprecations")
+      : browseCatalog(params, await serverOptions())
+  ).catch(rateLimit);
   if (initial instanceof ApiError)
     return (
       <LimitedPage
@@ -29,7 +42,7 @@ export async function IndexPage({
         seconds={initial.retryAfter}
       />
     );
-  if (provider && initial && !initial.models.length) notFound();
+  if (provider && initial && !initial.overview) notFound();
   return (
     <>
       {section === "Models" && !provider && (
@@ -65,7 +78,7 @@ export async function IndexPage({
         <Structured
           value={collection(
             provider
-              ? initial.models[0].provider_name + " models"
+              ? (initial.overview?.name ?? provider) + " models"
               : "Model deprecations",
             provider
               ? base + "/providers/" + encodeURIComponent(provider)
@@ -88,6 +101,7 @@ export async function IndexPage({
           section={section}
           initial={initial}
           key={section + provider}
+          selection={selection}
           selectedProvider={provider}
         />
       </CatalogLayout>

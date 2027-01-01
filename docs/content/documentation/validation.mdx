@@ -42,7 +42,7 @@ With a valid cached directory, the collector keeps it and marks it stale. Withou
 
 ## Publish a revision
 
-Each backend process assembles the results after the concurrent checks finish. It applies [eligible corrections](./corrections.mdx), evaluates scheduled rates and builds search and provider views as needed. The change log skips observations tied to stale sources. If the local history database is unavailable, other catalog reads can continue.
+One worker combines the checked listings with the rest of the published catalog in PostgreSQL. The catalog applies [eligible corrections](./corrections.mdx), evaluates scheduled rates and prepares a shared search index and provider downloads. Readers check the revision before serving a result. The change log skips observations tied to stale sources. If recording history fails, other catalog reads can continue while PostgreSQL remains available.
 
 A [provider file](/api-reference/downloads/get-provider-shard/) sorts listings by upstream ID and omits check times. The catalog publishes a **full SHA-256** for that file. This is separate from the short digest used when checking incoming directory files. An importer can distinguish a new source check from a change to the listing itself.
 

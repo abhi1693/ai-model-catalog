@@ -13,6 +13,7 @@ from catalog.schemas.pricing import Correction, Multiplier
 from catalog.sources import openrouter
 from catalog.sources.models_dev.parser import block
 from catalog.sources.models_dev.pricing import RichCost
+from tests import startup
 from tests.test_rich import Remote, provider
 
 TIME = "2027-01-28T07:30:00Z"
@@ -28,6 +29,7 @@ def example(cost: RichCost | None = None) -> Offering:
 @pytest.fixture
 def client(remote: Remote) -> Iterator[TestClient]:
     with TestClient(api.app, base_url="http://localhost:8100") as test:
+        startup.publish(test)
         yield test
 
 

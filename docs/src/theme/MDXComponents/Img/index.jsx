@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Image from "@theme-original/MDXComponents/Img";
+import thumbnails from "../../../thumbnails";
+import { useDialogOption } from "../../../useOption";
 import styles from "./styles.module.css";
 
 function Preview({ src, alt, onClose }) {
@@ -30,8 +32,26 @@ function Preview({ src, alt, onClose }) {
   );
 }
 
+function previewSources({ src, width }) {
+  // Docusaurus emits the hashed images at build time. The development
+  // server and external images still use their original URLs.
+  if (
+    process.env.NODE_ENV !== "production" ||
+    !/^\/.*assets\/images\/[^/]+\.png$/.test(src)
+  )
+    return;
+  const previews = thumbnails(src, width);
+  if (!previews.length) return;
+  return {
+    sizes: "(max-width: 31.5rem) calc(100vw - 2rem), 29.5rem",
+    srcSet: [...previews, { src, width }]
+      .map((image) => image.src + " " + image.width + "w")
+      .join(", "),
+  };
+}
+
 export default function Screenshot(props) {
-  const [open, setOpen] = useState(false);
+  const { open, trigger, show, close } = useDialogOption("image", props.alt);
   if (!props.alt) return <Image {...props} />;
   return (
     <>
@@ -40,17 +60,12 @@ export default function Screenshot(props) {
         aria-label={"Enlarge " + props.alt}
         aria-haspopup="dialog"
         className={styles.thumbnail}
-        onClick={() => setOpen(true)}
+        ref={trigger}
+        onClick={show}
       >
-        <Image {...props} />
+        <Image {...props} {...previewSources(props)} />
       </button>
-      {open && (
-        <Preview
-          src={props.src}
-          alt={props.alt}
-          onClose={() => setOpen(false)}
-        />
-      )}
+      {open && <Preview src={props.src} alt={props.alt} onClose={close} />}
     </>
   );
 }

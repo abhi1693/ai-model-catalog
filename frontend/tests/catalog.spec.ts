@@ -737,7 +737,7 @@ test("the table loads only the requested page with filtering and sorting on the 
   expect(urls).not.toContain(getGetCatalogUrl());
 });
 
-test("a browser search logs the API request ID without the search term", async ({
+test("browser requests retain the API request ID without console logging", async ({
   page,
 }) => {
   const term = "test-query-console-redaction";
@@ -759,17 +759,5 @@ test("a browser search logs the API request ID without the search term", async (
   const id = response.headers()["x-request-id"];
   expect(id).toMatch(/^[0-9a-f]{32}$/);
   await expect(page.getByText("No matching models")).toBeVisible();
-  const level = await page.locator("html").getAttribute("data-log-level");
-  if (level === "INFO" || level === "DEBUG") {
-    await expect
-      .poll(() =>
-        messages.some(
-          (message) => message.includes(id) && message.includes("browser"),
-        ),
-      )
-      .toBe(true);
-  } else {
-    expect(messages.join(" ")).not.toContain(id);
-  }
-  expect(messages.join(" ")).not.toContain(term);
+  expect(messages).toEqual([]);
 });

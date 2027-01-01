@@ -25,6 +25,9 @@ test("only image pricing waits while the identity and replacement notice remain 
     await route.continue();
   });
   await page.goto("/providers/openai");
+  await expect(
+    page.getByRole("link", { name: "Provider JSON" }),
+  ).toHaveAttribute("target", "_blank");
   await page.getByRole("searchbox").fill("gpt-image-2");
   const row = page.getByRole("row").filter({
     has: page.getByRole("button", { name: "gpt-image-2", exact: true }),
@@ -621,5 +624,34 @@ test("support chips match and use the available width before wrapping", async ({
         ),
       ).toBe(true);
     }
+  }
+});
+
+test("weight variants and resources stay readable and accessible on a narrow screen", async ({
+  page,
+}) => {
+  await page.goto("/models/cerebras/gpt-oss-120b");
+  const details = page.getByRole("region", { name: "Full specifications" });
+  for (const [name, path] of [
+    ["Hugging Face NVFP4", "weights/nvfp4"],
+    ["Hugging Face MXFP8", "weights/mxfp8"],
+    ["Announcement", "news"],
+    ["Model card", "card"],
+  ]) {
+    const link = details.getByRole("link", { name, exact: true });
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("href", "https://example.org/" + path);
+    await link.focus();
+    await expect(link).toBeFocused();
+  }
+  for (const width of [1280, 1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 780 });
+    const bounds = await details
+      .getByRole("link", { name: "Model card" })
+      .boundingBox();
+    expect(bounds?.height).toBeGreaterThanOrEqual(32);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
   }
 });

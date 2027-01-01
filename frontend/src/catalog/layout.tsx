@@ -80,18 +80,27 @@ export function CatalogLayout({
           <>
             <a
               href={docsUrl(site)}
+              target="_blank"
+              rel="noreferrer"
               aria-label="Catalog docs"
               title="Catalog docs"
             >
               <BookOpen size={17} />
               <span>Docs</span>
             </a>
-            <a href={apiOrigin + getGetCatalogUrl()} aria-label="Catalog JSON">
+            <a
+              href={apiOrigin + getGetCatalogUrl()}
+              aria-label="Catalog JSON"
+              target="_blank"
+              rel="noreferrer"
+            >
               <Braces size={17} />
               <span>JSON</span>
             </a>
             <a
               href="https://github.com/abhi1693/ai-model-catalog"
+              target="_blank"
+              rel="noreferrer"
               aria-label="GitHub"
             >
               <span className="logo github" />

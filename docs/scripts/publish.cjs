@@ -1,6 +1,15 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { load } = require("cheerio");
+const sharp = require("sharp");
+const thumbnails = require("../src/thumbnails");
+const { compileSheet } = require("beasties/compiler");
+const {
+  collectPrograms,
+  renderCriticalCss,
+  scanHtml,
+} = require("beasties/runtime");
+const { createHash } = require("node:crypto");
 const Turndown = require("turndown");
 const { tables } = require("turndown-plugin-gfm");
 
@@ -32,14 +41,13 @@ function prepareCode($) {
       .join("\n");
     $(pre).empty().append($("<code>").addClass(language).text(code));
   });
-  $("[role=tablist]").each((_, list) => {
+  $(".guide-toolbar").each((_, list) => {
     const names = $(list)
       .find("[role=tab]")
       .map((_, tab) => $(tab).text())
       .get();
     $(list)
-      .next()
-      .children("[role=tabpanel]")
+      .siblings("[role=tabpanel]")
       .each((i, panel) => {
         $(panel).prepend($("<h3>").text(names[i]));
       });
@@ -146,7 +154,89 @@ function indexEntry({ title, link, operation }) {
   return "- [" + title + "](" + link + ")" + endpoint;
 }
 
-function publish() {
+function inlineStyles(base) {
+  // Docusaurus keeps the first page's head during client navigation. Match
+  // the complete set of published pages and keep one cacheable remainder
+  // for dynamic controls. Never include the same rules in both downloads.
+  const pages = new Map(
+    fs.globSync("**/*.html", { cwd: build }).map((file) => {
+      const target = path.join(build, file);
+      return [target, fs.readFileSync(target, "utf8")];
+    }),
+  );
+  const directory = path.join(build, "assets/css");
+  for (const name of fs
+    .readdirSync(directory)
+    .filter((name) => name.endsWith(".css"))) {
+    const href = base.pathname + "assets/css/" + name;
+    const tag = '<link rel="stylesheet" href="' + href + '">';
+    if (![...pages.values()].some((html) => html.includes(tag))) continue;
+    const sheet = compileSheet(
+      fs.readFileSync(path.join(directory, name), "utf8"),
+      {
+        href,
+        allowRules: [
+          // Keep the search input in place. Results and dropdowns can wait.
+          /data-theme|cookie-|analytics-|navbar|\.menu|\.search(?:BarContainer|Icon|Input|Hint)/,
+          // Docusaurus mounts code controls after hydration. Keep them
+          // positioned over the example even on a slow connection.
+          /\.buttonGroup|\.copyButton|\.wordWrapButton/,
+        ],
+      },
+    );
+    const tokens = scanHtml(
+      [...pages.values()].join("\n"),
+      collectPrograms([sheet]),
+    );
+    const { css, inverseCss } = renderCriticalCss(sheet, tokens, {
+      inlineFonts: true,
+      inverse: true,
+    });
+    let replacement = "<style>" + css + "</style>";
+    if (inverseCss) {
+      const suffix = createHash("sha256")
+        .update(inverseCss)
+        .digest("hex")
+        .slice(0, 16);
+      const file = "interactive." + suffix + ".css";
+      fs.writeFileSync(path.join(directory, file), inverseCss);
+      const link =
+        '<link rel="stylesheet" href="' +
+        base.pathname +
+        "assets/css/" +
+        file +
+        '"';
+      replacement +=
+        link +
+        ' media="print" onload="this.media=\'all\'"><noscript>' +
+        link +
+        "></noscript>";
+    }
+    for (const [file, html] of pages)
+      pages.set(
+        file,
+        html.replace(tag, () => replacement),
+      );
+  }
+  for (const [file, html] of pages) fs.writeFileSync(file, html);
+}
+
+async function buildThumbnails() {
+  for (const name of fs.globSync("assets/images/*.png", { cwd: build })) {
+    const file = path.join(build, name);
+    const image = sharp(file);
+    const { width } = await image.metadata();
+    for (const preview of thumbnails(file, width)) {
+      await image
+        .clone()
+        .resize(preview.width)
+        .webp({ quality: 92, smartSubsample: true })
+        .toFile(preview.src);
+    }
+  }
+}
+
+async function publish() {
   const root = load(fs.readFileSync(path.join(build, "index.html")));
   const base = new URL(root('link[rel="canonical"]').attr("href"));
   const sitemap = load(fs.readFileSync(path.join(build, "sitemap.xml")), {
@@ -203,7 +293,11 @@ function publish() {
       .map((page) => page.text + "\nSource: " + page.url)
       .join("\n\n---\n\n"),
   );
-  write("ai-catalog.json", JSON.stringify(catalog(base), null, 2));
+  inlineStyles(base);
+  await buildThumbnails();
+  const manifest = JSON.stringify(catalog(base), null, 2);
+  write("ard.json", manifest);
+  write("ai-catalog.json", manifest);
   write(
     "robots.txt",
     "User-agent: *\nAllow: " +
@@ -213,4 +307,7 @@ function publish() {
   );
 }
 
-publish();
+publish().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -14,6 +14,8 @@ type FooterProps = {
 
 export function SiteFooter({ docsRoot, site, container, logo }: FooterProps) {
   const links = policyLinks(docsRoot, site);
+  const docsLink =
+    site === "catalog" ? { target: "_blank", rel: "noreferrer" } : {};
   const { settings, prompt } = useAnalyticsConsent({
     container,
     site,
@@ -32,10 +34,22 @@ export function SiteFooter({ docsRoot, site, container, logo }: FooterProps) {
         </div>
         <div>
           <h2>Resources</h2>
-          <a href={docsRoot}>Quick Start</a>
-          <a href={docsRoot + "api-reference/"}>API Reference</a>
-          <a href={docsRoot + "agents/"}>Agents and MCP</a>
-          <a href="https://github.com/abhi1693/ai-model-catalog">GitHub</a>
+          <a href={docsRoot} {...docsLink}>
+            Quick Start
+          </a>
+          <a href={docsRoot + "api-reference/"} {...docsLink}>
+            API Reference
+          </a>
+          <a href={docsRoot + "agents/"} {...docsLink}>
+            Agents and MCP
+          </a>
+          <a
+            href="https://github.com/abhi1693/ai-model-catalog"
+            target="_blank"
+            rel="noreferrer"
+          >
+            GitHub
+          </a>
         </div>
         <div>
           <h2>Legal</h2>

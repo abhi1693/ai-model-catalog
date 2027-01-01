@@ -6,9 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from catalog.api import app
+from tests import startup
 from tests.market import market
 from tests.postgres import corrections
-from tests.startup import wait_for_refresh
 from tests.test_rich import Remote
 
 
@@ -44,10 +44,18 @@ async def test_restart_serves_committed_history_while_upstreams_are_blocked(
         transport=httpx.ASGITransport(app=app), base_url="http://localhost"
     ) as client:
         async with api.lifespan(app):
+            await startup.synchronize()
             original = await client.get("/v1/browse")
             history = await client.get("/v1/changes?compact=true")
             assert original.status_code == history.status_code == 200
-        monkeypatch.setattr(api, "transport", httpx.MockTransport(slow_source))
+        from tests.postgres import execute
+
+        await asyncio.to_thread(
+            execute,
+            "UPDATE sync_schedules SET next_run_at=now() WHERE target='@directory'",
+        )
+        monkeypatch.setattr(startup, "transport", httpx.MockTransport(slow_source))
+        job = asyncio.create_task(startup.synchronize(automatic=True))
         async with asyncio.timeout(5), api.lifespan(app):
             await started.wait()
             assert (await client.get("/readyz")).status_code == 200
@@ -56,6 +64,10 @@ async def test_restart_serves_committed_history_while_upstreams_are_blocked(
             ).json() == history.json()
             assert (await client.get("/v1/browse")).json() == original.json()
             assert not stopped.is_set()
+        assert not stopped.is_set()
+        job.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await job
         assert stopped.is_set()
         assert set(cancellations) == {1}
 
@@ -63,8 +75,6 @@ async def test_restart_serves_committed_history_while_upstreams_are_blocked(
 def test_browser_reads_never_start_an_upstream_refresh(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-
-    from catalog.api import application as api
 
     requests = []
 
@@ -76,8 +86,9 @@ def test_browser_reads_never_start_an_upstream_refresh(
             )
         return httpx.Response(503)
 
-    monkeypatch.setattr(api, "transport", httpx.MockTransport(collect))
+    monkeypatch.setattr(startup, "transport", httpx.MockTransport(collect))
     with TestClient(app, base_url="http://localhost:8100") as client:
+        startup.publish(client)
         after_startup = requests.copy()
         assert after_startup
         for path in (
@@ -94,8 +105,6 @@ def test_browser_reads_never_start_an_upstream_refresh(
 def test_public_snapshots_and_provider_isolation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-
-    from catalog.api import application as api
 
     def handle(request: httpx.Request) -> httpx.Response:
         if extra := market(str(request.url)):
@@ -156,8 +165,11 @@ def test_public_snapshots_and_provider_isolation(
             },
         )
 
-    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle), raising=False)
+    monkeypatch.setattr(
+        startup, "transport", httpx.MockTransport(handle), raising=False
+    )
     with TestClient(app) as client:
+        startup.publish(client)
         response = client.get("/v1/catalog.json")
         assert response.status_code == 200
         payload = response.json()
@@ -231,12 +243,12 @@ def test_public_snapshots_and_provider_isolation(
         }
 
     monkeypatch.setattr(
-        api,
+        startup,
         "transport",
         httpx.MockTransport(lambda r: httpx.Response(200, json={"data": []})),
     )
     with TestClient(app) as client:
-        wait_for_refresh(client)
+        startup.publish(client)
         fallback = client.get("/v1/catalog.json").json()
         assert fallback["models"] == payload["models"]
         assert all(source["stale"] for source in fallback["sources"])
@@ -248,8 +260,6 @@ def test_public_snapshots_and_provider_isolation(
 def test_documented_price_correction_is_scoped_and_auditable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-
-    from catalog.api import application as api
 
     rule = {
         "provider": "cerebras",
@@ -286,8 +296,9 @@ def test_documented_price_correction_is_scoped_and_auditable(
             200, json={"openai": {"name": "OpenAI", "models": {"shared": listing}}}
         )
 
-    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
+    monkeypatch.setattr(startup, "transport", httpx.MockTransport(handle))
     with TestClient(app) as client:
+        startup.publish(client)
         model = client.get("/v1/providers/cerebras.json").json()["models"][0]
         assert model["prices"] is not None
         assert (
@@ -302,14 +313,14 @@ def test_documented_price_correction_is_scoped_and_auditable(
 
     listing["pricing"] = {"prompt": "0.000001", "completion": "0.000002"}
     with TestClient(app) as client:
-        wait_for_refresh(client)
+        startup.publish(client)
         model = client.get("/v1/providers/cerebras.json").json()["models"][0]
         assert Decimal(model["prices"]["output"]) == 2
         assert model["price_review"] is None
 
     corrections({**rule, "mode": "replace", "expires": "2026-01-11"})
     with TestClient(app) as client:
-        wait_for_refresh(client)
+        startup.publish(client)
         model = client.get("/v1/providers/cerebras.json").json()["models"][0]
         assert Decimal(model["prices"]["output"]) == 2
         assert model["price_review"] is None
@@ -318,8 +329,6 @@ def test_documented_price_correction_is_scoped_and_auditable(
 def test_openrouter_expiration_and_variable_token_pricing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-
-    from catalog.api import application as api
 
     def handle(request: httpx.Request) -> httpx.Response:
         if request.url.host != "openrouter.ai":
@@ -354,8 +363,9 @@ def test_openrouter_expiration_and_variable_token_pricing(
             },
         )
 
-    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
+    monkeypatch.setattr(startup, "transport", httpx.MockTransport(handle))
     with TestClient(app) as client:
+        startup.publish(client)
         response = client.get("/v1/providers/openrouter.json")
         assert response.status_code == 200
         first, auto = response.json()["models"]
@@ -371,8 +381,6 @@ def test_openrouter_expiration_and_variable_token_pricing(
 def test_deprecation_notice_only_attaches_to_exact_offering(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-
-    from catalog.api import application as api
 
     def handle(request: httpx.Request) -> httpx.Response:
         if request.url.host == "developers.openai.com":
@@ -400,8 +408,9 @@ def test_deprecation_notice_only_attaches_to_exact_offering(
             )
         return httpx.Response(503)
 
-    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
+    monkeypatch.setattr(startup, "transport", httpx.MockTransport(handle))
     with TestClient(app) as client:
+        startup.publish(client)
         results = client.get("/v1/deprecations.json").json()["models"]
         assert [i["upstream_id"] for i in results] == ["old", "old-snapshot"]
         for item in results:

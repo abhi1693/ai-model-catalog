@@ -7,16 +7,27 @@ description: "Filter by provider, capabilities, modalities, parameters and conte
 
 import { CatalogLink } from "@site/src/server";
 import ServerCode from "@site/src/ServerCode";
+import Screenshot from "@theme/MDXComponents/Img";
+import search from "./images/search.png";
 
 Open <CatalogLink>Models</CatalogLink> and search for `inkling`. Each row describes one model on one host. Check the **Provider** column before copying an ID or quoting a price.
 
-![An Inkling search showing the Cerebras listing and its input and output prices](./images/search.png)
+<Screenshot
+  src={search}
+  alt="An Inkling search showing the Cerebras listing and its input and output prices"
+  width={1054}
+  height={286}
+  loading="eager"
+  fetchPriority="high"
+/>
 
 ## Narrow the results
 
 1. Open **All providers** and type `Cerebras`. Select the matching provider.
 2. Open **Capabilities** and select **Tools** and **Vision**. Each result must support both.
 3. Use **Filters** to narrow the list by input or output format, minimum context, model type, protocol or supported parameters.
+
+Copy the page URL to share a search, filters, sort order or comparison. Use Back and Forward to revisit earlier selections. Search terms and selected IDs appear in the address, so keep private text out of the search box. The canonical link points to the underlying catalog, provider or model page without these options.
 
 ## Browse a provider
 
@@ -34,7 +45,7 @@ Select the **model name** for a quick view. Select **Full specs** there, or the 
 
 The pair `provider` and `upstream_id` identifies the listing. A `canonical_id` links offerings to the same underlying model. Prices, token limits and API support can differ across those offerings.
 
-In **Model details**, check **Source** for the listing link and the time the catalog last checked it. If the canonical ID differs from the model ID, you can copy it here. **Capabilities** and **Parameters** list the supported features and exact parameter names below the details.
+In **Model details**, check **Source** for the listing link and the time the catalog last checked it. If the canonical ID differs from the model ID, you can copy it here. When a lab publishes multiple weight variants, choose a precision such as **NVFP4** beside the host name. **Resources** links to available model cards, papers and announcements. **Capabilities** and **Parameters** list the supported features and exact parameter names below the details.
 
 ## Compare listings
 

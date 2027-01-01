@@ -1,6 +1,5 @@
 import localFont from "next/font/local";
 import Image from "next/image";
-import { consoleSettings } from "../api/console";
 import { publicApiOrigin } from "../api/endpoints";
 import { SiteFooter } from "../catalog/footer/site-footer";
 import { docsUrl, origin } from "../catalog/site";
@@ -21,18 +20,15 @@ export const metadata = {
 export default async function Layout({ children }: { children: ReactNode }) {
   const site = await origin();
   const api = publicApiOrigin(site);
-  const { logLevel, logFormat } = consoleSettings();
   const docs = docsUrl(site);
   const container = process.env.CATALOG_GTM_ID;
   return (
-    <html
-      lang="en"
-      className={inter.variable}
-      data-api-origin={api}
-      data-log-level={logLevel}
-      data-log-format={logFormat}
-    >
+    <html lang="en" className={inter.variable} data-api-origin={api}>
       <head>
+        {api !== site && (
+          <link rel="preconnect" href={api} crossOrigin="anonymous" />
+        )}
+        <link rel="ard" href="/.well-known/ard.json" />
         <link rel="help" href={docs} />
         <link
           rel="service-desc"

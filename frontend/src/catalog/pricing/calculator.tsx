@@ -1,6 +1,8 @@
 "use client";
 
 import { lazy, Suspense, useId, useRef, useState } from "react";
+import { useWorkloadOptions } from "./use-workload-options";
+import { useToggle } from "../use-page-options";
 import { nextPriceCheck } from "./expiry";
 import { useHydrated } from "../../ui/atoms/use-hydrated";
 import { Calculator, ChevronDown } from "lucide-react";
@@ -132,18 +134,27 @@ export function WorkloadEditor({
     upstream_id: models[0].upstream_id,
   };
   const endpoint = api && new URL(getEstimateCostUrl(listing), api);
+  const fields = usageFields(models);
   const { inputs, extra, defaults, durations, dimensions, explicit, perSong } =
-    usageFields(models);
-  const [usage, setUsage] = useState<Usage>(defaults);
-  const [routes, setRoutes] = useState<Record<string, string>>({});
+    fields;
+  const [options, select] = useWorkloadOptions(models, fields);
+  const { routes, expanded: showMore } = options;
+  const [draft, setDraft] = useState<Usage>(defaults);
+  const usage = { ...draft, ...options.values };
   const interactive = useHydrated();
-  const [showMore, setMore] = useState<boolean>();
   const advanced = useRef<HTMLFieldSetElement>(null);
-  const [submitted, setSubmitted] = useState(false);
+  const [submitted, setSubmitted] = useState<typeof options>();
   const id = useId();
   function set<K extends keyof Usage>(name: K, value: Usage[K]) {
-    setSubmitted(false);
-    setUsage({ ...usage, [name]: value });
+    setSubmitted(undefined);
+    if (
+      name === "at" ||
+      name === "requests" ||
+      inputs.some(([field]) => field === name) ||
+      extra.some(([field]) => field === name)
+    )
+      setDraft({ ...draft, [name]: value });
+    else select({ ...options, values: { ...options.values, [name]: value } });
   }
   function quantity(name: Numeric, title: string) {
     const measure = name.endsWith("_seconds") || name.endsWith("megapixels");
@@ -175,7 +186,7 @@ export function WorkloadEditor({
       action={endpoint ? endpoint.origin + endpoint.pathname : undefined}
       onSubmit={(event) => {
         event.preventDefault();
-        setSubmitted(true);
+        setSubmitted(options);
       }}
       aria-label="Usage per request"
     >
@@ -190,7 +201,7 @@ export function WorkloadEditor({
         </p>
       )}
       <div className="usage-fields">
-        {models.map((m) => {
+        {models.map((m, index) => {
           if (!m.routes?.length) return null;
           const hasDefault = !!(m.tariff || m.prices);
           return (
@@ -199,7 +210,7 @@ export function WorkloadEditor({
               key={key(m)}
               label={models.length === 1 ? "Route" : m.name + " route"}
               name="route"
-              value={routes[key(m)] ?? ""}
+              value={routes[index] ?? ""}
               requiredMessage={hasDefault ? undefined : "Select a route."}
               options={[
                 ["", hasDefault ? "Default" : "Select a route"],
@@ -209,8 +220,10 @@ export function WorkloadEditor({
                 ]),
               ]}
               choose={(route) => {
-                setSubmitted(false);
-                setRoutes({ ...routes, [key(m)]: route });
+                setSubmitted(undefined);
+                const next = [...routes];
+                next[index] = route;
+                select({ ...options, routes: next });
               }}
             />
           );
@@ -291,7 +304,7 @@ export function WorkloadEditor({
                 "input:invalid",
               );
             if (invalid) invalid.reportValidity();
-            else setMore(!showMore);
+            else select({ ...options, expanded: !showMore });
           }}
         >
           {extra.length ? "Cache and usage" : "Execution time"}{" "}
@@ -359,33 +372,35 @@ export function WorkloadEditor({
       ) : (
         form
       )}
-      {submitted && (
-        <section
-          className="cost-results"
-          aria-label="Cost breakdown"
-          aria-live="polite"
-        >
-          {models.map((m) => (
-            <Breakdown
-              key={key(m)}
-              model={m}
-              compare={models.length > 1}
-              params={{
-                ...usage,
-                provider: m.provider,
-                upstream_id: m.upstream_id,
-                route: routes[key(m)] || undefined,
-              }}
-            />
-          ))}
-        </section>
-      )}
+      {submitted &&
+        submitted.values === options.values &&
+        submitted.routes === options.routes && (
+          <section
+            className="cost-results"
+            aria-label="Cost breakdown"
+            aria-live="polite"
+          >
+            {models.map((m, index) => (
+              <Breakdown
+                key={key(m)}
+                model={m}
+                compare={models.length > 1}
+                params={{
+                  ...usage,
+                  provider: m.provider,
+                  upstream_id: m.upstream_id,
+                  route: routes[index] || undefined,
+                }}
+              />
+            ))}
+          </section>
+        )}
     </>
   );
 }
 
 export function CostCalculator({ models }: { models: Offering[] }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useToggle("estimate");
   const id = useId();
   if (
     !models.some((m) => m.access !== "oauth_plan" && (m.prices || m.has_rates))

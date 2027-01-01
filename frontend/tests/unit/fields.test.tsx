@@ -130,3 +130,28 @@ void test("form errors identify the visible field and clearing search restores f
   assert.equal(document.activeElement, screen.getByRole("searchbox"));
   assert.deepEqual(changes, [""]);
 });
+
+void test("a form can submit exact UTC seconds without exposing a browser date picker", () => {
+  const times: (string | undefined)[] = [];
+  const view = render(
+    <form>
+      <DateTimeField
+        name="since"
+        label="Since (UTC)"
+        seconds
+        onChange={(value) => times.push(value)}
+      />
+    </form>,
+  );
+  const field = screen.getByRole("textbox", { name: "Since (UTC)" });
+  const form = view.container.querySelector("form");
+  assert.ok(form);
+  fireEvent.change(field, { target: { value: "2028-02-29 12:23:03.12" } });
+  assert.equal(times.at(-1), "2028-02-29T12:23:03.12Z");
+  assert.equal(new window.FormData(form).get("since"), times.at(-1));
+  fireEvent.change(field, { target: { value: "2028-02-29 12:23:65" } });
+  assert.equal(times.at(-1), undefined);
+  assert.equal(form.checkValidity(), false);
+  fireEvent.change(field, { target: { value: "" } });
+  assert.equal(form.checkValidity(), true);
+});

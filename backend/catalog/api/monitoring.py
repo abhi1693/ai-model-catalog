@@ -21,8 +21,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ..console import correlate, elapsed_ms, log
 from ..services.http_telemetry import Attributes
+from ..telemetry import Telemetry
 from .client_ip import request_client
-from .telemetry import Telemetry
 
 TRACE_CONTEXT = TraceContextTextMapPropagator()
 METHODS = {method.value for method in HttpRequestMethodValues}

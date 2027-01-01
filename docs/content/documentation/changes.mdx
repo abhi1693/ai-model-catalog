@@ -9,13 +9,13 @@ description: "Compare prices over time, follow model and provider updates in an 
 import ServerCode from "@site/src/ServerCode";
 import { CatalogLink } from "@site/src/server";
 
-Open <CatalogLink path="/changes">Changes</CatalogLink> to see what changed between catalog refreshes. Each row groups updates to one listing in one refresh. Times are in UTC and show when the catalog observed the change. A provider may have published it earlier.
+Open <CatalogLink path="/changes">Changes</CatalogLink> to see updates grouped by UTC date. Each row shows what changed for one listing in a single refresh and when the catalog observed it. A provider may have published the change earlier.
 
 ## Follow a provider
 
 1. Choose a provider and **Pricing**, or open <CatalogLink path="/changes?provider=cerebras&kind=price">Cerebras price changes</CatalogLink>.
 2. Search by model name or ID to narrow the results. Copy the page URL to share those filters.
-3. Select a model name to inspect its current specification. Use **Older changes** to look back further in the feed.
+3. Select a model name to inspect its current specification. Use **Older changes** to look back further in the feed. The page URL keeps your place. Back and Forward restore the previous filters and page.
 
 | Filter                 | What it tells you                                                                                                                      |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -32,7 +32,7 @@ The first [refresh](./freshness.mdx) establishes a baseline. An empty feed can m
 
 Open a listing’s **Full specs** and select **Price history**. Compare **Previous** and **New** for the same billing unit. For a route update, check which route and charges changed. A price change can coincide with a smaller context window or a change in supported inputs. Those details appear below the rates.
 
-When pricing moves between the default listing and a single route, **Rates unchanged** means the published amounts stayed the same. Select the named route in **Estimate cost** if the listing now requires one. **Rates changed** shows the charges that changed during the move.
+When pricing moves between the default listing and a single route, **Rates unchanged** means the published amounts stayed the same. Select the named route in **Estimate cost** if the listing now requires one. **Rates changed** shows the charges that changed during the move. Consecutive route updates with identical charges share one rate summary. A combined **Price and listing source** row means both sources changed together.
 
 ![A price history entry with lower input, cache read and output rates alongside reduced context and output limits](./images/price-history.png)
 

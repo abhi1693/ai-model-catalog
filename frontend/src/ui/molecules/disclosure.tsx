@@ -6,11 +6,15 @@ export function Disclosure({
   group,
   title,
   defer = false,
+  expanded,
+  onExpandedChange,
   children,
 }: {
   group: string;
   title: ReactNode;
   defer?: boolean;
+  expanded?: boolean;
+  onExpandedChange?: (open: boolean) => void;
   children: ReactNode | ((open: boolean) => ReactNode);
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
@@ -24,11 +28,25 @@ export function Disclosure({
       suppressHydrationWarning
       name={group}
       ref={ref}
-      onToggle={(event) =>
-        setState(event.currentTarget.open ? "open" : "closed")
-      }
+      open={expanded}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        setState(next ? "open" : "closed");
+        if (next !== expanded) onExpandedChange?.(next);
+      }}
     >
-      <summary role="button" aria-expanded={open}>
+      <summary
+        role="button"
+        aria-expanded={open}
+        onClick={
+          onExpandedChange
+            ? (event) => {
+                event.preventDefault();
+                onExpandedChange(!expanded);
+              }
+            : undefined
+        }
+      >
         {title}
       </summary>
       {/* Serve the fallback without scripts, then mount the editor at first use.

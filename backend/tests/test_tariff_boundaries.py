@@ -23,6 +23,7 @@ from catalog.services.evidence import compare, richer
 from catalog.services.merge import enrich
 from catalog.services.schedule import schedule
 from catalog.services.tariffs import token_prices
+from catalog.sources.amounts import per_million
 from catalog.sources.listings import ListingFields, decimal, listing, tokens
 from tests.test_estimates import quote
 
@@ -86,6 +87,39 @@ def test_duplicate_charges_and_empty_validity_windows_are_rejected() -> None:
         decimal("NaN")
     with pytest.raises(ValueError, match="Invalid model ID"):
         listing("alpha", "Alpha", URL, "org/../other", rates)
+
+
+class PriceLabel:
+    def __str__(self) -> str:
+        return "0.02"
+
+
+@pytest.mark.parametrize(
+    "value", [PriceLabel(), True, None, -1, "invalid", float("nan")]
+)
+def test_non_numeric_and_invalid_prices_cannot_enter_tariffs(value: object) -> None:
+    with pytest.raises(ValueError):
+        decimal(value)
+    with pytest.raises(ValueError):
+        per_million(value)
+    with pytest.raises(ValueError):
+        Multiplier(when=BATCH, factor={"text": {"input": value}})
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (0, "0"),
+        (0.1, "0.1"),
+        ("0.000000000000123456789", "0.000000000000123456789"),
+        (Decimal("1.2500"), "1.2500"),
+    ],
+)
+def test_price_inputs_preserve_decimal_precision(raw: object, expected: str) -> None:
+    assert decimal(raw).as_tuple() == Decimal(expected).as_tuple()
+    assert per_million(raw) == Decimal(expected) * 1_000_000
+    factors: dict[str, object] = {"text": {"input": raw}}
+    assert Multiplier(when=BATCH, factor=factors).factor == factors
 
 
 def test_effective_dates_are_half_open_for_display_and_estimates() -> None:

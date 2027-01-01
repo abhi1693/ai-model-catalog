@@ -1,0 +1,34 @@
+.plan-price {
+  color: var(--accent);
+  font-weight: 550;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.metric-rates {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  vertical-align: top;
+}
+.metric-rates > span {
+  display: flex;
+  gap: 4px 6px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.metric-rates small {
+  font-size: 11px;
+  margin: 0;
+  color: #626473;
+}
+@media (max-width: 1160px) {
+  .metric-rates > span {
+    flex-direction: column;
+    gap: 0;
+  }
+}
+@media (max-width: 740px) {
+  .metric-rates small {
+    font-size: 10.5px;
+  }
+}

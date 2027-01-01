@@ -197,6 +197,7 @@ def assemble(
     extras: dict[tuple[str, str], Offering] = {}
     for directory in directories:
         catalog.sources.extend(directory.sources)
+        catalog.provider_checks.update(directory.provider_checks)
         for key, info in directory.provider_info.items():
             catalog.provider_info.setdefault(key, info)
         for key, metadata in directory.metadata.items():
@@ -243,27 +244,7 @@ def assemble(
 
     fill_tariffs(catalog, registry, direct, supplements)
 
-    # Index once for all reference feeds. A price book can corroborate an
-    # existing tariff, but cannot create a listing, supply charges or select a route.
-    offered = {
-        (m.provider, m.upstream_id): i
-        for i, m in enumerate(catalog.models)
-        if m.prices and m.access == "api"
-    }
-    for source, book in comparisons:
-        catalog.sources.append(source)
-        if not book:
-            continue
-        for reference in book.entries:
-            position = offered.get((reference.provider, reference.upstream_id))
-            if position is None:
-                continue
-            model = catalog.models[position]
-            assert model.prices is not None
-            check = compare(model.prices, reference.rates, source.url)
-            catalog.models[position] = model.model_copy(
-                update={"comparisons": [*model.comparisons, check]}
-            )
+    apply_references(catalog, comparisons)
 
     # Keep page boundaries stable even when upstream JSON object order changes.
     priority = {key: index for index, key in enumerate(registry.provider_order)}
@@ -308,3 +289,29 @@ def apply_notices(
             model.notice_retained = notice.retained
             model.notice_last_seen = notice.last_seen
             model.status = notice.status
+
+
+def apply_references(
+    catalog: Catalog, comparisons: Sequence[tuple[Source, ReferenceBook | None]]
+) -> None:
+    # Index once for all reference feeds. A price book can corroborate an
+    # existing tariff, but cannot create a listing, supply charges or select a route.
+    offered = {
+        (m.provider, m.upstream_id): i
+        for i, m in enumerate(catalog.models)
+        if m.prices and m.access == "api"
+    }
+    for source, book in comparisons:
+        catalog.sources.append(source)
+        if not book:
+            continue
+        for reference in book.entries:
+            position = offered.get((reference.provider, reference.upstream_id))
+            if position is None:
+                continue
+            model = catalog.models[position]
+            assert model.prices is not None
+            check = compare(model.prices, reference.rates, source.url)
+            catalog.models[position] = model.model_copy(
+                update={"comparisons": [*model.comparisons, check]}
+            )

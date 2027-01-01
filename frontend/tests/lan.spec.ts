@@ -17,6 +17,13 @@ test("the app and agent index link directly to the documentation on the LAN", as
     await page.goto(path);
     const link = page.getByRole("link", { name: "Catalog docs", exact: true });
     await expect(link).toHaveAttribute("href", docs.href);
+    for (const name of ["Catalog docs", "Catalog JSON", "GitHub"]) {
+      const action = page
+        .locator("header")
+        .getByRole("link", { name, exact: true });
+      await expect(action).toHaveAttribute("target", "_blank");
+      await expect(action).toHaveAttribute("rel", /noopener|noreferrer/);
+    }
     await expect(page.locator('link[rel="help"]')).toHaveAttribute(
       "href",
       docs.href,
@@ -53,11 +60,11 @@ test("model pages negotiate Markdown without changing normal and RSC navigation"
     const response = await request.get(path, { headers: { accept } });
     expect(response.status(), accept).toBe(200);
     expect(response.headers()["content-type"], accept).toContain(format);
-    // App Router renders dynamic HTML with no-store. Reusable Markdown
-    // responses must vary by the client's requested representation.
-    if (format === "text/html")
-      expect(response.headers()["cache-control"]).toContain("no-store");
-    else expect(response.headers().vary?.split(/,\s*/i)).toContain("Accept");
+    // Normal loads must revalidate. Markdown varies by representation.
+    if (format === "text/html") {
+      expect(response.headers()["cache-control"]).toContain("private");
+      expect(response.headers()["cache-control"]).toContain("no-cache");
+    } else expect(response.headers().vary?.split(/,\s*/i)).toContain("Accept");
   }
   const rsc = await request.get(path, {
     headers: { rsc: "1", accept: "text/markdown" },

@@ -7,10 +7,13 @@ from typing import Unpack
 import pytest
 from fastapi.testclient import TestClient
 
+from catalog import worker
 from catalog.api import application as api
 from catalog.schemas.catalog import Catalog, Offering, Source, Status
 from catalog.schemas.pricing import CacheCost, Multiplier
+from catalog.services.history import History
 from catalog.sources.listings import ListingFields, listing, tokens
+from tests import startup
 from tests.postgres import execute
 from tests.test_discovery import rpc
 from tests.test_rich import Remote
@@ -80,8 +83,9 @@ def test_history_follows_prices_from_the_directory_to_a_live_route(
     routed = listing(*identity, router, model, [], routes=[route])
     params = {"provider": "huggingface", "upstream_id": model, "kind": "price"}
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
-        record = api.app.state.history.record
+        record = History().record
         client.portal.call(record, book(original), START)
         client.portal.call(record, book(routed), START + timedelta(hours=1))
         full = client.get("/v1/changes", params=params).json()["items"][0]
@@ -139,7 +143,6 @@ def test_route_move_preserves_zero_rates_and_real_changes_in_both_directions() -
 @pytest.mark.anyio
 async def test_history_establishes_a_baseline_once_and_preserves_exact_prices() -> None:
     from catalog.schemas.changes import ChangeQuery
-    from catalog.services.history import History
 
     query = ChangeQuery(provider="alpha", upstream_id="a/B")
     store = History()
@@ -187,7 +190,6 @@ async def test_history_establishes_a_baseline_once_and_preserves_exact_prices() 
 @pytest.mark.anyio
 async def test_history_detects_cache_only_changes_and_ignores_plans() -> None:
     from catalog.schemas.changes import ChangeQuery
-    from catalog.services.history import History
 
     store = History()
     await store.record(book(sample()), START)
@@ -209,6 +211,7 @@ async def test_history_detects_cache_only_changes_and_ignores_plans() -> None:
 
 def test_change_feed_http_and_mcp_read_the_same_durable_data(remote: Remote) -> None:
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        startup.publish(client)
         path = "/v1/changes"
         params = {"provider": "alpha", "upstream_id": "org/model"}
         first = client.get(path, params=params)
@@ -233,6 +236,7 @@ def test_change_feed_http_and_mcp_read_the_same_durable_data(remote: Remote) -> 
 def test_unavailable_baseline_isolated_from_catalog_requests(remote: Remote) -> None:
     execute("ALTER TABLE baseline RENAME COLUMN state TO unavailable")
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        startup.publish(client)
         assert client.get("/v1/browse").is_success
         assert client.get("/v1/changes").status_code == 503
 
@@ -240,7 +244,6 @@ def test_unavailable_baseline_isolated_from_catalog_requests(remote: Remote) -> 
 @pytest.mark.anyio
 async def test_change_groups_are_atomic_for_filters_cursors_and_search() -> None:
     from catalog.schemas.changes import ChangeQuery
-    from catalog.services.history import History
 
     store = History()
     await store.record(book(sample(name="Blue Moon")), START)
@@ -289,7 +292,6 @@ async def test_filtered_page_includes_global_cursor_and_providers_in_one_read() 
 
     from catalog.database import database
     from catalog.schemas.changes import ChangeQuery
-    from catalog.services.history import History
 
     store = History()
     await store.record(book(sample()), START)
@@ -328,12 +330,13 @@ def test_change_rss_is_filterable_conditional_and_escapes_untrusted_labels(
     monkeypatch.setenv("CATALOG_SITE_URL", "https://catalog.example")
     monkeypatch.setenv("CATALOG_API", "https://api.example")
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        startup.publish(client)
         path = "/v1/changes.rss"
         empty = client.get(path)
         assert empty.status_code == 200
         assert empty.headers["content-type"].startswith("application/rss+xml")
         assert ElementTree.fromstring(empty.content).findall("./channel/item") == []
-        store = api.app.state.history
+        store = History()
         key = "lab/a&b ?#+"
         name = "A & B <test>"
         assert client.portal
@@ -390,7 +393,7 @@ def test_change_rss_is_filterable_conditional_and_escapes_untrusted_labels(
         assert not ElementTree.fromstring(
             client.get(path + "?provider=other").content
         ).findall("channel/item")
-        api.app.state.history = None
+        execute("DELETE FROM history_revision")
         assert client.get(path).status_code == 503
 
 
@@ -400,6 +403,7 @@ def test_rss_links_do_not_reflect_an_untrusted_host(
     monkeypatch.delenv("CATALOG_SITE_URL", raising=False)
     monkeypatch.delenv("CATALOG_API", raising=False)
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        startup.publish(client)
         path = "/v1/changes.rss"
         assert "http://127.0.0.1:3000/changes" in client.get(path).text
         assert (
@@ -414,7 +418,6 @@ async def test_compact_history_reports_changes_to_conditional_rates_and_explicit
 ):
     from catalog.schemas.changes import ChangeQuery
     from catalog.schemas.pricing import CacheRates, RateOverride
-    from catalog.services.history import History
 
     row = sample()
     assert row.tariff is not None
@@ -451,7 +454,6 @@ async def test_compact_history_reports_changes_to_conditional_rates_and_explicit
 async def test_unverified_additional_charge_cannot_create_a_price_event() -> None:
     from catalog.schemas.changes import ChangeQuery
     from catalog.schemas.pricing import Rate
-    from catalog.services.history import History
 
     store = History()
     row = sample()
@@ -485,6 +487,7 @@ def test_rss_keeps_the_local_https_scheme_for_links_and_subscription(
     monkeypatch.delenv("CATALOG_SITE_URL", raising=False)
     monkeypatch.delenv("CATALOG_API", raising=False)
     with TestClient(api.app, base_url="https://127.0.0.1:8100") as client:
+        startup.publish(client)
         feed = client.get("/v1/changes.rss").text
         assert "https://127.0.0.1:3000/changes" in feed
         assert "https://127.0.0.1:8100/v1/changes.rss" in feed
@@ -492,6 +495,7 @@ def test_rss_keeps_the_local_https_scheme_for_links_and_subscription(
 
 def test_history_read_failure_does_not_break_the_catalog(remote: Remote) -> None:
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.get("/v1/changes").is_success
         execute("DROP TABLE events")
         assert client.get("/v1/changes").status_code == 503
@@ -508,14 +512,16 @@ def test_periodic_refresh_records_an_updated_publication(
 
     items, _, version = remote
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.get("/v1/changes").json()["items"] == []
         items["alpha"] = provider(price="4")
         version["version"] = "v2"
+        execute("UPDATE sync_schedules SET next_run_at=now() WHERE target='@directory'")
         ticks: list[float] = []
         sleep = asyncio.sleep
 
         async def tick(seconds: float) -> None:
-            if seconds != 1800:
+            if seconds != worker.POLL_SECONDS:
                 await sleep(seconds)
                 return
             if ticks:
@@ -528,8 +534,8 @@ def test_periodic_refresh_records_an_updated_publication(
 
             assert client.portal
             with pytest.raises(CancelledError):
-                client.portal.call(api.update, api.app)
-        assert ticks == [1800]
+                client.portal.call(startup.run_scheduler)
+        assert ticks == [worker.POLL_SECONDS]
         (event,) = client.get("/v1/changes?kind=price").json()["items"]
         assert event["after"]["prices"]["input"] == "4"
 
@@ -538,7 +544,6 @@ def test_periodic_refresh_records_an_updated_publication(
 async def test_history_preserves_nested_conditions_add_ons_and_cache_units() -> None:
     from catalog.schemas.changes import ChangeQuery
     from catalog.schemas.pricing import RateOverride
-    from catalog.services.history import History
 
     store = History()
     row = sample()
@@ -577,7 +582,6 @@ async def test_history_preserves_nested_conditions_add_ons_and_cache_units() -> 
 @pytest.mark.anyio
 async def test_history_distinguishes_scheduled_prices_from_base_price_edits() -> None:
     from catalog.schemas.changes import ChangeQuery
-    from catalog.services.history import History
 
     store = History()
     row = sample("1")
@@ -604,7 +608,6 @@ async def test_history_describes_routes_rule_updates_and_source_disagreements() 
     from catalog.schemas.catalog import Route
     from catalog.schemas.changes import ChangeQuery
     from catalog.schemas.pricing import PriceEvidence
-    from catalog.services.history import History
 
     store = History()
     row = sample()
@@ -668,7 +671,6 @@ async def test_compact_route_history_includes_exact_changes_from_each_saved_tari
     from catalog.schemas.catalog import Route
     from catalog.schemas.changes import ChangeQuery
     from catalog.schemas.pricing import Tariff
-    from catalog.services.history import History
 
     def route(name: str, cost: str, cache: str) -> Route:
         return Route(
@@ -716,7 +718,6 @@ async def test_compact_route_history_includes_exact_changes_from_each_saved_tari
 async def test_route_terms_are_explained_even_when_prices_do_not_move() -> None:
     from catalog.schemas.catalog import Route
     from catalog.schemas.changes import ChangeQuery
-    from catalog.services.history import History
 
     store = History()
     row = sample("1")
@@ -749,7 +750,7 @@ async def test_history_reads_recorded_kinds_after_modality_normalization() -> No
     import psycopg
 
     from catalog.schemas.changes import ChangeQuery
-    from catalog.services.history import History, state
+    from catalog.services.history import state
 
     store = History()
     await store.record(book(sample(outputs=["text"])), START)
@@ -780,7 +781,6 @@ async def test_first_observed_deprecated_model_is_not_announced_as_a_product_lau
     from datetime import date
 
     from catalog.schemas.changes import ChangeFilters, ChangeQuery
-    from catalog.services.history import History
     from catalog.services.rss import feed
 
     history = History()
@@ -807,7 +807,6 @@ async def test_reference_agreement_stays_off_the_feed_but_real_conflicts_and_res
 ):
     from catalog.schemas.changes import ChangeQuery
     from catalog.schemas.pricing import PriceEvidence
-    from catalog.services.history import History
 
     store = History()
     row = sample()
@@ -854,7 +853,7 @@ async def test_old_confirmation_rows_cannot_fill_pages_or_hide_mixed_events() ->
 
     from catalog.schemas.changes import ChangeFilters, ChangeQuery
     from catalog.schemas.pricing import PriceEvidence
-    from catalog.services.history import History, state
+    from catalog.services.history import state
     from catalog.services.rss import feed
 
     store = History()
@@ -903,7 +902,6 @@ async def test_old_confirmation_rows_cannot_fill_pages_or_hide_mixed_events() ->
 async def test_reference_change_does_not_reprice_nested_decimal_multipliers() -> None:
     from catalog.schemas.changes import ChangeQuery
     from catalog.schemas.pricing import PriceEvidence
-    from catalog.services.history import History
 
     row = sample()
     assert row.tariff
@@ -948,7 +946,7 @@ async def test_old_rounding_corrections_never_become_price_or_resolution_alerts(
 
     from catalog.schemas.changes import ChangeQuery, ComparisonSummary
     from catalog.schemas.pricing import PriceEvidence
-    from catalog.services.history import History, state
+    from catalog.services.history import state
 
     store = History()
     row = sample()
@@ -1026,7 +1024,6 @@ async def test_disagreement_uses_feed_name_and_pairs_each_rate_with_its_charge()
 ):
     from catalog.schemas.changes import ChangeFilters, ChangeQuery
     from catalog.schemas.pricing import PriceEvidence
-    from catalog.services.history import History
     from catalog.services.rss import feed
     from tests.references import GENAI
 
@@ -1061,7 +1058,7 @@ async def test_only_spurious_old_price_event_does_not_set_last_price_time() -> N
     import psycopg
 
     from catalog.schemas.changes import ChangeQuery
-    from catalog.services.history import History, state
+    from catalog.services.history import state
 
     store = History()
     row = sample()
@@ -1099,7 +1096,6 @@ def test_catalog_requires_postgresql(
 async def test_concurrent_refreshes_record_one_change() -> None:
 
     from catalog.schemas.changes import ChangeQuery
-    from catalog.services.history import History
 
     store = History()
     await store.record(book(sample()), START)
@@ -1118,7 +1114,6 @@ async def test_multi_field_change_stores_one_indexed_event() -> None:
     from sqlalchemy import text
 
     from catalog.database import database
-    from catalog.services.history import History
 
     history = History()
     await history.record(book(sample()), START)

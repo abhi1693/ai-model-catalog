@@ -6,7 +6,11 @@ description: "Estimate a request, compare service tiers and check how cache dura
 ---
 
 import ServerCode from "@site/src/ServerCode";
+import Screenshot from "@theme/MDXComponents/Img";
+import rates from "./images/rates.png";
 import { CatalogLink } from "@site/src/server";
+
+The page URL keeps the selected pricing panel, route and rate options. When you share a link, provide the quantities and execution time separately. Those inputs stay in the form.
 
 ## Estimate a text request
 
@@ -19,7 +23,14 @@ Or open <CatalogLink path="/models/cerebras/inkling-2-small">Inkling 2 Small on 
 
 Without JavaScript, enter `0` for any unused quantities. **Calculate** opens the estimate as JSON. Enable JavaScript for the inline breakdown, cache options and execution time.
 
-![Inkling 2 Small pricing and cost estimator with 10,000 uncached input tokens and 2,000 output tokens](./images/rates.png)
+<Screenshot
+  src={rates}
+  alt="Inkling 2 Small pricing and cost estimator with 10,000 uncached input tokens and 2,000 output tokens"
+  width={792}
+  height={523}
+  loading="eager"
+  fetchPriority="high"
+/>
 
 At these example rates, one request costs **$0.0049**. The amount can change when the provider updates its rates.
 

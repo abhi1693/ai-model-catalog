@@ -45,3 +45,20 @@ img.logo {
   gap: 8px;
   white-space: nowrap;
 }
+
+.external {
+  color: var(--accent);
+  font-weight: 550;
+}
+@media (max-width: 740px) {
+  .fresh {
+    font-size: 12px;
+  }
+  .line {
+    gap: 6px;
+  }
+  .logo {
+    width: 17px;
+    height: 17px;
+  }
+}

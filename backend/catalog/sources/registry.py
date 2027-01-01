@@ -1,7 +1,8 @@
 """Register fixed sources here. The refresh service has no provider imports."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import partial
 from urllib.parse import urlsplit
 
 from . import (
@@ -37,6 +38,7 @@ from .notices import (
     openai,
     together as together_notices,
 )
+from .selection import Selection
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,38 @@ class SourceRegistry:
             feed.provider
             for feed in self.providers
             if not feed.pricing_only and not feed.inventory_only
+        )
+
+    @property
+    def owners(self) -> frozenset[str]:
+        feeds: tuple[ProviderFeed | NoticeFeed | RateFeed, ...] = (
+            *self.providers,
+            *self.notices,
+            *self.regions,
+            *self.supplements,
+        )
+        return frozenset(f.provider for f in feeds)
+
+    def selected(self, scope: Selection) -> "SourceRegistry":
+        owners = scope.owners
+        return replace(
+            self,
+            providers=tuple(f for f in self.providers if f.provider in owners),
+            regions=tuple(f for f in self.regions if f.provider in owners),
+            supplements=tuple(f for f in self.supplements if f.provider in owners),
+            notices=tuple(f for f in self.notices if f.provider in owners),
+            directories=(
+                tuple(
+                    (
+                        partial(models_dev.fetch, selection=scope)
+                        if load is models_dev.fetch
+                        else load
+                    )
+                    for load in self.directories
+                )
+                if scope.directory or owners
+                else ()
+            ),
         )
 
     def __post_init__(self) -> None:

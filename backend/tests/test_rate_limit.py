@@ -5,7 +5,7 @@ import asyncio
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, text
 from sqlmodel import col
 from uvicorn import Config
 
@@ -13,7 +13,8 @@ from catalog.api import app
 from catalog.api.application import lifespan
 from catalog.api.client_ip import request_client
 from catalog.database import CatalogRevision, database
-from catalog.services.catalog_store import publish
+from catalog.services.catalog_store import publish, read_catalog
+from tests import startup
 from tests.test_console import events
 from tests.test_discovery import rpc
 from tests.test_rich import Remote
@@ -28,6 +29,7 @@ def test_readiness_is_independent_of_api_budgets(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_BURST", "1")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_RPM", "1")
     with TestClient(app, base_url=BASE) as client:
+        startup.publish(client)
         assert client.get("/readyz").status_code == 200
         assert client.get("/v1/providers.json").status_code == 200
         assert client.get("/v1/providers.json").status_code == 429
@@ -43,11 +45,7 @@ def test_readiness_is_independent_of_api_budgets(
     assert "/readyz" not in app.openapi()["paths"]
 
 
-def test_readiness_requires_a_servable_catalog(monkeypatch: pytest.MonkeyPatch) -> None:
-    from catalog.api import application
-
-    unavailable = httpx.MockTransport(lambda _: httpx.Response(503))
-    monkeypatch.setattr(application, "transport", unavailable)
+def test_readiness_requires_a_servable_catalog() -> None:
     with TestClient(app, base_url=BASE) as client:
         assert client.get("/v1/providers.json").status_code == 503
         response = client.get("/readyz")
@@ -65,8 +63,11 @@ async def test_readiness_samples_publication_once_per_second_and_recovers(
     ) as client:
         assert (await client.get("/readyz")).status_code == 503
         async with lifespan(app):
+            await startup.synchronize()
             monkeypatch.setattr("catalog.api.application.monotonic", lambda: clock)
             assert (await client.get("/readyz")).status_code == 200
+            _, original, _ = await read_catalog(None)
+            assert original
             async with (await database()).begin() as db:
                 await db.execute(
                     delete(CatalogRevision).where(col(CatalogRevision.id) == 1)
@@ -74,7 +75,7 @@ async def test_readiness_samples_publication_once_per_second_and_recovers(
             assert (await client.head("/readyz")).status_code == 200
             clock += 1
             assert (await client.get("/readyz")).status_code == 503
-            await publish(app.state.publication.raw)
+            await publish(original)
             assert (await client.get("/readyz")).status_code == 503
             clock += 1
             assert (await client.get("/readyz")).status_code == 200
@@ -86,6 +87,7 @@ def test_shared_budget_rejects_work_before_validation_and_mcp(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_RPM", "6")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_BURST", "3")
     with TestClient(app, base_url=BASE) as client:
+        startup.publish(client)
         preflight = {**ORIGIN, "access-control-request-method": "GET"}
         assert client.options("/v1/search", headers=preflight).is_success
         assert client.get("/v1/browse", headers={"origin": "null"}).status_code == 403
@@ -143,6 +145,7 @@ async def test_peer_addresses_are_normalized_and_rejections_spare_other_clients(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_BURST", "4")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_RPM", "1")
     async with lifespan(app):
+        await startup.synchronize()
         assert await lookup("192.0.2.1") == 200
         assert await lookup("::ffff:192.0.2.1") == 429
         assert await lookup("2001:db8:1:2::1") == 200
@@ -162,6 +165,7 @@ async def test_direct_and_reverse_proxy_requests_share_the_same_ip_budget_withou
     server = Config("catalog.api:app", log_config=None)
     server.load()
     async with lifespan(app):
+        await startup.synchronize()
         assert await lookup("203.0.113.1") == 200
         for peer in ("192.0.2.20", "203.0.113.2"):
             transport = httpx.ASGITransport(app=server.loaded_app, client=(peer, 443))
@@ -196,6 +200,7 @@ async def test_cloudflare_headers_require_a_configured_peer(
             return (await client.get("/v1/browse", headers=headers)).status_code
 
     async with lifespan(app):
+        await startup.synchronize()
         assert await request("192.0.2.5", "203.0.113.1") == 200
         assert await request("192.0.2.5", "203.0.113.2") == 429
         assert await request("192.0.2.4", "203.0.113.1") == 200
@@ -228,6 +233,7 @@ async def test_concurrent_clients_cannot_exceed_the_service_burst(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_BURST", "4")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_RPM", "1")
     async with lifespan(app):
+        await startup.synchronize()
         results = await asyncio.gather(*(lookup(f"192.0.2.{i}") for i in range(12)))
         assert results.count(200) == 4
         assert results.count(429) == 8
@@ -235,6 +241,7 @@ async def test_concurrent_clients_cannot_exceed_the_service_burst(
 
 def test_downloads_have_a_stricter_limit_even_with_filters(remote: Remote) -> None:
     with TestClient(app) as client:
+        startup.publish(client)
         assert client.get("/v1/catalog.json").status_code == 200
         assert client.get("/v1/catalog.json?type=chat").status_code == 200
         limited = client.get("/v1/catalog.json?include=openai-codex")
@@ -256,19 +263,27 @@ def test_invalid_limits_do_not_silently_remove_protection(
 def test_refill_and_rejected_attempts_do_not_extend_the_wait(
     remote: Remote, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from catalog.api import rate_limit
+    import os
 
-    now = 100_000
-    monkeypatch.setattr(rate_limit, "now_ms", lambda: now)
+    import psycopg
+
+    def advance(milliseconds: int) -> None:
+        with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+            db.execute(
+                "UPDATE rate_limits SET expires_at = expires_at - %s * interval '1 millisecond'",
+                (milliseconds,),
+            )
+
     monkeypatch.setenv("CATALOG_RATE_LIMIT_RPM", "12")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_BURST", "1")
     with TestClient(app) as client:
+        startup.publish(client)
         assert client.get("/v1/browse").is_success
-        now += 3750
+        advance(3750)
         assert client.get("/v1/changes").headers["retry-after"] == "2"
-        now += 1240
+        advance(600)
         assert client.get("/v1/changes").headers["retry-after"] == "1"
-        now += 10
+        advance(650)
         assert client.get("/v1/changes").status_code == 200
         assert client.get("/v1/changes").headers["retry-after"] == "5"
 
@@ -297,7 +312,9 @@ async def test_valkey_shares_atomic_limits_across_workers(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_DOWNLOAD_BURST", "1")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_DOWNLOAD_RPM", "6")
     async with lifespan(app):
-        # Each request comes through a fresh worker with its own local budget.
+        await startup.synchronize()
+
+        # Each request comes through a fresh worker.
         async def another_worker(ip: str, *, download: bool = False) -> int:
             identity = request_client({"app": app, "client": (ip, 12345)})
             rejection = await rate_limit.RateLimiter().check(identity.key, download)
@@ -319,8 +336,7 @@ async def test_valkey_shares_atomic_limits_across_workers(
                 assert peer.encode() not in key
                 assert 0 < await cache.pttl(key) <= 40_000
 
-            # A global denial must not use up this worker's local download
-            # burst. Replaying it locally should return the same global wait.
+            # A global denial must not spend a client download token.
             await cache.pexpire(prefix + "all", 35_000)
             await cache.pexpire(prefix + "download:all", 5_000)
             async with httpx.AsyncClient(
@@ -339,14 +355,13 @@ async def test_churning_client_addresses_does_not_reset_the_global_budget(
 ) -> None:
     from catalog.api import rate_limit
 
-    monkeypatch.setattr(rate_limit, "MAX_CLIENTS", 2)
-    monkeypatch.setattr(rate_limit, "now_ms", lambda: 1000)
     monkeypatch.setenv("CATALOG_RATE_LIMIT_BURST", "1")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_BURST", "4")
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_RPM", "60")
     limiter = rate_limit.RateLimiter()
-    for key in ("first", "second", "third", "first"):
+    for key in ("first", "second", "third", "fourth"):
         assert await limiter.check(key, False) is None
-    rejected = await limiter.check("fourth", False)
+    rejected = await limiter.check("fifth", False)
     assert rejected and rejected.budget == "global" and rejected.retry_after == 1
 
 
@@ -356,7 +371,7 @@ async def test_churning_client_addresses_does_not_reset_the_global_budget(
     [b"-ERR private-error\r\n", b"*2\r\n:0\r\n:0\r\n"],
     ids=["outage", "invalid-reply"],
 )
-async def test_valkey_failure_backs_off_without_dropping_local_protection(
+async def test_valkey_failure_backs_off_without_dropping_shared_protection(
     remote: Remote,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -393,6 +408,7 @@ async def test_valkey_failure_backs_off_without_dropping_local_protection(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_BURST", "2")
     monkeypatch.setattr(rate_limit, "now_ms", lambda: clock)
     async with server, lifespan(app):
+        await startup.synchronize()
         assert await lookup("192.0.2.7") == 200
         assert await lookup("192.0.2.7") == 200
         assert await lookup("192.0.2.7") == 429
@@ -406,7 +422,7 @@ async def test_valkey_failure_backs_off_without_dropping_local_protection(
             assert limited.headers["retry-after"] == "3"
     records = events(capsys)
     names = [record["event"] for record in records]
-    assert names.count("rate_limit.local") == 1
+    assert names.count("rate_limit.postgresql") == 1
     assert "rate_limit.recovered" in names
     assert any(
         row.get("source") == "valkey"
@@ -415,3 +431,46 @@ async def test_valkey_failure_backs_off_without_dropping_local_protection(
         for row in records
     )
     assert "192.0.2.7" not in str(records)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("outage", [False, True])
+async def test_database_shares_limits_across_restarts_and_parallel_workers(
+    monkeypatch: pytest.MonkeyPatch,
+    outage: bool,
+) -> None:
+    from catalog.api import rate_limit
+    from catalog.services.change_cache import close_cache
+
+    if outage:
+        monkeypatch.setenv("VALKEY_URL", "valkey://127.0.0.1:1")
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_RPM", "6")
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_BURST", "3")
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_RPM", "6")
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_BURST", "4")
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_DOWNLOAD_BURST", "1")
+    monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_DOWNLOAD_RPM", "6")
+
+    async def check(client: str, download: bool = False) -> int:
+        denied = await rate_limit.RateLimiter().check(client, download)
+        if denied:
+            assert denied.source == "postgresql"
+            return denied.retry_after
+        return 0
+
+    try:
+        assert await check("A", True) == 0
+        assert await check("B", True) == 10
+        results = await asyncio.gather(*(check("A") for _ in range(10)))
+        assert results.count(0) == 2
+        assert results.count(10) == 8
+        assert await check("B") == 0
+        assert await check("C") == 10
+        async with (await database()).begin() as db:
+            assert await db.scalar(text("SELECT count(*) FROM rate_limits")) == 5
+            await db.execute(text("UPDATE rate_limits SET expires_at = now()"))
+        assert await check("C") == 0
+        async with (await database()).connect() as db:
+            assert await db.scalar(text("SELECT count(*) FROM rate_limits")) == 2
+    finally:
+        await close_cache()

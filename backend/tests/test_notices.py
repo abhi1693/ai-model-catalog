@@ -9,8 +9,8 @@ from catalog.api import application as api
 from catalog.schemas.snapshots import Notice
 from catalog.sources.notices.anthropic import parse as claude_notices
 from catalog.sources.notices.gemini import parse as gemini_notices
+from tests import startup
 from tests.notice_fixtures import CLAUDE, GOOGLE
-from tests.startup import wait_for_refresh
 
 
 def test_claude_confirms_dates_and_replacements_from_retirement_history() -> None:
@@ -63,8 +63,9 @@ def test_global_notices_are_scoped_by_host_and_survive_bad_upstream_tables(
             return httpx.Response(200, text=GOOGLE)
         return httpx.Response(503)
 
-    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
+    monkeypatch.setattr(startup, "transport", httpx.MockTransport(handle))
     with TestClient(api.app) as client:
+        startup.publish(client)
         rows = client.get("/v1/deprecations.json").json()["models"]
         assert [(m["provider"], m["upstream_id"], m["status"]) for m in rows] == [
             ("anthropic", "claude-old", "retired"),
@@ -73,12 +74,12 @@ def test_global_notices_are_scoped_by_host_and_survive_bad_upstream_tables(
         assert rows[0]["notice_source"].endswith("/model-deprecations")
         assert rows[1]["replacements"] == ["gemini-next", "gemini-latest"]
     monkeypatch.setattr(
-        api,
+        startup,
         "transport",
         httpx.MockTransport(lambda req: httpx.Response(200, text="unexpected")),
     )
     with TestClient(api.app) as client:
-        wait_for_refresh(client)
+        startup.publish(client)
         data = client.get("/v1/deprecations.json").json()
         assert data["models"] == rows and all(s["stale"] for s in data["sources"])
 

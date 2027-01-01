@@ -38,6 +38,14 @@ class SnapshotConflict(ValueError):
     """Another transaction changed the snapshot before this write."""
 
 
+async def has_snapshot(category: str, name: str) -> bool:
+    async with AsyncSession(await database()) as db:
+        statement = select(StoredSnapshot.checked_at).where(
+            StoredSnapshot.category == category, StoredSnapshot.name == name
+        )
+        return await db.scalar(statement) is not None
+
+
 async def stored_payload(category: str, name: str) -> tuple[datetime, str] | None:
     statement = select(
         StoredSnapshot.checked_at, cast(col(StoredSnapshot.payload), Text)
@@ -145,6 +153,7 @@ async def download[T: Downloaded](
     validate: Callable[[T], None] | None = None,
     reconcile: Callable[[T, T | None, bytes], Awaitable[None]] | None = None,
     revision: int = REVISION,
+    cache_only: bool = False,
 ) -> tuple[Source, T | None]:
     target = document_url or url
 
@@ -182,6 +191,17 @@ async def download[T: Downloaded](
         )
         return data
 
+    if cache_only:
+        saved = await previous(REVISION)
+        return (
+            Source(
+                name=name,
+                url=url,
+                checked_at=saved.checked_at if saved else None,
+                stale=saved is None,
+            ),
+            saved,
+        )
     started = sync_started(name)
     # A competing writer must use the current parser to count as fresh.
     # Older, readable revisions are eligible only as a fallback.

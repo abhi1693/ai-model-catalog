@@ -284,6 +284,22 @@ def upstreams(*, previous: bool = False) -> httpx.MockTransport:
             GPT_OSS: {
                 "id": GPT_OSS,
                 "name": "GPT OSS",
+                "weights": [
+                    {
+                        "url": "https://example.org/weights/nvfp4",
+                        "label": "Hugging Face (NVFP4)",
+                        "quantization": "nvfp4",
+                    },
+                    {
+                        "url": "https://example.org/weights/mxfp8",
+                        "label": "Hugging Face (MXFP8)",
+                        "quantization": "mxfp8",
+                    },
+                ],
+                "links": [
+                    {"url": "https://example.org/card", "type": "model_card"},
+                    {"url": "https://example.org/news", "type": "announcement"},
+                ],
                 "benchmarks": [
                     {
                         "name": "Example",

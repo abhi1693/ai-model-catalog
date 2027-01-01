@@ -140,7 +140,11 @@ function tint(id: string) {
   );
 }
 
-const localKey = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const bundled = new Set(process.env.CATALOG_LOGOS?.split(","));
+
+function hasLogo(key: string) {
+  return bundled.has(key) || Object.hasOwn(colored, key);
+}
 
 export function ProviderIcon({
   id,
@@ -150,9 +154,8 @@ export function ProviderIcon({
   iconKey?: Provider["icon_key"];
 }) {
   const [failed, setFailed] = useState<string>();
-  const key =
-    typeof iconKey === "string" && localKey.test(iconKey) ? iconKey : id;
-  if (!localKey.test(key) || failed === key)
+  const key = iconKey && hasLogo(iconKey) ? iconKey : id;
+  if (!hasLogo(key) || failed === key)
     return <Building2 aria-hidden className="logo" />;
   const brand = Object.hasOwn(colored, key) ? colored[key] : undefined;
   const src = brand?.src ?? "/logos/" + encodeURIComponent(key) + ".svg";

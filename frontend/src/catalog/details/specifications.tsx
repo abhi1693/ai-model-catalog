@@ -12,23 +12,63 @@ import type {
 import { label, sameModelId } from "../format";
 import { fields, modeSettings } from "../rules";
 
-function references(refs: Reference[] = []) {
-  return refs
-    .filter((r) => r.url.startsWith("https://"))
-    .map(({ url, format, label: caption, type, quantization }, i) => (
-      <a
-        key={url + i}
-        className="external"
-        href={url}
-        rel="noreferrer"
-        target="_blank"
-      >
-        {[caption ?? type ?? format ?? url, quantization]
-          .filter(Boolean)
-          .join(" · ")}
-        <ExternalLink size={13} />
-      </a>
-    ));
+function referenceTitle({
+  url,
+  label: caption,
+  type,
+  format,
+  quantization,
+}: Reference) {
+  const variant = quantization?.trim().toUpperCase();
+  let title =
+    caption?.trim() || (type && label(type)) || format || new URL(url).hostname;
+  if (variant) {
+    const suffix = "(" + variant + ")";
+    if (title.toUpperCase().endsWith(suffix))
+      title = title.slice(0, -suffix.length).trim();
+  }
+  return { url, title, variant };
+}
+
+function References({
+  refs = [],
+  weights = false,
+}: {
+  refs?: Reference[];
+  weights?: boolean;
+}) {
+  const items = refs
+    .filter(({ url }) => url.startsWith("https://") && URL.canParse(url))
+    .map(referenceTitle);
+  if (!items.length) return null;
+  // Show a shared host once when its weight files differ only by precision.
+  const shared =
+    weights &&
+    items.every(({ title, variant }) => variant && title === items[0].title);
+  return (
+    <div className="reference-links">
+      <dt>
+        {shared ? items[0].title : weights ? "Weight files" : "Resources"}
+      </dt>
+      <dd>
+        {items.map(({ url, title, variant }, i) => {
+          const fullName = variant ? title + " " + variant : title;
+          return (
+            <a
+              key={url + i}
+              href={url}
+              rel="noreferrer"
+              target="_blank"
+              aria-label={shared ? fullName : undefined}
+            >
+              <span>{shared ? variant : fullName}</span>
+              <ExternalLink size={12} aria-hidden />
+            </a>
+          );
+        })}
+      </dd>
+    </div>
+  );
 }
 
 function attributes(value: unknown): string {
@@ -72,11 +112,6 @@ export function Specifications({
   metadata?: ModelMetadata;
 }) {
   const d = m.details;
-  const links = [
-    ...references(metadata?.weights),
-    ...references(metadata?.links),
-  ];
-
   const facts = [
     ["Model type", m.model_type && label(m.model_type)],
     ["Family", m.family ?? metadata?.family],
@@ -107,10 +142,7 @@ export function Specifications({
   const modes = Object.entries(d?.modes ?? {});
   return (
     <section className="specs" aria-label="Full specifications">
-      <div className="specs-heading">
-        <h2>Model details</h2>
-        {!!links.length && <div className="reference-links">{links}</div>}
-      </div>
+      <h2>Model details</h2>
       <dl className="facts">
         {facts.map(([name, value]) => (
           <div key={name}>
@@ -132,6 +164,8 @@ export function Specifications({
             <ListingSource model={m} sources={sources} />
           </dd>
         </div>
+        <References refs={metadata?.weights} weights />
+        <References refs={metadata?.links} />
       </dl>
       <ModelSupport model={m} />
       {d && Object.keys(d.protocols).length > 0 && (

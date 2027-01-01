@@ -1,3 +1,4 @@
+import "./next-env";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReactNode } from "react";
@@ -242,6 +243,37 @@ void test("the model header uses a provider summary and links only to secure ref
   assert.match(render(<ModelSupport model={row} preview />), /<h3>Parameters/);
   assert.match(render(<ModelSupport model={row} />), /<h2>Capabilities/);
   assert.equal(render(<ModelSupport model={model()} />), "");
+});
+
+void test("model resources separate weight variants from readable publishing links", () => {
+  const metadata = {
+    id: "lab/pro",
+    name: "Pro",
+    weights: [
+      {
+        url: site + "/first",
+        label: "Hugging Face (NVFP4)",
+        quantization: "nvfp4",
+      },
+      { url: site + "/second", label: "Hugging Face", quantization: "mxfp8" },
+    ],
+    links: [
+      { url: site + "/card", type: "model_card" },
+      { url: site + "/news", type: "announcement" },
+      { url: site + "/notes", label: "Release notes", type: "blog" },
+    ],
+  };
+  const markup = render(
+    <Specifications model={model()} metadata={metadata} sources={[]} />,
+  );
+  assert.match(markup, /<dt>Hugging Face<\/dt>/);
+  assert.match(markup, /<dt>Resources<\/dt>/);
+  assert.match(markup, />NVFP4</);
+  assert.match(markup, />MXFP8</);
+  assert.match(markup, />Model card</);
+  assert.match(markup, />Announcement</);
+  assert.match(markup, />Release notes</);
+  assert.doesNotMatch(markup, /model_card|nvfp4|mxfp8/);
 });
 
 void test("the rate expander counts only the rows beyond the initial six", () => {
@@ -665,19 +697,24 @@ void test("a price comparison source is counted once and identifies its addition
   assert.match(noComparison, /Audio input · \$8\.00 per 1M tokens/);
 });
 
-void test("provider artwork accepts only a local key and falls back to its own ID", () => {
+void test("provider artwork resolves only files that ship in this build", () => {
   const alias = render(<ProviderIcon id="custom" iconKey="fireworks-ai" />);
   assert.match(alias, /src="\/logos\/fireworks-ai.svg"/);
-  assert.match(
-    render(<ProviderIcon id="custom" />),
-    /src="\/logos\/custom.svg"/,
-  );
-  const invalid = render(
-    <ProviderIcon id="custom" iconKey="https://other.example/icon" />,
-  );
-  assert.doesNotMatch(invalid, /other.example/);
-  assert.match(invalid, /src="\/logos\/custom.svg"/);
-  assert.doesNotMatch(render(<ProviderIcon id="../unknown" />), /<img/);
+  for (const id of ["assemblyai", "deepgram", "cartesia", "openai"]) {
+    for (const iconKey of [
+      undefined,
+      "missing-mark",
+      "https://other.example/icon",
+    ]) {
+      const markup = render(<ProviderIcon id={id} iconKey={iconKey} />);
+      assert.ok(markup.includes('src="/logos/' + id + '.svg"'), markup);
+    }
+  }
+  for (const id of ["custom", "../unknown", "constructor", "assembly"]) {
+    const markup = render(<ProviderIcon id={id} />);
+    assert.doesNotMatch(markup, /<img/);
+    assert.match(markup, /aria-hidden="true"/);
+  }
 });
 
 void test("capabilities without dedicated artwork keep a decorative icon", () => {

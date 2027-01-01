@@ -480,18 +480,7 @@ article {
   border-left: 1px solid var(--line);
   padding-left: clamp(24px, 2.4vw, 40px);
 }
-.specs-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  margin-bottom: 8px;
-}
-.specs-heading h2 {
-  margin: 0;
-}
-.standalone .specs > h2 {
+.standalone .specs > h2:not(:first-child) {
   margin: 17px 0 8px;
 }
 .specs .flags {
@@ -541,6 +530,52 @@ article {
 }
 .facts > div + div {
   border-top: 1px solid #f1f1f6;
+}
+.facts > .reference-links {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+.reference-links dt {
+  max-width: 100%;
+}
+.reference-links dd {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.reference-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 5px 9px;
+  border-radius: 7px;
+  color: var(--accent);
+  background: #f4f2ff;
+  font-size: 12px;
+  font-weight: 560;
+  text-align: left;
+}
+.reference-links a:is(:hover, :focus-visible) {
+  background: #eae6ff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.reference-links svg {
+  flex-shrink: 0;
+}
+@media (max-width: 360px) {
+  .facts > .reference-links {
+    gap: 5px;
+  }
+  .reference-links a {
+    gap: 4px;
+    padding-inline: 5px;
+  }
 }
 .facts .copy-field {
   max-width: 100%;
@@ -756,8 +791,7 @@ dialog .retirement {
   display: grid;
   gap: 5px;
 }
-.protocol > div,
-.reference-links {
+.protocol > div {
   display: flex;
   gap: 8px;
   align-items: center;

@@ -456,7 +456,7 @@ article .theme-doc-toc-mobile {
   strong {
     color: var(--ifm-heading-color);
   }
-  :is(p, li, td) a {
+  :is(p, li, td, th) a {
     text-decoration: underline;
     text-underline-offset: 0.2em;
     text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
@@ -644,12 +644,13 @@ article .theme-doc-toc-mobile {
 
 html[data-theme="light"] {
   .theme-code-block
-    .token:is(.function, .keyword, .attr-name, .selector, .tag) {
+    .token:is(.function, .keyword, .atrule, .attr-name, .selector, .tag) {
     color: #074f85 !important;
   }
   .theme-code-block
     .token:is(
       .boolean,
+      .entity,
       .number,
       .variable,
       .constant,

@@ -6,6 +6,7 @@ import useBaseUrl from "@docusaurus/useBaseUrl";
 
 export default function Root({ children }) {
   const { pathname } = useLocation();
+  const manifest = useBaseUrl("ard.json");
   const catalog = useBaseUrl("ai-catalog.json");
   const schema = useBaseUrl("openapi.json");
   return (
@@ -19,6 +20,7 @@ export default function Root({ children }) {
             href={inter}
             crossOrigin="anonymous"
           />
+          <link rel="ard" href={manifest} />
           <link rel="ai-catalog" href={catalog} />
           <link
             rel="service-desc"

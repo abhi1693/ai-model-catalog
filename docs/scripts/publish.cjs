@@ -1,6 +1,13 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { load } = require("cheerio");
+const { compileSheet } = require("beasties/compiler");
+const {
+  collectPrograms,
+  renderCriticalCss,
+  scanHtml,
+} = require("beasties/runtime");
+const { createHash } = require("node:crypto");
 const Turndown = require("turndown");
 const { tables } = require("turndown-plugin-gfm");
 
@@ -146,6 +153,69 @@ function indexEntry({ title, link, operation }) {
   return "- [" + title + "](" + link + ")" + endpoint;
 }
 
+function inlineStyles(base) {
+  // Docusaurus keeps the first page's head during client navigation. Match
+  // the complete set of published pages and keep one cacheable remainder
+  // for dynamic controls. Never include the same rules in both downloads.
+  const pages = new Map(
+    fs.globSync("**/*.html", { cwd: build }).map((file) => {
+      const target = path.join(build, file);
+      return [target, fs.readFileSync(target, "utf8")];
+    }),
+  );
+  const directory = path.join(build, "assets/css");
+  for (const name of fs
+    .readdirSync(directory)
+    .filter((name) => name.endsWith(".css"))) {
+    const href = base.pathname + "assets/css/" + name;
+    const sheet = compileSheet(
+      fs.readFileSync(path.join(directory, name), "utf8"),
+      {
+        href,
+        // Theme, consent and navigation also have client-only states.
+        allowRules: [
+          /data-theme|cookie-|analytics-|navbar|search|menu|\.button/,
+        ],
+      },
+    );
+    const tokens = scanHtml(
+      [...pages.values()].join("\n"),
+      collectPrograms([sheet]),
+    );
+    const { css, inverseCss } = renderCriticalCss(sheet, tokens, {
+      inlineFonts: true,
+      inverse: true,
+    });
+    let replacement = "<style>" + css + "</style>";
+    if (inverseCss) {
+      const suffix = createHash("sha256")
+        .update(inverseCss)
+        .digest("hex")
+        .slice(0, 16);
+      const file = "interactive." + suffix + ".css";
+      fs.writeFileSync(path.join(directory, file), inverseCss);
+      const link =
+        '<link rel="stylesheet" href="' +
+        base.pathname +
+        "assets/css/" +
+        file +
+        '"';
+      replacement +=
+        link +
+        ' media="print" onload="this.media=\'all\'"><noscript>' +
+        link +
+        "></noscript>";
+    }
+    const tag = '<link rel="stylesheet" href="' + href + '">';
+    for (const [file, html] of pages)
+      pages.set(
+        file,
+        html.replace(tag, () => replacement),
+      );
+  }
+  for (const [file, html] of pages) fs.writeFileSync(file, html);
+}
+
 function publish() {
   const root = load(fs.readFileSync(path.join(build, "index.html")));
   const base = new URL(root('link[rel="canonical"]').attr("href"));
@@ -203,7 +273,10 @@ function publish() {
       .map((page) => page.text + "\nSource: " + page.url)
       .join("\n\n---\n\n"),
   );
-  write("ai-catalog.json", JSON.stringify(catalog(base), null, 2));
+  inlineStyles(base);
+  const manifest = JSON.stringify(catalog(base), null, 2);
+  write("ard.json", manifest);
+  write("ai-catalog.json", manifest);
   write(
     "robots.txt",
     "User-agent: *\nAllow: " +

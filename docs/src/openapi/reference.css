@@ -62,7 +62,7 @@ main:has(.api-operation) .pagination-nav {
   padding: 0;
   border: 0;
 }
-.api-operation .api-input section {
+.api-operation .api-input > section {
   margin: 2.25rem 0 0;
 }
 .api-operation .api-input h2 {
@@ -71,7 +71,7 @@ main:has(.api-operation) .pagination-nav {
   font-weight: 620;
   margin: 0;
 }
-.api-operation .api-input section > h2 {
+.api-operation .api-input > section > h2 {
   padding-bottom: 0.65rem;
   border-bottom: 1px solid var(--ifm-toc-border-color);
 }
@@ -168,8 +168,16 @@ main:has(.api-operation) .pagination-nav {
 .api-fields summary:hover {
   color: var(--ifm-color-primary);
 }
-.api-fields details > .api-fields > .api-fields {
-  margin: 0 0.85rem;
+.api-fields details > :is(.api-fields, .api-variant) {
+  margin-inline: 0.75rem;
+}
+.api-variant {
+  border-top: 1px solid var(--ifm-toc-border-color);
+  padding-top: 0.85rem;
+}
+.api-variant > div {
+  margin-top: 0.25rem;
+  color: var(--catalog-muted);
 }
 .api-fields details > :is(.api-values, code) {
   display: block;
@@ -369,7 +377,7 @@ body:has(.doc-api-overview)
     > div:first-child:not(:has(pre)) {
     padding-left: 0.7rem;
   }
-  .api-operation .api-input section:first-child {
+  .api-operation .api-input > section:first-child {
     margin-top: 0.65rem;
   }
 }

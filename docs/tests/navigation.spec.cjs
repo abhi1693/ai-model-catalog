@@ -395,6 +395,44 @@ test("guide examples and enlarged screenshots use navigable URL options", async 
   await expect(page).not.toHaveURL(/image=/);
 });
 
+test("list changes keeps full and summary comparisons separate on reload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./api-reference/models/list-changes/");
+  const response = page.getByRole("region", { name: "Response", exact: true });
+  for (const name of ["items", "after", "comparisons"]) {
+    await response
+      .getByText(name, { exact: true })
+      .first()
+      .locator("xpath=../following-sibling::dd/details/summary")
+      .press("Enter");
+  }
+  const detailed = response.getByRole("region", { name: "PriceEvidence" });
+  const summary = response.getByRole("region", { name: "ComparisonSummary" });
+  await expect(detailed).toBeVisible();
+  await expect(
+    detailed.getByText("string or null", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    response.getByText("comparisons", { exact: true }).first().locator(".."),
+  ).toContainText("object[]");
+  await expect(detailed.getByText("input", { exact: true })).toBeVisible();
+  await expect(detailed.getByText("compared", { exact: true })).toHaveCount(0);
+  await expect(summary.getByText("compared", { exact: true })).toBeVisible();
+  await expect(summary.getByText("input", { exact: true })).toHaveCount(0);
+  for (const group of [detailed, summary]) {
+    await expect(group.getByText("source", { exact: true })).toHaveCount(1);
+    await expect(group.getByText("differences", { exact: true })).toHaveCount(
+      1,
+    );
+  }
+  await page.reload();
+  await expect(summary).toBeVisible();
+  await page.goBack();
+  await expect(detailed).toBeHidden();
+});
+
 test("API expansion and the initial language survive a reload and rapid history changes", async ({
   page,
 }) => {

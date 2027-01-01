@@ -3,7 +3,7 @@ import useOption, { useDialogOption, useExpansion } from "../useOption";
 import CodeBlock from "@theme/CodeBlock";
 
 import { useCatalog } from "../server";
-import { constraints, fields, typeName } from "./schema";
+import { constraints, fieldGroups, typeName } from "./schema";
 import { clients, example } from "./examples";
 import ChoiceMenu from "./ChoiceMenu";
 import "./reference.css";
@@ -59,11 +59,26 @@ function Values({ schema, path }) {
   );
 }
 
+function Attributes({ groups, path }) {
+  if (groups.length === 1)
+    return <Fields items={groups[0].items} path={path} />;
+  return groups.map(({ title, description, items }, index) => {
+    const label = title || "Option " + (index + 1);
+    return (
+      <section className="api-variant" aria-label={label} key={label}>
+        <strong>{label}</strong>
+        {description && <div>{description}</div>}
+        <Fields items={items} path={path + "." + label} />
+      </section>
+    );
+  });
+}
+
 function Fields({ items, path }) {
   return (
     <dl className="api-fields">
       {items.map(({ name, schema: s, required, description }) => {
-        const nested = fields(s);
+        const nested = fieldGroups(s);
         const key = path + "." + name;
         const limits = constraints(s);
         return (
@@ -86,7 +101,7 @@ function Fields({ items, path }) {
                     </>
                   }
                 >
-                  <Fields items={nested} path={key} />
+                  <Attributes groups={nested} path={key} />
                 </Detail>
               )}
             </dd>
@@ -100,12 +115,15 @@ function Fields({ items, path }) {
 function Shape({ content, status, showFormat = true }) {
   return Object.entries(content ?? {}).map(([mime, media]) => {
     const schema = media.schema ?? {};
-    const items = fields(schema);
+    const groups = fieldGroups(schema);
     return (
       <div key={mime}>
         {showFormat && <code>{mime}</code>}
-        {items.length ? (
-          <Fields items={items} path={"response." + status + "." + mime} />
+        {groups.length ? (
+          <Attributes
+            groups={groups}
+            path={"response." + status + "." + mime}
+          />
         ) : (
           media.schema && <p>{typeName(media.schema)}</p>
         )}

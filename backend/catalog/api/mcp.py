@@ -29,6 +29,7 @@ from ..services.estimates import estimate
 from ..services.publication import Publication
 from .terms import HOSTED_USE, TERMS_URL
 
+MCP_TERMS = f"{HOSTED_USE} See {TERMS_URL}"
 READ_ONLY = ToolAnnotations(
     read_only_hint=True,
     destructive_hint=False,
@@ -46,14 +47,25 @@ def agent_app(
         title="AI Model Catalog",
         version="1.0.0",
         instructions=(
-            f"{HOSTED_USE} See {TERMS_URL}\n"
+            f"{MCP_TERMS}\n"
             "Check source freshness. Use USD per million tokens for text prices. "
             "Check unit and quantity for media and search charges. Missing rates "
             "are unknown. Public listings do not grant access."
         ),
     )
 
-    @server.tool(annotations=READ_ONLY)
+    def catalog_tool[**P, T](
+        fn: Callable[P, Awaitable[T]],
+    ) -> Callable[P, Awaitable[T]]:
+        # Some clients display tools/list without the initialization instructions.
+        server.add_tool(
+            fn,
+            description=f"{fn.__doc__ or fn.__name__}\n\n{MCP_TERMS}",
+            annotations=READ_ONLY,
+        )
+        return fn
+
+    @catalog_tool
     async def search_models(
         query: str = "",
         provider: str | None = None,
@@ -99,25 +111,25 @@ def agent_app(
         )
         return search((await read()).view(include), filters)
 
-    @server.tool(annotations=READ_ONLY)
+    @catalog_tool
     async def get_model(provider: str, upstream_id: str) -> Catalog:
         """Inspect one exact provider offering with supported inputs, parameters, lifecycle, all recorded rates and source timestamps."""
         view = (await read()).view([provider])
         return select(view.catalog, [view.exact(provider, upstream_id)])
 
-    @server.tool(annotations=READ_ONLY)
+    @catalog_tool
     async def find_replacements(provider: str, upstream_id: str) -> ReplacementInfo:
         """Check the shutdown date and replacements for an exact ID, including removed listings. Empty replacements mean no verified recommendation."""
         return replacements((await read()).view([provider]), provider, upstream_id)
 
-    @server.tool(annotations=READ_ONLY)
+    @catalog_tool
     async def compare_models(
         ids: Annotated[list[str], Field(min_length=2, max_length=5)],
     ) -> Catalog:
         """Compare two to five provider/upstream_id strings, including multi-part IDs, with full token tiers, limits and source evidence."""
         return (await read()).compare(ids)
 
-    @server.tool(annotations=READ_ONLY)
+    @catalog_tool
     async def estimate_cost(
         provider: str, upstream_id: str, workload: Workload
     ) -> Estimate:
@@ -126,7 +138,7 @@ def agent_app(
         item = view.exact(provider, upstream_id)
         return estimate(item, workload, select(view.catalog, [item]).sources)
 
-    @server.tool(annotations=READ_ONLY)
+    @catalog_tool
     async def list_changes(
         q: str | None = None,
         compact: bool = False,

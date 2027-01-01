@@ -307,3 +307,74 @@ test("an unknown choice never grants permission and withdrawal reaches other ope
   expect(await other.evaluate(() => "dataLayer" in window)).toBe(false);
   expect(requests).toHaveLength(2);
 });
+
+test("settings reflect each choice and repeated approval loads analytics only once", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  await page.route("https://www.googletagmanager.com/**", (route) => {
+    requests.push(route.request().url());
+    return route.fulfill({ contentType: "application/javascript", body: "" });
+  });
+  await page.goto("http://127.0.0.1:3001/");
+  const prompt = page.getByRole("region", { name: "Analytics cookies" });
+  const settings = page.getByRole("button", { name: "Cookie settings" });
+  await expect(prompt).toContainText(
+    "These cookies help us measure site traffic.",
+  );
+  await page.getByRole("searchbox").press("Escape");
+  await expect(prompt).toBeAttached();
+  await settings.press("Enter");
+  await expect(prompt).toBeFocused();
+  await prompt.getByRole("button", { name: "Decline analytics" }).click();
+  await expect(settings).toBeFocused();
+  await settings.press("Enter");
+  await expect(prompt).toContainText("Analytics cookies are off");
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeFocused();
+  expect(requests).toHaveLength(0);
+  const allow = prompt.getByRole("button", { name: "Allow analytics" });
+  await settings.click();
+  await allow.click();
+  await expect.poll(() => requests.length).toBe(1);
+  await settings.click();
+  await expect(prompt).toContainText("Analytics cookies are on");
+  await expect(prompt).toContainText(
+    "Turning analytics off reloads this page.",
+  );
+  await allow.click();
+  await expect(prompt).toHaveCount(0);
+  await expect(page.locator('script[src*="googletagmanager.com"]')).toHaveCount(
+    1,
+  );
+  expect(requests).toHaveLength(1);
+});
+
+test("clearing site data and restoring a cached page refresh the consent choice", async ({
+  page,
+  context,
+}) => {
+  const url = "http://127.0.0.1:3001/legal/privacy";
+  await page.goto(url);
+  const prompt = page.getByRole("region", { name: "Analytics cookies" });
+  await prompt.getByRole("button", { name: "Decline analytics" }).click();
+  const other = await context.newPage();
+  await other.goto(url);
+  await other.evaluate(() => localStorage.clear());
+  await expect(prompt).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(prompt).toHaveCount(0);
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: false }),
+    ),
+  );
+  await expect(prompt).toHaveCount(0);
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    ),
+  );
+  await expect(prompt).toBeVisible();
+  expect(await page.evaluate(() => "dataLayer" in window)).toBe(false);
+});

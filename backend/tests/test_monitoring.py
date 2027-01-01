@@ -10,9 +10,11 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
     ExportTraceServiceRequest,
 )
 
+from catalog import worker
 from catalog.api import application as api
+from catalog.services.sync import CorrectionsRequired, EmptyCatalog
+from tests import startup
 from tests.postgres import execute
-from tests.startup import wait_for_refresh
 from tests.test_discovery import rpc
 from tests.test_rich import Remote
 
@@ -36,7 +38,7 @@ def test_scrape_is_private_scoped_and_does_not_trigger_refresh(
     _, requests, _ = remote
     for _ in range(2):
         with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
-            wait_for_refresh(client)
+            startup.publish(client)
             assert client.get("/metrics").status_code == 404
             assert "/metrics" not in client.get("/openapi.json").json()["paths"]
             assert client.get("/v1/browse?q=private-query").status_code == 200
@@ -75,15 +77,16 @@ def test_fallback_preserves_the_last_source_check(
     remote: Remote, scrape: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with TestClient(api.app) as client:
+        startup.publish(client)
         prefix = 'ai_model_catalog_source_last_success_timestamp_seconds{source="Models.dev"}'
         stamp = next(
             line for line in metrics(scrape).splitlines() if line.startswith(prefix)
         )
         monkeypatch.setattr(
-            api, "transport", httpx.MockTransport(lambda _: httpx.Response(503))
+            startup, "transport", httpx.MockTransport(lambda _: httpx.Response(503))
         )
         assert client.portal
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
         assert client.get("/v1/browse").status_code == 200
         report = metrics(scrape)
         assert stamp in report
@@ -100,9 +103,11 @@ def test_cold_failure_is_not_a_successful_publication(
 ) -> None:
     with monkeypatch.context() as patch:
         patch.setattr(
-            api, "transport", httpx.MockTransport(lambda _: httpx.Response(503))
+            startup, "transport", httpx.MockTransport(lambda _: httpx.Response(503))
         )
         with TestClient(api.app) as client:
+            with pytest.raises(EmptyCatalog):
+                startup.publish(client)
             assert client.get("/v1/browse").status_code == 503
             report = metrics(scrape)
             assert "ai_model_catalog_ready 0.0" in report
@@ -123,15 +128,22 @@ def test_cold_failure_is_not_a_successful_publication(
                 'ai_model_catalog_task_last_success_timestamp_seconds{task="refresh"}'
                 not in report
             )
-    with TestClient(api.app):
+    with TestClient(api.app) as client:
+        startup.publish(client)
         assert "ai_model_catalog_ready 1.0" in metrics(scrape)
 
 
-def test_restart_rebuilds_missing_history_before_serving(remote: Remote) -> None:
+def test_scheduler_rebuilds_missing_history_while_api_keeps_serving(
+    remote: Remote,
+) -> None:
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.get("/v1/changes").status_code == 200
     execute("DELETE FROM history_revision")
     with TestClient(api.app) as client:
+        assert client.get("/v1/changes").status_code == 503
+        assert client.portal
+        client.portal.call(startup.synchronize, True)
         assert client.get("/v1/changes").status_code == 200
         assert client.get("/v1/browse").status_code == 200
 
@@ -142,6 +154,7 @@ def test_history_write_failure_does_not_mask_successful_publication(
 ) -> None:
     execute("ALTER TABLE baseline RENAME COLUMN state TO unavailable")
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.get("/v1/changes").status_code == 503
         assert client.get("/v1/browse").status_code == 200
         report = metrics(scrape)
@@ -157,7 +170,7 @@ def test_history_write_failure_does_not_mask_successful_publication(
         )
         execute("ALTER TABLE baseline RENAME COLUMN unavailable TO state")
         assert client.portal
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
         assert "ai_model_catalog_history_available 1.0" in metrics(scrape)
         assert (
             'ai_model_catalog_task_failure{error_type="database",task="history"} 0.0'
@@ -174,6 +187,7 @@ def test_publication_and_history_failures_clear_after_recovery(
     scrape: str,
 ) -> None:
     with TestClient(api.app) as client:
+        startup.publish(client)
         execute("ALTER TABLE corrections RENAME TO unavailable")
         assert client.get("/v1/browse").status_code == 503
         assert "ai_model_catalog_ready 0.0" in metrics(scrape)
@@ -197,6 +211,7 @@ def test_no_exporters_by_default_or_with_kill_switch(
     else:
         monkeypatch.delenv("OTEL_METRICS_EXPORTER")
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.get("/v1/providers.json").status_code == 200
         with pytest.raises(httpx.ConnectError):
             metrics(scrape)
@@ -228,6 +243,7 @@ def test_otlp_sends_only_sanitized_metrics_and_traces(
         thread.start()
         try:
             with TestClient(api.app) as client:
+                startup.publish(client)
                 missing = "/v1/providers/private-name.json?trace=private-text"
                 trace_id = "a" * 32
                 parent_id = "b" * 16
@@ -305,8 +321,10 @@ def test_upstream_timeout_is_observable_without_recording_the_url(
     def timeout(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("private-error", request=request)
 
-    monkeypatch.setattr(api, "transport", httpx.MockTransport(timeout))
-    with TestClient(api.app):
+    monkeypatch.setattr(startup, "transport", httpx.MockTransport(timeout))
+    with TestClient(api.app) as client:
+        with pytest.raises(EmptyCatalog):
+            startup.publish(client)
         report = metrics(scrape)
         assert 'error_type="httpx.ReadTimeout"' in report
         assert 'error_type="timeout",fallback="none",source="Cerebras"' in report
@@ -333,23 +351,24 @@ def test_source_diagnostics_clear_on_success_without_exposing_content(
             raise httpx.ConnectError("private-address", request=request)
         return httpx.Response(failure, content=b"private-body")
 
-    monkeypatch.setattr(api, "transport", upstreams())
+    monkeypatch.setattr(startup, "transport", upstreams())
     with TestClient(api.app) as client:
+        startup.publish(client)
         with monkeypatch.context() as patch:
-            patch.setattr(api, "transport", httpx.MockTransport(fail))
+            patch.setattr(startup, "transport", httpx.MockTransport(fail))
             assert client.portal
-            client.portal.call(api.collect, api.app)
+            startup.publish(client)
         report = metrics(scrape)
         assert f'error_type="{reason}",fallback="cache",source="Cerebras"' in report
         assert client.portal
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
         # OTLP receivers keep the last sample for several minutes. Publish an explicit recovery.
         assert (
             f'ai_model_catalog_source_sync_failure{{error_type="{reason}",fallback="cache",source="Cerebras"}} 0.0'
             in metrics(scrape)
         )
         assert client.portal
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
         assert "ai_model_catalog_source_sync_failure{" not in metrics(scrape)
     output = capsys.readouterr()
     assert "private-" not in output.out + output.err + report
@@ -374,7 +393,7 @@ def test_scheduler_retries_after_a_failed_run_and_keeps_the_last_publication(
 
     async def tick(seconds: float) -> None:
         nonlocal calls
-        if seconds != api.POLL_SECONDS:
+        if seconds != worker.POLL_SECONDS:
             await sleep(seconds)
             return
         calls += 1
@@ -382,6 +401,7 @@ def test_scheduler_retries_after_a_failed_run_and_keeps_the_last_publication(
             raise asyncio.CancelledError
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         with monkeypatch.context() as patch:
             execute(
                 "UPDATE sync_schedules SET next_run_at=now() WHERE target='@directory'"
@@ -394,12 +414,12 @@ def test_scheduler_retries_after_a_failed_run_and_keeps_the_last_publication(
                 client.portal.call(close_database)
                 patch.setenv("DATABASE_URL", "invalid")
             else:
-                patch.setattr(api, "transport", httpx.MockTransport(crash))
+                patch.setattr(startup, "transport", httpx.MockTransport(crash))
             from concurrent.futures import CancelledError
 
             assert client.portal
             with pytest.raises(CancelledError):
-                client.portal.call(api.update, api.app)
+                client.portal.call(startup.run_scheduler)
         assert calls == 2
         assert client.get("/v1/browse").status_code == 200
         report = metrics(scrape)
@@ -412,7 +432,7 @@ def test_scheduler_retries_after_a_failed_run_and_keeps_the_last_publication(
             in report
         )
         assert client.portal
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
         assert (
             f'ai_model_catalog_task_failure{{error_type="{reason}",task="refresh"}} 0.0'
             in metrics(scrape)
@@ -426,7 +446,9 @@ def test_correction_failure_is_distinct_from_missing_snapshots(
         """INSERT INTO corrections(provider,upstream_id,mode,reviewed,expires,source,reason,tariff)
             VALUES ('alpha','a','replace',current_date,current_date+1,'private-config-file','invalid','{}')"""
     )
-    with TestClient(api.app):
+    with TestClient(api.app) as client:
+        with pytest.raises(CorrectionsRequired):
+            startup.publish(client)
         report = metrics(scrape)
         assert 'error_type="corrections",task="refresh"' in report
         assert "private-config-file" not in report
@@ -435,12 +457,12 @@ def test_correction_failure_is_distinct_from_missing_snapshots(
 def test_unrelated_schedule_does_not_report_a_false_recovery(
     remote: Remote, scrape: str
 ) -> None:
-    from functools import partial
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         unavailable = 'ai_model_catalog_source_sync_failure{error_type="http_503",fallback="none",source="Cerebras"} 1.0'
         assert unavailable in metrics(scrape)
         execute("UPDATE sync_schedules SET next_run_at=now() WHERE target='@directory'")
         assert client.portal
-        assert client.portal.call(partial(api.collect, automatic=True), api.app)
+        assert client.portal.call(startup.synchronize, True)
         assert unavailable in metrics(scrape)

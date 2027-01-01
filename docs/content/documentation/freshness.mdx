@@ -10,7 +10,7 @@ import ServerCode from "@site/src/ServerCode";
 
 Providers have separate schedules. By default, the catalog checks direct model inventories **every hour**. It checks pricing-only feeds, regional prices and the provider directory every six hours, and comparison feeds every twelve hours. Providers without their own schedule follow the directory.
 
-The first sync establishes a baseline. The catalog staggers the next checks so they don’t all run together. On restart, a replica can serve the previous publication while checking which providers are due. For a self-hosted catalog, see [Manage sync schedules](./self-hosting.mdx#manage-sync-schedules) to adjust the intervals or check one listing immediately.
+The first sync establishes a baseline. The catalog staggers the next checks so they don’t all run together. API replicas serve the previous publication while a separate scheduler and worker check the providers that are due. For a self-hosted catalog, see [Manage sync schedules](./self-hosting.mdx#manage-sync-schedules) to adjust the intervals or check one listing immediately.
 
 ## When will I see a change?
 

@@ -18,8 +18,8 @@ from catalog.sources.models_dev.parser import (
     block,
 )
 from catalog.sources.models_dev.pricing import RichCost
+from tests import startup
 from tests.postgres import corrections, execute
-from tests.startup import wait_for_refresh
 from tests.test_discovery import rpc
 
 
@@ -197,13 +197,14 @@ def remote(
             )
         return httpx.Response(503)
 
-    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
+    monkeypatch.setattr(startup, "transport", httpx.MockTransport(handle))
     return items, requests, state
 
 
 @pytest.mark.usefixtures("repeated_downloads")
 def test_v2_types_opt_in_and_advanced_filters(remote: Remote) -> None:
     with TestClient(api.app) as c:
+        startup.publish(c)
         doc = c.get("/v1/catalog.json")
         assert doc.status_code == 200, doc.text[:100]
         assert {m["provider"] for m in doc.json()["models"]} == {"alpha", "special"}
@@ -241,6 +242,7 @@ def test_v2_types_opt_in_and_advanced_filters(remote: Remote) -> None:
 
 def test_rich_rates_protocol_metadata_and_canonical_facts(remote: Remote) -> None:
     with TestClient(api.app) as c:
+        startup.publish(c)
         data = c.get("/v1/model?provider=alpha&upstream_id=org%2Fmodel").json()
         m = data["models"][0]
         assert m["canonical_id"] == "lab/example" and m["model_type"] == "chat"
@@ -290,7 +292,7 @@ def test_polling_only_downloads_changed_shards_and_rejects_corruption(
 
     def read() -> Catalog:
         with TestClient(api.app) as client:
-            wait_for_refresh(client)
+            startup.publish(client)
             response = client.get("/v1/model?provider=alpha&upstream_id=org%2Fmodel")
             return Catalog.model_validate_json(response.content)
 
@@ -365,6 +367,7 @@ def test_provider_overview_is_independent_of_search_and_reports_only_public_setu
     remote: Remote,
 ) -> None:
     with TestClient(api.app) as client:
+        startup.publish(client)
         page = client.get("/v1/browse?provider=alpha&q=no-such-model").json()
         assert page["total"] == 0
         summary = page["overview"]
@@ -384,6 +387,7 @@ def test_provider_directory_retains_source_alias_and_details(remote: Remote) -> 
     providers, _, _ = remote
     providers["google"] = provider("google")
     with TestClient(api.app) as client:
+        startup.publish(client)
         rows = client.get("/v1/providers.json").json()
         result = next(p for p in rows if p["id"] == "gemini")
         assert result["source_id"] == "google"
@@ -397,6 +401,7 @@ def test_provider_index_hashes_are_exact_and_shards_support_conditional_get_and_
     remote: Remote,
 ) -> None:
     with TestClient(api.app) as client:
+        startup.publish(client)
         index = client.get("/v1/index.json")
         assert index.status_code == 200
         assert set(index.json()["providers"]) == {"alpha", "special"}
@@ -436,6 +441,7 @@ def test_shard_revisions_ignore_clock_changes_but_follow_price_corrections(
 ) -> None:
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         initial = client.get("/v1/index.json").json()["providers"]
     with TestClient(api.app) as client:
         assert client.get("/v1/index.json").json()["providers"] == initial
@@ -483,6 +489,7 @@ def test_lightweight_paths_and_available_plans_match_browse_scope(
     remote: Remote,
 ) -> None:
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.get("/v1/paths.json").json() == {
             "alpha": ["org/model"],
             "special": ["org/model"],
@@ -525,6 +532,7 @@ def test_browse_keeps_lightweight_base_rates_for_media_and_sorts_same_unit(
     items, _, _ = remote
     items["voice"] = voice_provider()
     with TestClient(api.app) as client:
+        startup.publish(client)
         data = client.get("/v1/browse?sort=Input").json()
         voice = data["models"][0]
         assert voice["provider"] == "voice" and voice["prices"] is None
@@ -560,6 +568,7 @@ def test_agent_search_uses_the_same_filters_and_media_rates_as_the_catalog(
     items, _, _ = remote
     items["voice"] = voice_provider()
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        startup.publish(client)
         filters: dict[str, str | int | bool | list[str]] = {
             "input": ["text"],
             "output": ["audio"],
@@ -605,6 +614,7 @@ def test_agents_can_explicitly_inspect_plan_models_without_treating_them_as_free
     remote: Remote,
 ) -> None:
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        startup.publish(client)
         who = {"provider": "openai-codex", "upstream_id": "org/model"}
         assert call_mcp(client, "search_models", provider="openai-codex")["total"] == 0
         results = call_mcp(
@@ -667,6 +677,7 @@ def test_fill_missing_preserves_media_rates_and_plan_access(remote: Remote) -> N
         {**rule, "provider": "openai-codex", "mode": "replace"},
     )
     with TestClient(api.app) as client:
+        startup.publish(client)
         listing = client.get("/v1/providers/special.json").json()["models"][0]
         assert listing["prices"] is None
         assert listing["tariff"]["rates"][0]["price"] == "0.04"
@@ -736,6 +747,7 @@ def test_catalog_uses_postgres_without_runtime_files(
 
     monkeypatch.chdir(tmp_path)
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.get("/v1/browse").is_success
         assert client.get("/v1/changes").is_success
     with psycopg.connect(os.environ["DATABASE_URL"]) as db:
@@ -753,6 +765,7 @@ def test_catalog_uses_postgres_without_runtime_files(
 
 def test_api_follows_committed_postgres_revision(remote: Remote) -> None:
     with TestClient(api.app) as client:
+        startup.publish(client)
         params = {"provider": "alpha", "upstream_id": "org/model"}
         original = client.get("/v1/model", params=params).json()["models"][0]["name"]
         execute("""UPDATE listings SET name='Changed in PostgreSQL'
@@ -793,6 +806,7 @@ def test_provider_icon_edit_updates_the_directory_browse_and_shards(
     remote: Remote,
 ) -> None:
     with TestClient(api.app) as client:
+        startup.publish(client)
         before = client.get("/v1/index.json").json()["providers"]["alpha"]
         execute("UPDATE providers SET icon_key='fireworks-ai' WHERE id='alpha'")
         listing = client.get("/v1/browse?provider=alpha").json()

@@ -9,6 +9,7 @@ from catalog.api import application as api
 from catalog.api.origins import local_address
 from catalog.schemas.catalog import Catalog, ReplacementInfo
 from catalog.schemas.discovery import Page
+from tests import startup
 
 
 @pytest.fixture
@@ -38,8 +39,9 @@ def client(
             )
         return httpx.Response(503)
 
-    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
+    monkeypatch.setattr(startup, "transport", httpx.MockTransport(handle))
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as test_client:
+        startup.publish(test_client)
         yield test_client
 
 
@@ -450,8 +452,9 @@ def test_removed_offerings_keep_their_exact_replacement_lookup(
         content = documents.get(str(request.url))
         return httpx.Response(200, text=content) if content else httpx.Response(503)
 
-    monkeypatch.setattr(api, "transport", httpx.MockTransport(handle))
+    monkeypatch.setattr(startup, "transport", httpx.MockTransport(handle))
     with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        startup.publish(client)
         records: list[tuple[str, str, str, list[str], str]] = [
             ("groq", "org/old", "2025-08-16", ["org/new", "alt/model"], groq.URL),
             ("mistral", "gone", "2025-06-01", [], mistral.URL),

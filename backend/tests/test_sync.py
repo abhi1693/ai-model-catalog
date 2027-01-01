@@ -10,6 +10,7 @@ import pytest
 from catalog.api import application as api
 from catalog.services.catalog_store import publish, read_catalog
 from catalog.services.refresh import refresh
+from tests import startup
 from tests.test_rich import Remote, provider
 
 
@@ -21,7 +22,7 @@ async def test_combined_sync_checks_only_selected_shards_and_exact_models(
     old = provider("special", "decision")["models"]["org/model"]
     old["id"] = "other/model"
     items["special"]["models"]["other/model"] = old
-    prior = await refresh(api.transport)
+    prior = await refresh(startup.transport)
     await publish(prior)
     revision, baseline, _ = await read_catalog(None)
     assert baseline
@@ -37,7 +38,7 @@ async def test_combined_sync_checks_only_selected_shards_and_exact_models(
     scope = Selection(
         providers=frozenset({"alpha"}), models=frozenset({("special", "org/model")})
     )
-    result = await refresh(api.transport, selection=scope)
+    result = await refresh(startup.transport, selection=scope)
     assert sorted(r.url.path.rsplit("/", 1)[-1] for r in requests) == [
         "alpha.json",
         "index.json",
@@ -61,7 +62,7 @@ async def test_combined_sync_checks_only_selected_shards_and_exact_models(
     items["alpha"] = provider(price="123")
     state["version"] = "corrupt"
     with pytest.raises(ValueError, match="verify"):
-        await refresh(api.transport, selection=scope)
+        await refresh(startup.transport, selection=scope)
     assert (await read_catalog(None))[:2] == (revision, latest)
 
 
@@ -71,7 +72,7 @@ async def test_model_sync_requires_an_exact_provider_and_cannot_publish_an_empty
 ) -> None:
     from catalog.sources.selection import Selection
 
-    prior = await refresh(api.transport)
+    prior = await refresh(startup.transport)
     await publish(prior)
     revision, baseline, _ = await read_catalog(None)
     assert baseline
@@ -80,7 +81,7 @@ async def test_model_sync_requires_an_exact_provider_and_cannot_publish_an_empty
         Selection(providers=frozenset({"missing"})),
     ):
         with pytest.raises(ValueError, match="Unknown"):
-            await refresh(api.transport, selection=scope)
+            await refresh(startup.transport, selection=scope)
         assert (await read_catalog(None))[:2] == (revision, baseline)
 
 
@@ -125,7 +126,7 @@ async def test_two_schedulers_and_a_warm_restart_skip_providers_that_are_not_due
     async def tick() -> None:
         async with scheduled() as run:
             if run:
-                result = await refresh(api.transport, selection=run.selection)
+                result = await refresh(startup.transport, selection=run.selection)
                 await publish(result)
                 run.completed(result)
 
@@ -156,7 +157,7 @@ async def test_operator_can_view_change_pause_and_restore_a_schedule(
     from tests.postgres import execute
 
     _, requests, _ = remote
-    await command(["sync", "--all"], transport=api.transport)
+    await command(["sync", "--all"], transport=startup.transport)
     capsys.readouterr()
     requests.clear()
     await command(["schedule", "set", "--provider", "alpha", "--every", "45m"])
@@ -176,7 +177,7 @@ async def test_operator_can_view_change_pause_and_restore_a_schedule(
     async with scheduled() as run:
         assert run and run.selection
         assert run.selection.owners == {"alpha"}
-        result = await refresh(api.transport, selection=run.selection)
+        result = await refresh(startup.transport, selection=run.selection)
         run.completed(result)
     assert [r.url.path.rsplit("/", 1)[-1] for r in requests] == ["index.json"]
     await command(["schedule", "set", "--provider", "special", "--resume"])
@@ -207,13 +208,13 @@ async def test_cli_combines_model_and_provider_without_resetting_other_deadlines
     from catalog.__main__ import command
 
     items, requests, state = remote
-    await command(["sync", "--all"], transport=api.transport)
+    await command(["sync", "--all"], transport=startup.transport)
     requests.clear()
     items["alpha"]["models"]["org/model"]["name"] = "From CLI"
     state["version"] = "next"
     await command(
         ["sync", "--provider", "special", "--model", "alpha/org/model"],
-        transport=api.transport,
+        transport=startup.transport,
     )
     assert sorted(r.url.path.rsplit("/", 1)[-1] for r in requests) == [
         "alpha.json",
@@ -234,21 +235,24 @@ async def test_cli_combines_model_and_provider_without_resetting_other_deadlines
         ["schedule", "set", "--every", "0m", "--provider", "alpha"],
     ):
         with pytest.raises(SystemExit):
-            await command(args, transport=api.transport)
+            await command(args, transport=startup.transport)
 
 
 @pytest.mark.anyio
 async def test_warm_api_workers_do_not_each_download_the_catalog(
     remote: Remote,
 ) -> None:
+    from tests.postgres import execute
+
     _, requests, _ = remote
-    async with api.lifespan(api.app):
-        assert requests
+    await startup.synchronize()
+    assert requests
     requests.clear()
-    async with api.lifespan(api.app):
-        await api.app.state.initial_refresh
-        assert (await api.readiness()).status_code == 200
-        assert not requests
+    execute("UPDATE sync_schedules SET next_run_at=now()")
+    for _ in range(2):
+        async with api.lifespan(api.app):
+            assert (await api.readiness()).status_code == 200
+            assert not requests
 
 
 @pytest.mark.anyio
@@ -259,7 +263,7 @@ async def test_selected_sync_does_not_decode_the_entire_directory(
     from catalog.sources.selection import Selection
 
     _, requests, _ = remote
-    await publish(await refresh(api.transport))
+    await publish(await refresh(startup.transport))
     requests.clear()
 
     async def unexpected() -> None:
@@ -267,7 +271,7 @@ async def test_selected_sync_does_not_decode_the_entire_directory(
 
     monkeypatch.setattr(directory, "load_cached", unexpected)
     selected = await refresh(
-        api.transport, selection=Selection(providers=frozenset({"alpha"}))
+        startup.transport, selection=Selection(providers=frozenset({"alpha"}))
     )
     assert selected.models
     assert [r.url.path.rsplit("/", 1)[-1] for r in requests] == ["index.json"]
@@ -285,7 +289,7 @@ async def test_schedule_reports_independent_outcomes_and_preserves_manual_deadli
     from catalog.__main__ import command
     from catalog.services.sync import view
 
-    await command(["sync", "--all"], transport=api.transport)
+    await command(["sync", "--all"], transport=startup.transport)
     rows = {r["target"]: r for r in await view(set())}
     assert rows["@directory"]["last_result"] == "completed"
     assert rows["@references"]["last_result"] == "failed"
@@ -294,9 +298,9 @@ async def test_schedule_reports_independent_outcomes_and_preserves_manual_deadli
     await command(["schedule", "set", "--provider", "alpha", "--every", "2h"])
 
     expected = run_time((await view({"alpha"}))[0]["next_run_at"])
-    await command(["sync", "--model", "alpha/org/model"], transport=api.transport)
+    await command(["sync", "--model", "alpha/org/model"], transport=startup.transport)
     assert run_time((await view({"alpha"}))[0]["next_run_at"]) == expected
-    await command(["sync", "--provider", "alpha"], transport=api.transport)
+    await command(["sync", "--provider", "alpha"], transport=startup.transport)
     row = (await view({"alpha"}))[0]
     assert row["last_result"] == "completed"
     last = run_time(row["last_run_at"])
@@ -312,7 +316,7 @@ async def test_pausing_an_inherited_provider_excludes_it_from_later_directory_up
     from tests.postgres import execute
 
     items, requests, state = remote
-    await command(["sync", "--all"], transport=api.transport)
+    await command(["sync", "--all"], transport=startup.transport)
     await command(["schedule", "set", "--provider", "alpha", "--pause"])
     requests.clear()
     items["alpha"]["models"]["org/model"]["name"] = "Paused"
@@ -321,7 +325,7 @@ async def test_pausing_an_inherited_provider_excludes_it_from_later_directory_up
     execute("UPDATE sync_schedules SET next_run_at=now() WHERE target='@directory'")
     async with scheduled() as run:
         assert run and run.selection
-        updated = await refresh(api.transport, selection=run.selection)
+        updated = await refresh(startup.transport, selection=run.selection)
         run.completed(updated)
     names = {m.provider: m.name for m in updated.models}
     assert names["alpha"] == "Example"
@@ -336,13 +340,13 @@ async def test_shared_directory_time_advances_only_after_each_provider_is_checke
     from catalog.sources.models_dev.endpoints import CATALOG
     from catalog.sources.selection import Selection
 
-    initial = await refresh(api.transport)
+    initial = await refresh(startup.transport)
     await publish(initial)
     original = next(s for s in initial.sources if s.url == CATALOG)
     assert original.checked_at
     for owner in ("alpha", "special", "openai-codex"):
         data = await refresh(
-            api.transport, selection=Selection(providers=frozenset({owner}))
+            startup.transport, selection=Selection(providers=frozenset({owner}))
         )
         await publish(data)
         _, loaded, _ = await read_catalog(None)
@@ -362,7 +366,7 @@ async def test_staggered_retries_and_custom_interval_use_utc_in_operator_output(
     from catalog.services.sync import view
 
     await command(["schedule", "set", "--provider", "cerebras", "--every", "4h"])
-    await command(["sync", "--all"], transport=api.transport)
+    await command(["sync", "--all"], transport=startup.transport)
     results = await view(set())
     failed = [r for r in results if r["last_result"] == "failed" and not r["inherited"]]
     assert len({r["next_run_at"] for r in failed}) > 3
@@ -413,7 +417,7 @@ async def test_corrupt_scheduled_shard_does_not_block_a_healthy_provider(
     from catalog.sources.selection import Selection
 
     items, _, state = remote
-    prior = await refresh(api.transport)
+    prior = await refresh(startup.transport)
     await publish(prior)
     original = next(s for s in prior.sources if s.url == CATALOG)
     items["alpha"] = provider(price="5")
@@ -423,8 +427,8 @@ async def test_corrupt_scheduled_shard_does_not_block_a_healthy_provider(
     async def handle(req: httpx.Request) -> httpx.Response:
         if req.url.path.endswith("/special.json"):
             return httpx.Response(200, content=b"{}")
-        assert api.transport
-        return await api.transport.handle_async_request(req)
+        assert startup.transport
+        return await startup.transport.handle_async_request(req)
 
     active = frozenset({"special", "alpha"})
     scope = Selection(providers=active, independent=active)
@@ -441,7 +445,7 @@ async def test_corrupt_scheduled_shard_does_not_block_a_healthy_provider(
     assert source.stale and source.checked_at == original.checked_at
     await publish(updated)
     repaired = await refresh(
-        api.transport, selection=Selection(providers=frozenset({"special"}))
+        startup.transport, selection=Selection(providers=frozenset({"special"}))
     )
     assert not next(s for s in repaired.sources if s.url == CATALOG).stale
 
@@ -485,7 +489,7 @@ async def test_readers_keep_the_old_revision_until_search_and_downloads_are_read
     from catalog.services.shared_publication import prepare
 
     items, _, state = remote
-    await command(["sync", "--all"], transport=api.transport)
+    await command(["sync", "--all"], transport=startup.transport)
     previous, _ = await prepare()
     items["alpha"] = provider(price="6")
     state["version"] = "atomic"
@@ -494,7 +498,7 @@ async def test_readers_keep_the_old_revision_until_search_and_downloads_are_read
     async with (await database()).begin() as db:
         await db.execute(text("LOCK TABLE public_listings IN SHARE MODE"))
         checking = asyncio.create_task(
-            command(["sync", "--provider", "alpha"], transport=api.transport)
+            command(["sync", "--provider", "alpha"], transport=startup.transport)
         )
         async with asyncio.timeout(8):
             while not await db.scalar(
@@ -571,10 +575,10 @@ async def test_failed_selected_provider_does_not_republish_other_providers(
 ) -> None:
     from catalog.__main__ import command
 
-    await command(["sync", "--all"], transport=api.transport)
+    await command(["sync", "--all"], transport=startup.transport)
     revision, _, _ = await read_catalog(None)
     with pytest.raises(ValueError, match="verify"):
-        await command(["sync", "--provider", "cerebras"], transport=api.transport)
+        await command(["sync", "--provider", "cerebras"], transport=startup.transport)
     assert revision == (await read_catalog(None))[0]
 
 
@@ -593,13 +597,13 @@ async def test_scoped_sync_reuses_only_verified_shared_rows(remote: Remote) -> N
             catalog_store, "read_rows", wraps=catalog_store.read_rows
         ) as read:
             await command(
-                ["sync", "--model", "alpha/org/model"], transport=api.transport
+                ["sync", "--model", "alpha/org/model"], transport=startup.transport
             )
         return [
             call.args[2] for call in read.await_args_list if call.args[1] is Listing
         ]
 
-    await command(["sync", "--all"], transport=api.transport)
+    await command(["sync", "--all"], transport=startup.transport)
     assert await sync_reads() == [[], []]
 
     # One local edit and a valid but misattributed cache record. Neither
@@ -639,7 +643,7 @@ async def test_failed_search_build_rolls_back_listings_and_schedule(
     from catalog.services.sync import view
 
     items, _, state = remote
-    await command(["sync", "--all"], transport=api.transport)
+    await command(["sync", "--all"], transport=startup.transport)
     previous, _ = await prepare()
     deadlines = await view({"alpha"})
     async with (await database()).begin() as db:
@@ -654,7 +658,7 @@ async def test_failed_search_build_rolls_back_listings_and_schedule(
     state["version"] = "reject"
     caplog.set_level("INFO", logger="catalog")
     with pytest.raises(IntegrityError, match="reject_edit"):
-        await command(["sync", "--provider", "alpha"], transport=api.transport)
+        await command(["sync", "--provider", "alpha"], transport=startup.transport)
     assert "catalog.published" not in caplog.messages
     revision, _, _ = await read_catalog(None)
     assert revision == previous.revision

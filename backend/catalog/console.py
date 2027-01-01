@@ -108,7 +108,9 @@ class ConsoleQueue(logging.Handler):
 
 
 @contextmanager
-def console(service: Literal["backend", "migrate"]) -> Iterator[None]:
+def console(
+    service: Literal["backend", "migrate", "scheduler", "worker"],
+) -> Iterator[None]:
     records: Queue[logging.LogRecord] = Queue(maxsize=4096)
     handler = ConsoleQueue(records)
     output = logging.StreamHandler(sys.stdout)

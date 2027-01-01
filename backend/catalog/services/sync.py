@@ -1,6 +1,5 @@
 """Coordinate manual and automatic catalog updates across all workers."""
 
-import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -12,7 +11,7 @@ from sqlalchemy import text
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from ..database import CatalogRevision, Listing, SyncSchedule, database
+from ..database import CatalogRevision, HistoryRevision, Listing, SyncSchedule, database
 from ..schemas.catalog import Catalog, Source
 from ..sources.registry import DEFAULT_SOURCES, SourceRegistry
 from ..sources.selection import Selection
@@ -33,6 +32,14 @@ DEFAULTS = {
 }
 
 
+class EmptyCatalog(ValueError):
+    pass
+
+
+class CorrectionsRequired(ValueError):
+    pass
+
+
 class SyncBusy(ValueError):
     pass
 
@@ -42,24 +49,16 @@ def interval(row: SyncSchedule) -> int:
 
 
 @asynccontextmanager
-async def exclusive(
-    *, wait: bool = False, skip: bool = False
-) -> AsyncIterator[AsyncSession | None]:
-    # Do not block pool slots on a busy advisory lock. The winning transaction
-    # spans collection, publication and history. PostgreSQL releases it on exit
-    # or a lost connection, even if the owning process dies.
-    engine = await database()
-    while True:
-        async with AsyncSession(engine) as db, db.begin():
-            if await db.scalar(text("SELECT pg_try_advisory_xact_lock(8130004)")):
-                yield db
-                return
-        if skip:
+async def exclusive(*, skip: bool = False) -> AsyncIterator[AsyncSession | None]:
+    # The transaction spans collection, publication and history. A lost worker
+    # releases the database lock even when its queue is unavailable.
+    async with AsyncSession(await database()) as db, db.begin():
+        if await db.scalar(text("SELECT pg_try_advisory_xact_lock(8130004)")):
+            yield db
+        elif skip:
             yield None
-            return
-        if not wait:
+        else:
             raise SyncBusy("Another catalog sync is running")
-        await asyncio.sleep(0.25)
 
 
 async def schedules(db: AsyncSession) -> dict[str, SyncSchedule]:
@@ -101,6 +100,7 @@ def feed_owners(registry: SourceRegistry) -> dict[str, str]:
 @dataclass
 class Run:
     selection: Selection | None
+    history_only: bool = False
     success: bool = False
     checks: dict[str, list[Source]] = field(default_factory=dict)
     failed: set[str] = field(default_factory=set)
@@ -131,12 +131,36 @@ class Run:
         return "partial" if any(source.stale for source in checks) else "completed"
 
 
+async def missing_history(db: AsyncSession) -> bool:
+    # The publishing transaction can commit before a worker dies. The history
+    # transaction stores the same revision only after its events are durable.
+    revision = await db.scalar(select(CatalogRevision.revision))
+    return revision is not None and revision != await db.scalar(
+        select(HistoryRevision.revision)
+    )
+
+
+async def next_check() -> datetime | None:
+    """Find the next useful queue wake-up without locking out a running job."""
+    async with exclusive(skip=True) as db:
+        if db is None:
+            return None
+        now = datetime.now(UTC)
+        if await missing_history(db):
+            return now
+        rows = await schedules(db)
+        return min(
+            (row.next_run_at or now for row in rows.values() if not row.paused),
+            default=None,
+        )
+
+
 @asynccontextmanager
 async def scheduled(
-    *, manual: bool = False, selection: Selection | None = None, wait: bool = False
+    *, manual: bool = False, selection: Selection | None = None, repair: bool = False
 ) -> AsyncIterator[Run | None]:
     """Manual model-only checks never postpone their provider's next full run."""
-    async with exclusive(wait=wait, skip=not (wait or manual)) as db:
+    async with exclusive(skip=not manual) as db:
         if db is None:
             yield None
             return
@@ -149,19 +173,17 @@ async def scheduled(
                 else set(selection.providers) & rows.keys()
             )
         else:
-            empty = wait and await db.get(CatalogRevision, 1) is None
-            targets = {
-                key
-                for key, row in rows.items()
-                if due(row, now) or (empty and not row.paused)
-            }
+            targets = {key for key, row in rows.items() if due(row, now)}
             if not targets:
-                yield None
+                if repair and await missing_history(db):
+                    yield Run(None, history_only=True)
+                else:
+                    yield None
                 return
             # A single initial baseline allows the directory's verified bulk
             # download. Later checks never silently turn into a full refresh.
             if targets != rows.keys() or (
-                not empty and any(row.last_run_at for row in rows.values())
+                any(row.last_run_at for row in rows.values())
             ):
                 selection = Selection(
                     providers=frozenset(targets - {DIRECTORY, REFERENCES}),

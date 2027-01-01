@@ -12,15 +12,20 @@ from opentelemetry.semconv.attributes.error_attributes import ERROR_TYPE
 from opentelemetry.trace import NoOpTracer, StatusCode, Tracer
 from sqlalchemy.exc import SQLAlchemyError
 
-from ..schemas.catalog import Catalog, Source
-from ..services.http_telemetry import HttpTelemetry
-from ..sources.diagnostics import Failure, capture_failures, reason
+from .schemas.catalog import Catalog, Source
+from .services.http_telemetry import HttpTelemetry
+from .services.sync import CorrectionsRequired, EmptyCatalog
+from .sources.diagnostics import Failure, capture_failures, reason
 
 SCOPE = "ai-model-catalog"
 type Task = Literal["refresh", "history"]
 
 
 def task_reason(exc: Exception) -> str:
+    if isinstance(exc, EmptyCatalog):
+        return "empty_catalog"
+    if isinstance(exc, CorrectionsRequired):
+        return "corrections"
     if isinstance(exc, HTTPException):
         if isinstance(exc.__cause__, SQLAlchemyError):
             return "database"

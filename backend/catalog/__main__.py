@@ -11,10 +11,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .database import close_database
 from .services.change_cache import close_cache
-from .services.history import History
-from .services.refresh import refresh
-from .services.shared_publication import publish_catalog
-from .services.sync import SyncBusy, configure, scheduled, view
+from .services.collection import collect
+from .services.sync import SyncBusy, configure, view
 from .sources.selection import Selection
 
 
@@ -43,6 +41,10 @@ def model_id(value: str) -> tuple[str, str]:
 def parse(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m catalog", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("scheduler", help="Dispatch due syncs through RQ or PostgreSQL")
+    commands.add_parser(
+        "worker", help="Process the catalog queue with RQ and its scheduler"
+    )
     run = commands.add_parser(
         "sync", help="Check all sources or selected providers and listings"
     )
@@ -95,7 +97,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     if args.command == "sync":
         if args.all == bool(args.provider or args.model):
             parser.error("Choose --all or one or more --provider / --model selections")
-    else:
+    elif args.command == "schedule":
         if args.action != "list" and not (args.provider or args.source):
             parser.error("Select at least one --provider or --source")
         if args.action == "set" and args.every is None and args.paused is None:
@@ -106,7 +108,17 @@ def parse(argv: list[str]) -> argparse.Namespace:
 async def command(
     argv: list[str], *, transport: httpx.AsyncBaseTransport | None = None
 ) -> None:
-    args = parse(argv)
+    await execute(parse(argv), transport)
+
+
+async def execute(
+    args: argparse.Namespace, transport: httpx.AsyncBaseTransport | None
+) -> None:
+    if args.command == "scheduler":
+        from .worker import run_scheduler
+
+        await run_scheduler()
+        return
     if args.command == "schedule":
         targets = set(args.provider) | {"@" + key for key in args.source}
         if args.action == "set":
@@ -139,23 +151,18 @@ async def command(
         if args.all
         else Selection(providers=frozenset(args.provider), models=frozenset(args.model))
     )
-    async with scheduled(manual=True, selection=selection) as run:
-        assert run is not None
-        data = await refresh(transport, selection=selection, report=run)
-        if not data.models:
-            raise ValueError("No usable listings")
-        _, current = await publish_catalog(data)
-        await History().record(current.catalog, current.started)
-        run.completed(current.catalog)
-    stale = sum(s.stale for s in data.sources)
+    result = await collect(manual=True, selection=selection, transport=transport)
+    assert result is not None
     print(
-        f"Published {len(data.models)} listings. {stale} stale sources in the catalog."
+        f"Published {result.listings} listings. {result.stale_sources} stale sources in the catalog."
     )
+    if not result.history_available:
+        raise ValueError("Catalog published but history could not be recorded")
 
 
-async def main() -> int:
+async def main(args: argparse.Namespace | None = None) -> int:
     try:
-        await command(sys.argv[1:])
+        await execute(args or parse(sys.argv[1:]), None)
     except SQLAlchemyError:
         print(
             "Catalog database unavailable. Check DATABASE_URL and migrations.",
@@ -176,5 +183,25 @@ async def main() -> int:
     return 0
 
 
+def cli() -> int:
+    args = parse(sys.argv[1:])
+    if args.command == "worker":
+        # RQ manages signals and forks jobs from the main thread.
+        from redis.exceptions import RedisError
+
+        from .worker import run_worker
+
+        try:
+            run_worker()
+        except (ValueError, RedisError) as exc:
+            print(
+                f"RQ unavailable ({type(exc).__name__}). Check Valkey configuration.",
+                file=sys.stderr,
+            )
+            return 1
+        return 0
+    return asyncio.run(main(args))
+
+
 if __name__ == "__main__":
-    sys.exit(asyncio.run(main()))
+    sys.exit(cli())

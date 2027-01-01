@@ -14,6 +14,7 @@ from catalog.api.application import lifespan
 from catalog.api.client_ip import request_client
 from catalog.database import CatalogRevision, database
 from catalog.services.catalog_store import publish, read_catalog
+from tests import startup
 from tests.test_console import events
 from tests.test_discovery import rpc
 from tests.test_rich import Remote
@@ -28,6 +29,7 @@ def test_readiness_is_independent_of_api_budgets(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_BURST", "1")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_RPM", "1")
     with TestClient(app, base_url=BASE) as client:
+        startup.publish(client)
         assert client.get("/readyz").status_code == 200
         assert client.get("/v1/providers.json").status_code == 200
         assert client.get("/v1/providers.json").status_code == 429
@@ -43,11 +45,7 @@ def test_readiness_is_independent_of_api_budgets(
     assert "/readyz" not in app.openapi()["paths"]
 
 
-def test_readiness_requires_a_servable_catalog(monkeypatch: pytest.MonkeyPatch) -> None:
-    from catalog.api import application
-
-    unavailable = httpx.MockTransport(lambda _: httpx.Response(503))
-    monkeypatch.setattr(application, "transport", unavailable)
+def test_readiness_requires_a_servable_catalog() -> None:
     with TestClient(app, base_url=BASE) as client:
         assert client.get("/v1/providers.json").status_code == 503
         response = client.get("/readyz")
@@ -65,6 +63,7 @@ async def test_readiness_samples_publication_once_per_second_and_recovers(
     ) as client:
         assert (await client.get("/readyz")).status_code == 503
         async with lifespan(app):
+            await startup.synchronize()
             monkeypatch.setattr("catalog.api.application.monotonic", lambda: clock)
             assert (await client.get("/readyz")).status_code == 200
             _, original, _ = await read_catalog(None)
@@ -88,6 +87,7 @@ def test_shared_budget_rejects_work_before_validation_and_mcp(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_RPM", "6")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_BURST", "3")
     with TestClient(app, base_url=BASE) as client:
+        startup.publish(client)
         preflight = {**ORIGIN, "access-control-request-method": "GET"}
         assert client.options("/v1/search", headers=preflight).is_success
         assert client.get("/v1/browse", headers={"origin": "null"}).status_code == 403
@@ -145,6 +145,7 @@ async def test_peer_addresses_are_normalized_and_rejections_spare_other_clients(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_BURST", "4")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_RPM", "1")
     async with lifespan(app):
+        await startup.synchronize()
         assert await lookup("192.0.2.1") == 200
         assert await lookup("::ffff:192.0.2.1") == 429
         assert await lookup("2001:db8:1:2::1") == 200
@@ -164,6 +165,7 @@ async def test_direct_and_reverse_proxy_requests_share_the_same_ip_budget_withou
     server = Config("catalog.api:app", log_config=None)
     server.load()
     async with lifespan(app):
+        await startup.synchronize()
         assert await lookup("203.0.113.1") == 200
         for peer in ("192.0.2.20", "203.0.113.2"):
             transport = httpx.ASGITransport(app=server.loaded_app, client=(peer, 443))
@@ -198,6 +200,7 @@ async def test_cloudflare_headers_require_a_configured_peer(
             return (await client.get("/v1/browse", headers=headers)).status_code
 
     async with lifespan(app):
+        await startup.synchronize()
         assert await request("192.0.2.5", "203.0.113.1") == 200
         assert await request("192.0.2.5", "203.0.113.2") == 429
         assert await request("192.0.2.4", "203.0.113.1") == 200
@@ -230,6 +233,7 @@ async def test_concurrent_clients_cannot_exceed_the_service_burst(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_BURST", "4")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_RPM", "1")
     async with lifespan(app):
+        await startup.synchronize()
         results = await asyncio.gather(*(lookup(f"192.0.2.{i}") for i in range(12)))
         assert results.count(200) == 4
         assert results.count(429) == 8
@@ -237,6 +241,7 @@ async def test_concurrent_clients_cannot_exceed_the_service_burst(
 
 def test_downloads_have_a_stricter_limit_even_with_filters(remote: Remote) -> None:
     with TestClient(app) as client:
+        startup.publish(client)
         assert client.get("/v1/catalog.json").status_code == 200
         assert client.get("/v1/catalog.json?type=chat").status_code == 200
         limited = client.get("/v1/catalog.json?include=openai-codex")
@@ -272,6 +277,7 @@ def test_refill_and_rejected_attempts_do_not_extend_the_wait(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_RPM", "12")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_BURST", "1")
     with TestClient(app) as client:
+        startup.publish(client)
         assert client.get("/v1/browse").is_success
         advance(3750)
         assert client.get("/v1/changes").headers["retry-after"] == "2"
@@ -306,6 +312,8 @@ async def test_valkey_shares_atomic_limits_across_workers(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_DOWNLOAD_BURST", "1")
     monkeypatch.setenv("CATALOG_RATE_LIMIT_GLOBAL_DOWNLOAD_RPM", "6")
     async with lifespan(app):
+        await startup.synchronize()
+
         # Each request comes through a fresh worker.
         async def another_worker(ip: str, *, download: bool = False) -> int:
             identity = request_client({"app": app, "client": (ip, 12345)})
@@ -400,6 +408,7 @@ async def test_valkey_failure_backs_off_without_dropping_shared_protection(
     monkeypatch.setenv("CATALOG_RATE_LIMIT_BURST", "2")
     monkeypatch.setattr(rate_limit, "now_ms", lambda: clock)
     async with server, lifespan(app):
+        await startup.synchronize()
         assert await lookup("192.0.2.7") == 200
         assert await lookup("192.0.2.7") == 200
         assert await lookup("192.0.2.7") == 429

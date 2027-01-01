@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from itertools import batched
 from time import monotonic
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from pydantic import TypeAdapter
 from sqlalchemy import func, text, tuple_
@@ -238,7 +238,9 @@ class History:
             )
             return {}
 
-    async def record(self, catalog: Catalog, instant: datetime) -> None:
+    async def record(
+        self, catalog: Catalog, instant: datetime, *, publication: UUID | None = None
+    ) -> None:
         started = monotonic()
         event_count = 0
         observed = instant.astimezone(UTC)
@@ -322,7 +324,9 @@ class History:
                     rows,
                 )
             revision = insert(HistoryRevision).values(
-                id=1, revision=uuid4(), sources={s.url: s.name for s in catalog.sources}
+                id=1,
+                revision=publication or uuid4(),
+                sources={s.url: s.name for s in catalog.sources},
             )
             await db.exec(
                 revision.on_conflict_do_update(

@@ -2,17 +2,16 @@ import asyncio
 import logging
 import os
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager, nullcontext
+from contextlib import asynccontextmanager
 from time import monotonic
 from typing import Annotated
 from uuid import UUID
 
-import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from ..console import console, correlate, elapsed_ms, log
+from ..console import console, log
 from ..database import close_database
 from ..schemas.catalog import Catalog, ModelMetadata, ReplacementInfo
 from ..schemas.changes import ChangeFilters, ChangePage, ChangeQuery
@@ -32,25 +31,18 @@ from ..services.catalog_store import current_status
 from ..services.change_cache import close_cache
 from ..services.estimates import estimate
 from ..services.history import History
-from ..services.publication import Document, Publication
+from ..services.publication import Document
 from ..services.reader import Reader
-from ..services.refresh import refresh
-from ..services.shared_publication import activated, prepare, publish_catalog
-from ..services.sync import Run, scheduled
+from ..services.shared_publication import prepare
+from ..telemetry import monitoring, task_reason
 from .client_ip import cloudflare_proxies
 from .mcp import agent_app
 from .monitoring import RequestTelemetry, active
 from .origins import BrowserAccess, docs_origin, local_address
 from .rate_limit import READINESS_PATH, TOO_MANY, RateLimiter, RateLimitMiddleware
-from .telemetry import Telemetry, monitoring, task_reason
 from .terms import CONTACT_EMAIL, HOSTED_USE, TERMS_URL
 
-transport: httpx.AsyncBaseTransport | None = None
-
 type StatusTask = asyncio.Task[tuple[UUID, list[Correction]]]
-
-
-POLL_SECONDS = 30
 
 
 class RevisionChecks:
@@ -88,101 +80,6 @@ class RevisionChecks:
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
 
-async def collect(
-    service: FastAPI, *, automatic: bool = False, wait: bool = False
-) -> bool:
-    with correlate("refresh_id"):
-        started = monotonic()
-        attempted = False
-        try:
-            async with scheduled(manual=not automatic, wait=wait) as run:
-                if run is None:
-                    return False
-                attempted = True
-                log("refresh.started")
-                current = await refresh_catalog(service, run)
-                run.completed(current.catalog)
-        except asyncio.CancelledError:
-            log("refresh.cancelled", duration_ms=elapsed_ms(started))
-            raise
-        except Exception as exc:
-            if not attempted and (telemetry := active(service)):
-                # A failed database check precedes the provider task.
-                telemetry.attempted("refresh", [task_reason(exc)])
-            log(
-                "refresh.failed",
-                level=logging.ERROR,
-                reason=task_reason(exc),
-                duration_ms=elapsed_ms(started),
-            )
-            if not isinstance(exc, SQLAlchemyError | ValueError | HTTPException):
-                raise
-        else:
-            log(
-                "refresh.finished",
-                listings=len(current.catalog.models),
-                sources=len(current.catalog.sources),
-                stale_sources=sum(source.stale for source in current.catalog.sources),
-                history_available=service.state.history is not None,
-                duration_ms=elapsed_ms(started),
-            )
-
-        return True
-
-
-async def refresh_catalog(service: FastAPI, run: Run) -> Publication:
-    telemetry = active(service)
-    try:
-        with telemetry.task("refresh") if telemetry else nullcontext():
-            collected = await refresh(transport, selection=run.selection, report=run)
-            if telemetry:
-                telemetry.assembled(collected)
-            if not collected.models:
-                raise HTTPException(503, "Catalog unavailable")
-            try:
-                window, current = await publish_catalog(collected)
-                del collected
-            except LookupError:
-                raise HTTPException(503, "Catalog unavailable") from None
-            except ValueError as error:
-                raise HTTPException(503, "Price corrections require review") from error
-            service.state.reader = Reader(window)
-            service.state.revision = window.revision
-            if telemetry:
-                telemetry.ready.set(1)
-    except (SQLAlchemyError, ValueError):
-        if telemetry:
-            telemetry.ready.set(0)
-        raise
-    except HTTPException:
-        service.state.history = None
-        if telemetry:
-            telemetry.history.set(0)
-        raise
-    service.state.history = await record_history(current, telemetry)
-    if telemetry:
-        telemetry.history.set(int(service.state.history is not None))
-    return current
-
-
-async def record_history(
-    current: Publication, telemetry: Telemetry | None
-) -> History | None:
-    try:
-        with telemetry.task("history") if telemetry else nullcontext():
-            history = History()
-            await history.record(current.catalog, current.started)
-            return history
-    except (OSError, ValueError, SQLAlchemyError) as exc:
-        log(
-            "history.failed",
-            level=logging.ERROR,
-            action="record",
-            reason=task_reason(exc),
-        )
-        return None
-
-
 async def changes(query: ChangeQuery) -> ChangePage:
     telemetry = active(app)
     if not hasattr(app.state, "history"):
@@ -206,22 +103,6 @@ async def changes(query: ChangeQuery) -> ChangePage:
     if telemetry:
         telemetry.history.set(1)
     return page
-
-
-async def update(service: FastAPI, pending: asyncio.Task[bool] | None = None) -> None:
-    while True:
-        if pending is None:
-            await asyncio.sleep(POLL_SECONDS)
-            pending = asyncio.create_task(collect(service, automatic=True))
-        # A failed run must not terminate the scheduler. Cancellation still propagates.
-        (result,) = await asyncio.gather(pending, return_exceptions=True)
-        pending = None
-        if isinstance(result, Exception):
-            log(
-                "refresh.retry_scheduled",
-                level=logging.WARNING,
-                delay_seconds=POLL_SECONDS,
-            )
 
 
 @asynccontextmanager
@@ -248,37 +129,26 @@ async def lifespan(service: FastAPI) -> AsyncGenerator[None, None]:
             log("service.stopped")
 
 
-async def restore_publication(service: FastAPI) -> bool:
-    """Serve a verified PostgreSQL publication while the first refresh runs."""
+async def restore_publication(service: FastAPI) -> None:
+    """Inspect shared data only. Startup never contacts a provider or writes history."""
     try:
         current = await current_publication()
-    except HTTPException:
-        return False
-    history = History()
-    try:
-        await history.read(ChangeQuery(compact=True, limit=1))
-    except (OSError, ValueError, SQLAlchemyError) as exc:
+    except HTTPException as exc:
+        reason = task_reason(exc)
         log(
-            "history.failed",
-            level=logging.WARNING,
-            action="restore",
-            reason=task_reason(exc),
+            "catalog.unavailable",
+            level=logging.WARNING if reason == "empty_catalog" else logging.ERROR,
+            reason=reason,
         )
-        _, full = await activated()
-        restored = await record_history(full, active(service))
-        if restored is None:
-            return False
-        history = restored
-    service.state.history = history
+        return
+    try:
+        await changes(ChangeQuery(compact=True, limit=1))
+    except HTTPException:
+        # The worker repairs missing history independently of API availability.
+        pass
     if telemetry := active(service):
-        telemetry.sources = tuple(
-            (await current.browse(BrowseFilters(limit=1))).sources
-        )
-        telemetry.models.set(current.window.listing_count)
         telemetry.ready.set(1)
-        telemetry.history.set(1)
     log("catalog.restored", listings=current.window.listing_count)
-    return True
 
 
 @asynccontextmanager
@@ -289,26 +159,13 @@ async def serving(service: FastAPI) -> AsyncGenerator[None, None]:
     service.state.publication_lock = asyncio.Lock()
     service.state.revision_checks = RevisionChecks()
     service.state.readiness = Readiness()
-    restored = await restore_publication(service)
-    initial = asyncio.create_task(collect(service, automatic=True, wait=not restored))
-    service.state.initial_refresh = initial
-    if not restored and not await initial:
-        # A peer can complete the first publication while we wait for its lock.
-        await restore_publication(service)
+    await restore_publication(service)
     mcp = agent_app(publication, changes)
     service.state.mcp = mcp
-    task = asyncio.create_task(update(service, initial if restored else None))
     try:
         async with mcp.router.lifespan_context(mcp):
             yield
     finally:
-        task.cancel()
-        # Cancelling the scheduler propagates to the refresh it is awaiting.
-        # Only intervene if the scheduler has not started yet.
-        if not initial.done() and not initial.cancelling():
-            initial.cancel()
-        await asyncio.gather(task, initial, return_exceptions=True)
-        del service.state.initial_refresh
         await service.state.revision_checks.close()
         del service.state.revision_checks
         del service.state.readiness
@@ -386,6 +243,11 @@ async def current_publication() -> Reader:
                 return current
             window, _ = await prepare()
             current = Reader(window)
+            if telemetry := active(app):
+                telemetry.sources = tuple(
+                    (await current.browse(BrowseFilters(limit=1))).sources
+                )
+                telemetry.models.set(window.listing_count)
             app.state.reader = current
             app.state.revision = window.revision
             return current

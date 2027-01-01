@@ -9,6 +9,7 @@ from catalog.api import application as api
 from catalog.schemas.discovery import BrowseFilters, BrowsePage, Page, SearchFilters
 from catalog.services import discovery
 from catalog.services.publication import Publication
+from tests import startup
 from tests.test_changes import START, book, sample
 from tests.test_rich import Remote
 
@@ -17,6 +18,7 @@ def test_warm_workers_share_compiled_results_without_holding_the_catalog(
     remote: Remote,
 ) -> None:
     with TestClient(api.app) as client:
+        startup.publish(client)
         expected = client.get("/v1/browse").json()
         shard = client.get("/v1/shards/alpha.json").content
         assert not isinstance(getattr(api.app.state, "publication", None), Publication)
@@ -44,6 +46,7 @@ def test_database_filters_and_order_match_the_publication(
     from catalog.services.catalog_store import publish, read_catalog
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         rows = [
             sample("3", "a", name="a%_test", context=500, inputs=["image", "text"]),
@@ -115,6 +118,7 @@ def test_shared_query_cache_recovers_from_a_bad_value_and_new_revisions(
         pytest.skip("Set CATALOG_TEST_VALKEY_URL for the Valkey integration test")
     monkeypatch.setenv("VALKEY_URL", url)
     with TestClient(api.app) as client, Valkey.from_url(url) as cache:
+        startup.publish(client)
         assert client.portal
         first = client.get("/v1/browse?q=example")
         assert first.status_code == 200
@@ -139,6 +143,7 @@ def test_all_type_filters_use_the_published_classification(remote: Remote) -> No
     row = sample("0", "omni-moderation-latest")
     row.provider, row.provider_name, row.model_type = "openai", "OpenAI", "chat"
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         client.portal.call(publish, book(row))
         for route in ("/v1/browse", "/v1/search"):
@@ -160,6 +165,7 @@ def test_malformed_projection_is_recreated_from_verified_relations(
     from tests.postgres import execute
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         execute("UPDATE public_listings SET original='broken' WHERE provider='alpha'")
         execute("UPDATE providers SET icon_key='updated' WHERE id='alpha'")
         data = client.get("/v1/model?provider=alpha&upstream_id=org/model")
@@ -175,6 +181,7 @@ def test_history_initialized_by_another_worker_recovers_without_restart(
 
     execute("ALTER TABLE baseline RENAME COLUMN state TO missing")
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         assert client.get("/v1/changes").status_code == 503
         execute("ALTER TABLE baseline RENAME COLUMN missing TO state")
@@ -202,6 +209,7 @@ def test_valkey_reuses_compressed_verified_downloads_across_clients(
     monkeypatch.setenv("VALKEY_URL", url)
     with Valkey.from_url(url) as cache:
         with TestClient(api.app) as client:
+            startup.publish(client)
             original = client.get("/v1/catalog.json").content
             key = f"catalog:file:v1:{api.app.state.reader.window.token}:export"
             cached = cache.get(key)

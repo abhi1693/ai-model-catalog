@@ -1,13 +1,28 @@
-"""Request one real refresh for tests that change upstream fixtures between lifespans."""
+"""Run the real worker task against the test's upstream HTTP responses."""
 
-import asyncio
-
+import httpx
 from fastapi.testclient import TestClient
 
-from catalog.api import app, application
+from catalog import worker
+from catalog.api import app
+from catalog.api.monitoring import active
+from catalog.services.collection import Summary, collect
+
+transport: httpx.AsyncBaseTransport | None = None
 
 
-def wait_for_refresh(client: TestClient) -> None:
+async def synchronize(automatic: bool = False) -> Summary | None:
+    assert transport is not None, "Provide deterministic upstream HTTP responses"
+    return await collect(
+        manual=not automatic, transport=transport, telemetry=active(app)
+    )
+
+
+def publish(client: TestClient) -> None:
     assert client.portal
-    if not client.portal.call(asyncio.wait_for, app.state.initial_refresh, 10):
-        client.portal.call(application.collect, app)
+    client.portal.call(synchronize)
+
+
+async def run_scheduler() -> None:
+    assert transport is not None
+    await worker.schedule(None, telemetry=active(app), transport=transport)

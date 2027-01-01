@@ -20,6 +20,7 @@ from catalog.schemas.pricing import Correction
 from catalog.services import catalog_store, discovery
 from catalog.services.publication import Publication
 from catalog.services.shared_publication import policy, prepare
+from tests import startup
 from tests.postgres import corrections, execute
 from tests.test_changes import START, book, sample
 from tests.test_rich import Remote
@@ -76,21 +77,22 @@ def test_refresh_reuses_unchanged_database_rows_but_reads_each_new_version(
 ) -> None:
     data, _, state = remote
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         first = listing_versions()
         assert ("alpha", "org/model") in first
         checked = client.get("/v1/browse").json()["sources"]
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
         assert listing_versions() == first
         assert client.get("/v1/browse").json()["sources"] != checked
         data["alpha"]["models"]["org/model"]["name"] = "New name"
         state["version"] = "next"
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
         latest = client.get("/v1/model?provider=alpha&upstream_id=org/model").json()
         assert latest["models"][0]["name"] == "New name"
         assert listing_versions()["alpha", "org/model"] != first["alpha", "org/model"]
         execute("UPDATE providers SET icon_key='custom' WHERE id='alpha'")
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
         updated = client.get("/v1/model?provider=alpha&upstream_id=org/model").json()
         assert updated["models"][0]["provider_icon_key"] == "custom"
 
@@ -99,6 +101,7 @@ def test_peer_refresh_reuses_unchanged_offers_across_missed_revisions(
     remote: Remote,
 ) -> None:
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         publish = catalog_store.publish
         first = book(sample("1", "same"), sample("2", "changed"), sample(key="gone"))
@@ -127,6 +130,7 @@ def test_default_export_reuses_bytes_only_until_the_next_publication(
     from fastapi import Response
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         first = client.portal.call(api.get_catalog)
         with patch.object(
@@ -160,30 +164,31 @@ def test_comparison_and_mcp_detail_use_existing_identity_index(remote: Remote) -
     from catalog.services import search_index
     from tests.test_discovery import rpc
 
-    with (
-        TestClient(api.app, base_url="http://127.0.0.1:8100") as client,
-        patch.object(
-            Publication, "__init__", side_effect=AssertionError("rebuilt catalog")
-        ),
-        patch.object(search_index, "by_id", wraps=search_index.by_id) as lookups,
-    ):
-        ids = ["alpha/org/model", "special/org/model"]
-        result = client.get("/v1/compare", params={"ids": ids}).json()
-        assert [m["provider"] for m in result["models"]] == ["alpha", "special"]
-        params = {"provider": "alpha", "upstream_id": "org/model"}
-        call = rpc(client, "tools/call", {"name": "get_model", "arguments": params})
-        assert (
-            Catalog.model_validate(call["structuredContent"]).models[0]
-            == Catalog.model_validate(result).models[0]
-        )
-        assert [call.args[1] for call in lookups.await_args_list] == [
-            [("alpha", "org/model"), ("special", "org/model")],
-            [("alpha", "org/model")],
-        ]
-        # Explicitly compared subscription IDs are still available.
-        ids[1] = "openai-codex/org/model"
-        other = client.get("/v1/compare", params={"ids": ids}).json()
-        assert other["models"][1]["provider"] == "openai-codex"
+    with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        startup.publish(client)
+        with (
+            patch.object(
+                Publication, "__init__", side_effect=AssertionError("rebuilt catalog")
+            ),
+            patch.object(search_index, "by_id", wraps=search_index.by_id) as lookups,
+        ):
+            ids = ["alpha/org/model", "special/org/model"]
+            result = client.get("/v1/compare", params={"ids": ids}).json()
+            assert [m["provider"] for m in result["models"]] == ["alpha", "special"]
+            params = {"provider": "alpha", "upstream_id": "org/model"}
+            call = rpc(client, "tools/call", {"name": "get_model", "arguments": params})
+            assert (
+                Catalog.model_validate(call["structuredContent"]).models[0]
+                == Catalog.model_validate(result).models[0]
+            )
+            assert [call.args[1] for call in lookups.await_args_list] == [
+                [("alpha", "org/model"), ("special", "org/model")],
+                [("alpha", "org/model")],
+            ]
+            # Explicitly compared subscription IDs are still available.
+            ids[1] = "openai-codex/org/model"
+            other = client.get("/v1/compare", params={"ids": ids}).json()
+            assert other["models"][1]["provider"] == "openai-codex"
 
 
 @pytest.mark.anyio
@@ -240,6 +245,7 @@ def test_concurrent_readers_share_a_single_revision_rebuild(remote: Remote) -> N
             assert checks.await_count == 1
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         execute("UPDATE providers SET icon_key='instant' WHERE id='alpha'")
         client.portal.call(burst)
@@ -249,6 +255,8 @@ def test_late_reader_observes_new_correction_despite_cancelled_peer(
     remote: Remote,
 ) -> None:
     async def run() -> None:
+        # Prime the reader after the independent worker publishes the baseline.
+        assert (await api.publication()).window.policy == policy([])
         read = asyncio.Event()
         resume = asyncio.Event()
 
@@ -298,6 +306,7 @@ def test_late_reader_observes_new_correction_despite_cancelled_peer(
             assert checks.await_count == 2
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         client.portal.call(run)
 
@@ -317,6 +326,7 @@ def test_failed_revision_check_fails_all_waiters_and_next_check_recovers(
         assert (await api.publication()).window.listing_count > 0
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         client.portal.call(run)
 
@@ -372,10 +382,11 @@ def test_directory_reuses_only_the_verified_payload_and_isolates_merging(
     from catalog.sources.models_dev.directory import load_cached
 
     with TestClient(api.app) as client:
+        startup.publish(client)
         assert client.portal
         original = client.portal.call(load_cached)
         assert original
-        client.portal.call(api.collect, api.app)
+        startup.publish(client)
         rechecked = client.portal.call(load_cached)
         assert rechecked and rechecked.checked_at > original.checked_at
         assert rechecked.blocks["alpha"] == original.blocks["alpha"]

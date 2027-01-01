@@ -384,6 +384,8 @@ test("operators can go from the sync guide to viewing and changing a schedule", 
   await expect(article).toContainText("every hour");
   await article.getByRole("link", { name: "Manage sync schedules" }).click();
   await expect(page).toHaveURL(/self-hosting\/#manage-sync-schedules$/);
+  await expect(article).toContainText("python -m catalog scheduler");
+  await expect(article).toContainText("python -m catalog worker");
   await expect(article).toContainText(
     "catalog schedule list --provider cerebras",
   );

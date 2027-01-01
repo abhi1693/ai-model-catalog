@@ -16,6 +16,7 @@ from catalog.api import application
 from catalog.database import close_database
 from catalog.schemas.catalog import Catalog
 from catalog.services.catalog_store import publish
+from catalog.services.collection import collect
 from catalog.services.history import History
 from catalog.services.refresh import refresh
 from catalog.sources import cerebras, openrouter
@@ -417,19 +418,18 @@ if __name__ == "__main__":
         os.environ.setdefault("CATALOG_RATE_LIMIT_RPM", "3000")
         os.environ.setdefault("CATALOG_RATE_LIMIT_BURST", "100")
         os.environ.setdefault("CATALOG_RATE_LIMIT_DOWNLOAD_BURST", "5")
-        application.transport = upstreams(previous=True)
 
         async def seed() -> None:
-            initial = await refresh(application.transport)
+            initial = await refresh(upstreams(previous=True))
             await publish(initial)
             await History().record(initial, datetime.now(UTC))
             await price_history()
+            await collect(manual=True, transport=upstreams())
             await close_database()
 
         migrate()
         asyncio.run(seed())
 
-        application.transport = upstreams()
         # Uvicorn replays SIGTERM after its graceful shutdown. Let the temporary
         # PostgreSQL context stop the child process before this interpreter exits.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)

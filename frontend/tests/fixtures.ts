@@ -12,8 +12,10 @@ export const test = base.extend({
     await run(page);
     const entries = await page.coverage.stopJSCoverage();
     const result = entries
-      .filter(({ url }) =>
-        url.startsWith(info.project.use.baseURL + "/_next/static/chunks/"),
+      .filter(
+        ({ url }) =>
+          url.startsWith(info.project.use.baseURL + "/_next/static/chunks/") ||
+          url.startsWith("http://127.0.0.1:3001/_next/static/chunks/"),
       )
       .map(({ url, functions, scriptId }) => ({ url, functions, scriptId }));
     const directory = ".next/coverage/browser";

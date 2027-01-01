@@ -1,0 +1,16 @@
+---
+title: "Privacy Policy"
+slug: /legal/privacy/
+sidebar_class_name: doc-privacy
+description: "What the hosted AI Model Catalog processes when you browse, call the API, use an agent or contact the operator."
+---
+
+import MDXComponents from "@theme/MDXComponents";
+import useBaseUrl from "@docusaurus/useBaseUrl";
+import { Privacy } from "../../../frontend/src/catalog/footer/policies/privacy";
+import { policyLinks } from "../../../frontend/src/catalog/footer/policies/links";
+
+<Privacy
+  Heading={MDXComponents.h2}
+  links={policyLinks(useBaseUrl("/"), "docs")}
+/>

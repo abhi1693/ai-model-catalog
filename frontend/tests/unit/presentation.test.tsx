@@ -17,6 +17,7 @@ import { ModelArticle } from "../../src/catalog/details/model-article";
 import { ModelSupport } from "../../src/catalog/details/model-support";
 import { Specifications } from "../../src/catalog/details/specifications";
 import { describe } from "../../src/catalog/format";
+import { policyLinks } from "../../src/catalog/footer/policies/links";
 import { modelText } from "../../src/catalog/markdown";
 import {
   CostCalculator,
@@ -74,6 +75,23 @@ function render(content: ReactNode) {
     </QueryClientProvider>,
   );
 }
+
+void test("policy links stay on the current site when docs use a custom base path", () => {
+  const docs = site + "/guides/catalog/";
+  const limits = docs + "self-hosting/#limit-api-requests";
+  assert.deepEqual(policyLinks(docs, "docs"), {
+    terms: docs + "legal/terms/",
+    privacy: docs + "legal/privacy/",
+    cookies: docs + "legal/cookies/",
+    limits,
+  });
+  assert.deepEqual(policyLinks(docs, "catalog"), {
+    terms: "/legal/terms",
+    privacy: "/legal/privacy",
+    cookies: "/legal/cookies",
+    limits,
+  });
+});
 
 void test("list the effective dates, active rates, minima and explicit cache terms", () => {
   const row = model({

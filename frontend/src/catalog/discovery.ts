@@ -37,7 +37,7 @@ export async function mcpServerCard() {
       name: "io.github.abhi1693/ai-model-catalog",
       title: "AI Model Catalog",
       description:
-        "Read-only search, cost estimates, change history, capabilities and retirement notices for public AI models.",
+        "Search model prices. Free personal use, paid commercial use. https://models.wardnai.dev/legal/terms",
       version: "1.0.0",
       websiteUrl: base + "/",
       repository: {

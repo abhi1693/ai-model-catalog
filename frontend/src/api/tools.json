@@ -1,6 +1,6 @@
 {
   "compareModels": {
-    "description": "Compare two to five exact provider/upstream_id values. Repeat ids for each model.",
+    "description": "Compare two to five exact provider/upstream_id values. Repeat ids for each model. Personal use on wardnai.dev is free. Commercial use requires a paid agreement (https://models.wardnai.dev/legal/terms).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -22,7 +22,7 @@
     "name": "compare_models"
   },
   "estimateCost": {
-    "description": "Estimate one exact listing in USD. Supply disjoint usage counts per request. A null total means that the subtotal is incomplete. No inference is performed.",
+    "description": "Estimate one exact listing in USD. Supply disjoint usage counts per request. A null total means that the subtotal is incomplete. No inference is performed. Personal use on wardnai.dev is free. Commercial use requires a paid agreement (https://models.wardnai.dev/legal/terms).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -653,7 +653,7 @@
     "name": "estimate_cost"
   },
   "findReplacements": {
-    "description": "Look up an exact ID\u2019s retirement date and replacements, including documented removals.",
+    "description": "Look up an exact ID\u2019s retirement date and replacements, including documented removals. Personal use on wardnai.dev is free. Commercial use requires a paid agreement (https://models.wardnai.dev/legal/terms).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -675,7 +675,7 @@
     "name": "find_replacements"
   },
   "getModel": {
-    "description": "Read one provider listing by exact upstream ID, including IDs with slashes.",
+    "description": "Read one provider listing by exact upstream ID, including IDs with slashes. Personal use on wardnai.dev is free. Commercial use requires a paid agreement (https://models.wardnai.dev/legal/terms).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -697,7 +697,7 @@
     "name": "get_model"
   },
   "listChanges": {
-    "description": "Read one update per model per refresh. Search names and IDs with q. Filter by kind to find updates containing that change. Use compact=true for field summaries. Use provider and upstream_id together for one model's first observation and last price change. Poll after the latest ID or page backward with before.",
+    "description": "Read one update per model per refresh. Search names and IDs with q. Filter by kind to find updates containing that change. Use compact=true for field summaries. Use provider and upstream_id together for one model's first observation and last price change. Poll after the latest ID or page backward with before. Personal use on wardnai.dev is free. Commercial use requires a paid agreement (https://models.wardnai.dev/legal/terms).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -817,7 +817,7 @@
     "name": "list_changes"
   },
   "searchModels": {
-    "description": "Filter by type, modalities, parameters, protocol, context and all requested capabilities. Check base_rates for media units and get_model for full pricing rules.",
+    "description": "Filter by type, modalities, parameters, protocol, context and all requested capabilities. Check base_rates for media units and get_model for full pricing rules. Personal use on wardnai.dev is free. Commercial use requires a paid agreement (https://models.wardnai.dev/legal/terms).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

@@ -27,6 +27,7 @@ from ..services.discovery import (
 )
 from ..services.estimates import estimate
 from ..services.publication import Publication
+from .terms import HOSTED_USE, TERMS_URL
 
 READ_ONLY = ToolAnnotations(
     read_only_hint=True,
@@ -44,7 +45,12 @@ def agent_app(
         "io.github.abhi1693/ai-model-catalog",
         title="AI Model Catalog",
         version="1.0.0",
-        instructions="Check source freshness. Use USD per million tokens for text prices. Check unit and quantity for media and search charges. Missing rates are unknown. Public listings do not grant access.",
+        instructions=(
+            f"{HOSTED_USE} See {TERMS_URL}\n"
+            "Check source freshness. Use USD per million tokens for text prices. "
+            "Check unit and quantity for media and search charges. Missing rates "
+            "are unknown. Public listings do not grant access."
+        ),
     )
 
     @server.tool(annotations=READ_ONLY)

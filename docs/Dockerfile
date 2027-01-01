@@ -7,6 +7,7 @@ COPY --chown=node:node docs/package*.json ./
 RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 \
     npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY --chown=node:node frontend/openapi.json /home/node/frontend/openapi.json
+COPY --chown=node:node frontend/src/catalog/footer/ /home/node/frontend/src/catalog/footer/
 COPY --chown=node:node docs/*.js docs/site.cjs ./
 COPY --chown=node:node docs/src/ ./src/
 COPY --chown=node:node docs/static/ ./static/

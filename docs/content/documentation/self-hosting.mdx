@@ -167,7 +167,9 @@ Give the services consistent settings. Changing the public addresses requires re
 
 The app and documentation use separate Google Tag Manager containers. Set `CATALOG_GTM_ID` on the Next.js server at startup and `DOCS_GTM_ID` when building the static documentation. Each accepts a public container ID beginning with `GTM-`. Leave either variable unset to disable tracking on that site. The Compose preview leaves both unset.
 
-Configure the GA4 destination and consent settings in your own container. The site initializes the data layer once per page load. Publishing a container controls which tags run.
+Each site waits for **Allow analytics** before it initializes the data layer or requests Google Tag Manager. **Decline analytics** keeps tracking off. The footer’s **Cookie settings** button lets visitors change their choice. Withdrawing permission reloads the page to stop loaded tags. Choices are stored locally per site and container.
+
+Configure only the analytics tags covered by your notice and consent prompt. Review the container before publishing it. The [Terms and Conditions](./terms.mdx), [Privacy Policy](./privacy.mdx) and [Cookie Policy](./cookies.mdx) describe WardnAI’s hosted services. If you run your own public installation, update the notices and footer contact to match your operator, tags and data practices.
 
 ## Monitor the API
 

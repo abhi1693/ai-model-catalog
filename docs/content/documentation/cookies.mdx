@@ -1,0 +1,16 @@
+---
+title: "Cookie Policy"
+slug: /legal/cookies/
+sidebar_class_name: doc-cookies
+description: "Choose whether to allow analytics cookies on the catalog and documentation, and see what each site saves in your browser."
+---
+
+import MDXComponents from "@theme/MDXComponents";
+import useBaseUrl from "@docusaurus/useBaseUrl";
+import { Cookies } from "../../../frontend/src/catalog/footer/policies/cookies";
+import { policyLinks } from "../../../frontend/src/catalog/footer/policies/links";
+
+<Cookies
+  Heading={MDXComponents.h2}
+  links={policyLinks(useBaseUrl("/"), "docs")}
+/>

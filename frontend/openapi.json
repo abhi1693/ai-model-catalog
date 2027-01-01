@@ -3551,6 +3551,12 @@
     }
   },
   "info": {
+    "contact": {
+      "email": "desk.abhimanyu@gmail.com",
+      "name": "WardnAI"
+    },
+    "description": "Personal use of WardnAI's hosted API, MCP server and WebMCP tools is free. Commercial use requires a paid agreement in advance. Contact desk.abhimanyu@gmail.com. Confirmed violations result in a permanent ban.",
+    "termsOfService": "https://models.wardnai.dev/legal/terms",
     "title": "AI Model Catalog",
     "version": "0.1.0"
   },

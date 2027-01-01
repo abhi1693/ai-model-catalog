@@ -14,6 +14,9 @@ export async function GET() {
     "/providers",
     "/deprecations",
     "/changes",
+    "/legal/terms",
+    "/legal/privacy",
+    "/legal/cookies",
     ...Array.from(providers, (id) => "/providers/" + encodeURIComponent(id)),
     ...providers.flatMap((provider) =>
       paths[provider].map((upstream_id) =>

@@ -42,6 +42,8 @@ docker compose exec postgres psql -U catalog -d catalog -c 'SELECT count(*) FROM
 
 The `postgres_data` volume holds validated source snapshots, published listings, [price corrections](./corrections.mdx) and [change history](./changes.mdx#subscribe-by-rss). Back up the database before replacing the volume. A new database starts with a fresh baseline. Earlier file-based snapshots, corrections and history are not imported. Old change cursors belong to the previous installation.
 
+Several API replicas can refresh the same database. If another replica saves or rechecks a source first, the worker that lost the write reloads and validates the newer snapshot before assembling its catalog. This also applies when the upstream returns `304 Not Modified`.
+
 For a backend outside Compose, set `DATABASE_URL` to a PostgreSQL connection URL such as `postgresql://catalog@postgres:5432/catalog`. Supply the password through the backend secret environment. Use a dedicated database and a migration role that can create tables and indexes in its schema. History search uses PostgreSQL’s `pg_trgm` extension. The migration enables it automatically in Compose. On a managed server, have the database administrator enable it first if your migration role lacks permission. Run `uv run --locked alembic upgrade head` from `backend/` before starting the API. If migration fails in Compose, check `docker compose logs migrate`, fix the cause and restart the stack. The API needs PostgreSQL even on a warm worker. It returns HTTP `503` if it cannot verify the current revision. The Compose credentials are for local development. Set `POSTGRES_PASSWORD` before the first start to change the initial password.
 
 ### Inspect providers and models

@@ -5,11 +5,14 @@ import asyncio
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete
+from sqlmodel import col
 from uvicorn import Config
 
 from catalog.api import app
 from catalog.api.application import lifespan
 from catalog.api.client_ip import request_client
+from catalog.database import CatalogRevision, database
 from catalog.services.catalog_store import publish
 from tests.test_console import events
 from tests.test_discovery import rpc
@@ -52,26 +55,29 @@ def test_readiness_requires_a_servable_catalog(monkeypatch: pytest.MonkeyPatch) 
         assert response.content == b""
 
 
-def test_readiness_samples_publication_once_per_second_and_recovers(
+@pytest.mark.anyio
+async def test_readiness_samples_publication_once_per_second_and_recovers(
     remote: Remote, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from catalog.api import application
-    from tests.postgres import execute
-
-    assert TestClient(app).get("/readyz").status_code == 503
     clock = 100.0
-    with TestClient(app, base_url=BASE) as client:
-        monkeypatch.setattr(application, "monotonic", lambda: clock)
-        assert client.get("/readyz").status_code == 200
-        execute("DELETE FROM catalog_revision")
-        assert client.head("/readyz").status_code == 200
-        clock += 1
-        assert client.get("/readyz").status_code == 503
-        assert client.portal
-        client.portal.call(publish, app.state.publication.raw)
-        assert client.get("/readyz").status_code == 503
-        clock += 1
-        assert client.get("/readyz").status_code == 200
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url=BASE
+    ) as client:
+        assert (await client.get("/readyz")).status_code == 503
+        async with lifespan(app):
+            monkeypatch.setattr("catalog.api.application.monotonic", lambda: clock)
+            assert (await client.get("/readyz")).status_code == 200
+            async with (await database()).begin() as db:
+                await db.execute(
+                    delete(CatalogRevision).where(col(CatalogRevision.id) == 1)
+                )
+            assert (await client.head("/readyz")).status_code == 200
+            clock += 1
+            assert (await client.get("/readyz")).status_code == 503
+            await publish(app.state.publication.raw)
+            assert (await client.get("/readyz")).status_code == 503
+            clock += 1
+            assert (await client.get("/readyz")).status_code == 200
 
 
 def test_shared_budget_rejects_work_before_validation_and_mcp(
@@ -294,8 +300,8 @@ async def test_valkey_shares_atomic_limits_across_workers(
         # Each request comes through a fresh worker with its own local budget.
         async def another_worker(ip: str, *, download: bool = False) -> int:
             identity = request_client({"app": app, "client": (ip, 12345)})
-            denied = await rate_limit.RateLimiter().check(identity.key, download)
-            return denied.retry_after if denied else 0
+            rejection = await rate_limit.RateLimiter().check(identity.key, download)
+            return rejection.retry_after if rejection else 0
 
         peer = "192.0.2.4"
         assert await another_worker(peer, download=True) == 0

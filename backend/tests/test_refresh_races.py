@@ -6,8 +6,11 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from sqlalchemy import delete
+from sqlmodel import col
 
 from catalog.console import console
+from catalog.database import StoredSnapshot, database
 from catalog.schemas.catalog import Catalog
 from catalog.schemas.snapshots import Receipt, Snapshot
 from catalog.services.catalog_store import publish, read_catalog
@@ -44,9 +47,9 @@ async def test_two_cold_publishers_and_overlapping_warm_refreshes(
         return response
 
     async def worker() -> Catalog:
-        catalog = await refresh(httpx.MockTransport(respond))
-        await publish(catalog)
-        return catalog
+        collected = await refresh(httpx.MockTransport(respond))
+        await publish(collected)
+        return collected
 
     with console("backend"):
         async with asyncio.timeout(30):
@@ -106,8 +109,6 @@ async def test_losing_refresh_uses_the_winners_content_receipt_and_check_time(
 @pytest.mark.anyio
 @pytest.mark.parametrize("problem", ["provider", "url", "revision", "deleted"])
 async def test_recheck_cannot_certify_an_unusable_replacement(problem: str) -> None:
-    from tests.postgres import execute
-
     now = datetime.now(UTC)
     receipt = Receipt(source_url=URL, request_url=URL, revision=2, etag='"old"')
     cached = Snapshot(checked_at=now, models=[model("new", "1", URL)], receipt=receipt)
@@ -116,7 +117,13 @@ async def test_recheck_cannot_certify_an_unusable_replacement(problem: str) -> N
     async def respond(request: httpx.Request) -> httpx.Response:
         assert request.headers["If-None-Match"] == '"old"'
         if problem == "deleted":
-            execute("DELETE FROM snapshots")
+            async with (await database()).begin() as db:
+                await db.execute(
+                    delete(StoredSnapshot).where(
+                        col(StoredSnapshot.category) == "tariffs",
+                        col(StoredSnapshot.name) == "New",
+                    )
+                )
         else:
             winner = cached.model_copy(
                 deep=True, update={"checked_at": now + timedelta(seconds=1)}

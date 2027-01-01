@@ -56,12 +56,14 @@ class RevisionChecks:
         self._tasks: set[StatusTask] = set()
 
     async def read(self) -> tuple[UUID, list[Correction]]:
-        if self._pending is None:
-            self._pending = asyncio.create_task(self._query())
-            self._tasks.add(self._pending)
-            self._pending.add_done_callback(self._finished)
+        pending = self._pending
+        if pending is None:
+            pending = asyncio.create_task(self._query())
+            self._pending = pending
+            self._tasks.add(pending)
+            pending.add_done_callback(self._finished)
         # One disconnected client must not cancel a whole batch.
-        return await asyncio.shield(self._pending)
+        return await asyncio.shield(pending)
 
     async def _query(self) -> tuple[UUID, list[Correction]]:
         async with self._lock:

@@ -463,3 +463,43 @@ test("the reference language menu covers scripts and compiled examples with a va
   await page.goBack();
   await expect(button).toHaveText("PHP");
 });
+
+test("Quick Start keeps keyboard focus on the active language when tabs wrap", async ({
+  page,
+}) => {
+  await page.goto("./?ref=guide#first");
+  await page.getByRole("tab", { name: "Python" }).click();
+  for (const [key, name] of [
+    ["End", "TypeScript"],
+    ["ArrowRight", "cURL"],
+    ["ArrowLeft", "TypeScript"],
+    ["Home", "cURL"],
+  ]) {
+    await page.keyboard.press(key);
+    const active = page.getByRole("tab", { name, exact: true });
+    await expect(active).toHaveAttribute("aria-selected", "true");
+    await expect(active).toBeFocused();
+    await expect(page).toHaveURL("./?ref=guide&language=" + name + "#first");
+  }
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: /More languages/ }),
+  ).toBeFocused();
+});
+
+test("the mobile API reference reads in the same order as it appears", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 823 });
+  await page.goto("./api-reference/models/estimate-cost/");
+  const example = page.getByRole("region", { name: "Response example" });
+  const fields = page.getByRole("heading", { name: "Query parameters" });
+  await expect(fields).toBeVisible();
+  await expect(example).toBeVisible();
+  expect((await example.boundingBox()).y).toBeLessThan(
+    (await fields.boundingBox()).y,
+  );
+  await expect(example.or(fields).first()).toHaveAccessibleName(
+    "Response example",
+  );
+});

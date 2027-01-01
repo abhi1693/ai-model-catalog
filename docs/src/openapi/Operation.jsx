@@ -296,45 +296,43 @@ function OperationPage({ data }) {
 
   return (
     <div className="api-operation">
-      <div className="api-doc">
-        <header>
-          <h1>{title}</h1>
-          {description && <p>{description}</p>}
-          <div className="api-path">
-            <span className={"verb operation-" + method}>{method}</span>{" "}
-            <code>
-              <span>{origin}</span>
-              {route
-                .split("/")
-                .slice(1)
-                .map((part, index, segments) => (
-                  <React.Fragment key={segments.slice(0, index + 1).join("/")}>
-                    <wbr />/{part}
-                  </React.Fragment>
-                ))}
-            </code>
-          </div>
-        </header>
-        <div className="api-input">
-          {["path", "query"].map((location) => {
-            const items = parameters.filter((p) => p.in === location);
-            return (
-              items.length > 0 && (
-                <section key={location}>
-                  <h2>
-                    {location[0].toUpperCase() + location.slice(1)} parameters
-                  </h2>
-                  <Fields items={items} path={location} />
-                </section>
-              )
-            );
-          })}
-          <ResponseDetails {...selection} />
+      <header>
+        <h1>{title}</h1>
+        {description && <p>{description}</p>}
+        <div className="api-path">
+          <span className={"verb operation-" + method}>{method}</span>{" "}
+          <code>
+            <span>{origin}</span>
+            {route
+              .split("/")
+              .slice(1)
+              .map((part, index, segments) => (
+                <React.Fragment key={segments.slice(0, index + 1).join("/")}>
+                  <wbr />/{part}
+                </React.Fragment>
+              ))}
+          </code>
         </div>
-      </div>
+      </header>
       <div className="api-examples">
         <RequestExample data={data} origin={origin} />
         <ResponseExample {...selection} />
+      </div>
+      <div className="api-input">
+        {["path", "query"].map((location) => {
+          const items = parameters.filter((p) => p.in === location);
+          return (
+            items.length > 0 && (
+              <section key={location}>
+                <h2>
+                  {location[0].toUpperCase() + location.slice(1)} parameters
+                </h2>
+                <Fields items={items} path={location} />
+              </section>
+            )
+          );
+        })}
+        <ResponseDetails {...selection} />
       </div>
     </div>
   );

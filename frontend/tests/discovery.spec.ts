@@ -168,6 +168,13 @@ test.describe("server-rendered discovery", () => {
     await expect(footer.getByRole("link", { name: "GitHub" })).toHaveText(
       "GitHub",
     );
+    await expect(footer.getByRole("link", { name: "GitHub" })).toHaveAttribute(
+      "target",
+      "_blank",
+    );
+    await expect(
+      page.getByRole("link", { name: "JSON", exact: true }),
+    ).toHaveAttribute("target", "_blank");
     for (const name of ["Resources", "Legal", "Contact"]) {
       await expect(
         footer.getByRole("heading", { name, exact: true }),
@@ -181,6 +188,10 @@ test.describe("server-rendered discovery", () => {
       await expect(footer.getByRole("link", { name })).toHaveAttribute(
         "href",
         docs + path,
+      );
+      await expect(footer.getByRole("link", { name })).toHaveAttribute(
+        "target",
+        "_blank",
       );
     }
     await expect(

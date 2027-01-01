@@ -126,6 +126,8 @@ export default async function Page({ params }: Props) {
                   upstream_id: model.upstream_id,
                 })
               }
+              target="_blank"
+              rel="noreferrer"
             >
               <Braces size={15} />
               JSON

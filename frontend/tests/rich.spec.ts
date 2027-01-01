@@ -25,6 +25,9 @@ test("only image pricing waits while the identity and replacement notice remain 
     await route.continue();
   });
   await page.goto("/providers/openai");
+  await expect(
+    page.getByRole("link", { name: "Provider JSON" }),
+  ).toHaveAttribute("target", "_blank");
   await page.getByRole("searchbox").fill("gpt-image-2");
   const row = page.getByRole("row").filter({
     has: page.getByRole("button", { name: "gpt-image-2", exact: true }),

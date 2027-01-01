@@ -89,6 +89,8 @@ export function Changes({
         <div className="feed-tools">
           <a
             href={api + getListChangesUrl(current)}
+            target="_blank"
+            rel="noreferrer"
             aria-label="Changes JSON"
             title="Changes JSON"
           >

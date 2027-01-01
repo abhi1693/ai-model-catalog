@@ -17,6 +17,13 @@ test("the app and agent index link directly to the documentation on the LAN", as
     await page.goto(path);
     const link = page.getByRole("link", { name: "Catalog docs", exact: true });
     await expect(link).toHaveAttribute("href", docs.href);
+    for (const name of ["Catalog docs", "Catalog JSON", "GitHub"]) {
+      const action = page
+        .locator("header")
+        .getByRole("link", { name, exact: true });
+      await expect(action).toHaveAttribute("target", "_blank");
+      await expect(action).toHaveAttribute("rel", /noopener|noreferrer/);
+    }
     await expect(page.locator('link[rel="help"]')).toHaveAttribute(
       "href",
       docs.href,

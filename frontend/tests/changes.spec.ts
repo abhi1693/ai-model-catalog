@@ -37,6 +37,9 @@ test("scan each model once per refresh, search, and inspect price history on mob
   await expect(
     page.getByRole("link", { name: "Changes JSON" }),
   ).toHaveAttribute("href", /provider=cerebras/);
+  await expect(
+    page.getByRole("link", { name: "Changes JSON" }),
+  ).toHaveAttribute("target", "_blank");
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(360);

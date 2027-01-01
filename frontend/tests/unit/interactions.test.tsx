@@ -15,6 +15,7 @@ import {
   listChanges,
 } from "../../src/api/catalog";
 import { Changes } from "../../src/catalog/changes/changes";
+import { Activity } from "../../src/catalog/changes/activity";
 import { WorkloadEditor } from "../../src/catalog/pricing/calculator";
 import { PricingConditions } from "../../src/catalog/pricing/conditions";
 import { PriceSources } from "../../src/catalog/pricing/evidence";
@@ -39,6 +40,47 @@ function queries() {
   });
 }
 afterEach(cleanup);
+
+void test("changes share a UTC day heading and keep each observation time in feed order", () => {
+  const times = [
+    "2027-01-01T13:37:00Z",
+    "2027-01-01T13:07:00Z",
+    "2027-01-01T13:06:00Z",
+    "2026-12-31T19:00:00-05:00",
+    "2027-01-01T00:59:00+01:00",
+  ];
+  render(
+    <Activity
+      items={times.map((observed_at, id) => ({
+        ...identity,
+        name: "Pro",
+        id,
+        observed_at,
+        kinds: ["price"],
+        details: [],
+      }))}
+    />,
+  );
+  assert.deepEqual(
+    screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+    ["Jan 1, 2027", "Dec 31, 2026"],
+  );
+  assert.deepEqual(
+    screen.getAllByRole("list").map((list) => list.children.length),
+    [4, 1],
+  );
+  const clocks = screen
+    .getAllByRole("listitem")
+    .map((row) => row.querySelector("time"));
+  assert.deepEqual(
+    clocks.map((clock) => clock?.dateTime),
+    times,
+  );
+  assert.deepEqual(
+    clocks.map((clock) => clock?.textContent),
+    ["13:37 UTC", "13:07 UTC", "13:06 UTC", "00:00 UTC", "23:59 UTC"],
+  );
+});
 
 void test("paginating then searching resets the cursor, restores focus and scopes the RSS link", () => {
   const client = queries();

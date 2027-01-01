@@ -48,10 +48,13 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-export function timestamp(when: string, layout?: "split") {
+export function timestamp(when: string, layout?: "split" | "date" | "time") {
   const date = new Date(when);
   if (Number.isNaN(date.getTime())) return when;
+  if (layout === "date")
+    return <time dateTime={when}>{dateFormat.format(date)}</time>;
   const clock = date.toISOString().slice(11, 16) + " UTC";
+  if (layout === "time") return <time dateTime={when}>{clock}</time>;
   return (
     <time dateTime={when}>
       {dateFormat.format(date)}{" "}
@@ -151,13 +154,16 @@ function Update({
           </code>
         </span>
       </a>
-      <div className="activity-tags">
-        <Type kind={primary} />
-        {item.kinds
-          .filter((k) => k !== primary && k !== "evidence")
-          .map((k) => (
-            <Type key={k} kind={k} />
-          ))}
+      <div className="activity-meta">
+        <div className="activity-tags">
+          <Type kind={primary} />
+          {item.kinds
+            .filter((k) => k !== primary && k !== "evidence")
+            .map((k) => (
+              <Type key={k} kind={k} />
+            ))}
+        </div>
+        {timestamp(item.observed_at, "time")}
       </div>
       <ChangeDetails item={item} kind={kind} />
       <ChevronRight size={17} aria-hidden className="activity-arrow" />
@@ -176,17 +182,19 @@ export function Activity({
 }) {
   const groups = new Map<string, Change[]>();
   for (const item of items) {
-    const rows = groups.get(item.observed_at) ?? [];
+    const day =
+      new Date(item.observed_at).toJSON()?.slice(0, 10) ?? item.observed_at;
+    const rows = groups.get(day) ?? [];
     rows.push(item);
-    groups.set(item.observed_at, rows);
+    groups.set(day, rows);
   }
   return (
     <div className="activity">
-      {[...groups].map(([when, rows]) => (
-        <section key={when}>
+      {[...groups].map(([day, rows]) => (
+        <section key={day}>
           <h2>
             <CalendarDays size={16} aria-hidden />
-            {timestamp(when)}
+            {timestamp(day, "date")}
           </h2>
           <ol>
             {rows.map((item) => (

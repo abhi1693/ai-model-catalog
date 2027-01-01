@@ -35,7 +35,11 @@ export function ProviderProfile({
               Documentation
             </a>
           )}
-          <a href={apiOrigin + getGetProviderUrl(info.id)}>
+          <a
+            href={apiOrigin + getGetProviderUrl(info.id)}
+            target="_blank"
+            rel="noreferrer"
+          >
             <Braces size={15} />
             Provider JSON
           </a>

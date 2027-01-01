@@ -36,6 +36,7 @@ Each layer can use its own or simpler layers. Keep app routes, generated API typ
 ## Compose an accessible page
 
 - Pass branding, navigation and actions through `CatalogLayout`. Use links for navigation and buttons for actions. Give an icon-only button an accessible name. Set `type="submit"` explicitly for submission.
+- Use the shared controls in the catalog and the API reference, including **Try it**. Avoid browser-native dropdowns, calendar and time popups, numeric spinners and validation bubbles. Keep labels, form constraints and keyboard behavior. Show validation errors beside the field.
 - Give `Picker` labeled options. Enable search for long provider lists and multiple selection for capabilities. Supply artwork through `renderIcon`.
 - Use `ChoiceField` for a labeled choice in a form. It uses `Picker` when scripts are available and exposes radio choices for form submissions without JavaScript. Use `NumberField`, `Checkbox` and `DateTimeField` for quantities, switches and UTC timestamps.
 - Give `CopyField` the value and a label describing it. Keep the icon visible. Test keyboard feedback and the fallback on a LAN preview.

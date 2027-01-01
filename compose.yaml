@@ -177,6 +177,9 @@ services:
           path: ./frontend/src/catalog/footer
           target: /home/node/frontend/src/catalog/footer
         - action: sync+restart
+          path: ./frontend/src/ui
+          target: /home/node/frontend/src/ui
+        - action: sync+restart
           path: ./docs/src/openapi/guide.js
           target: /home/node/docs/src/openapi/guide.js
         - action: sync+restart

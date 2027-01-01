@@ -228,3 +228,236 @@ test("readers can find filtered change feeds and the JSON cursor guide from the 
   );
   await expect(article).toContainText("latest_id");
 });
+
+test("API language, response status and Try it survive history without copying inputs to the address", async ({
+  page,
+}) => {
+  await page.goto("./api-reference/models/get-model/");
+  const language = page.getByRole("button", { name: /^Request language:/ });
+  await expect(language).toBeEnabled();
+  await language.press("ArrowDown");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/language=TypeScript/);
+  await expect(language).toBeFocused();
+  await page
+    .getByRole("region", { name: "Response example" })
+    .getByRole("button", { name: "404" })
+    .click();
+  await page.getByRole("button", { name: "Try it" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^provider/).fill("private-input");
+  expect(page.url()).not.toContain("private-input");
+  await expect(page).toHaveURL(/try=true/);
+  await page.reload();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel(/^provider/)).toHaveValue("");
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Try it" })).toBeFocused();
+  const status = page.getByRole("button", { name: /^Response status:/ });
+  await expect(status).toHaveText("404");
+  await page.goBack();
+  await expect(status).toHaveText("200");
+  await expect(language).toHaveText("TypeScript");
+  await page.goForward();
+  await expect(status).toHaveText("404");
+  await expect(page.locator("link[rel=canonical]")).toHaveAttribute(
+    "href",
+    /\/api-reference\/models\/get-model\/$/,
+  );
+});
+
+test("the mobile API reference paints with its final layout while noncritical styles are pending", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 820 });
+  const styles = Promise.withResolvers();
+  await page.route("**/assets/css/*.css", async (route) => {
+    await styles.promise;
+    await route.continue();
+  });
+  const measure = () =>
+    page.evaluate(() => {
+      const heading = document.querySelector("article h1");
+      const input = document.querySelector(".api-input");
+      return [
+        heading?.getBoundingClientRect().y,
+        input?.getBoundingClientRect().y,
+        document.documentElement.scrollWidth,
+      ];
+    });
+  try {
+    await page.goto("./api-reference/models/list-changes/", {
+      waitUntil: "commit",
+    });
+    await page.locator(".api-input").waitFor({ state: "attached" });
+    await page.evaluate(() => document.fonts.ready);
+    await expect(
+      page.getByRole("heading", { name: "List changes", level: 1 }),
+    ).toBeVisible({ timeout: 3000 });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () => performance.getEntriesByName("first-contentful-paint").length,
+          ),
+        { timeout: 3000 },
+      )
+      .toBe(1);
+    const before = await measure();
+    styles.resolve();
+    await page.waitForLoadState();
+    const after = await measure();
+    for (let i = 0; i < after.length; i++)
+      expect(Math.abs(before[i] - after[i])).toBeLessThan(2);
+  } finally {
+    styles.resolve();
+  }
+});
+
+test("guide examples and enlarged screenshots use navigable URL options", async ({
+  page,
+}) => {
+  await page.goto("./?ref=demo#first");
+  const python = page.getByRole("tab", { name: "Python" });
+  await python.click();
+  await expect(page).toHaveURL(/ref=demo&language=Python#first$/);
+  await expect(page.getByRole("tabpanel")).toContainText("import json");
+  await python.press("ArrowRight");
+  await expect(page).toHaveURL(/language=TypeScript/);
+  await page.reload();
+  await expect(page.getByRole("tabpanel")).toContainText("await fetch");
+  await page.goBack();
+  await expect(python).toHaveAttribute("aria-selected", "true");
+  await page.goBack();
+  await expect(page.getByRole("tab", { name: "cURL" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.goto("./prices/");
+  const open = page.getByRole("button", { name: /Enlarge Inkling/ });
+  await open.click();
+  await expect(page).toHaveURL(/image=/);
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(open).toBeFocused();
+  await page.goForward();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/image=/);
+});
+
+test("API expansion and the initial language survive a reload and rapid history changes", async ({
+  page,
+}) => {
+  await page.goto("./api-reference/models/get-model/");
+  const lang = page.getByRole("button", { name: /^Request language/ });
+  await lang.click();
+  await page.getByRole("menuitemradio", { name: "Python" }).click();
+  const summary = page
+    .getByText("models", { exact: true })
+    .locator("xpath=../following-sibling::dd")
+    .first()
+    .locator("summary", { hasText: "Show child attributes" })
+    .first();
+  await summary.press("Enter");
+  await expect(page).toHaveURL(/field=/);
+  await expect(summary).toBeFocused();
+  await page.reload();
+  await expect(page.locator(".api-fields details[open]")).toHaveCount(1);
+  await page.goBack();
+  await expect(page.locator(".api-fields details[open]")).toHaveCount(0);
+  await page.goBack();
+  await expect(lang).toHaveText("cURL");
+  await page.goForward();
+  await expect(lang).toHaveText("Python");
+});
+
+test("operators can go from the sync guide to viewing and changing a schedule", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const article = page.locator("article");
+  await expect(article).toContainText("provider schedules");
+  await article.getByRole("link", { name: "sync guide" }).click();
+  await expect(article).toContainText("every hour");
+  await article.getByRole("link", { name: "Manage sync schedules" }).click();
+  await expect(page).toHaveURL(/self-hosting\/#manage-sync-schedules$/);
+  await expect(article).toContainText(
+    "catalog schedule list --provider cerebras",
+  );
+  await expect(article).toContainText(
+    "catalog schedule set --provider cerebras --every 2h",
+  );
+  await expect(article).toContainText(
+    "catalog sync --provider cerebras --model fireworks/accounts/fireworks/models/glm-5p3",
+  );
+});
+
+test("Quick Start keeps the copy control beside the tabs and exposes more languages", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const tab = page.getByRole("tab", { name: "cURL" });
+  const copy = page
+    .getByRole("tabpanel")
+    .getByRole("button", { name: /Copy code/ });
+  await expect(copy).toBeVisible();
+  const top = await tab.boundingBox();
+  const button = await copy.boundingBox();
+  expect(
+    Math.abs(top.y + top.height / 2 - button.y - button.height / 2),
+  ).toBeLessThan(3);
+  await expect(tab).toHaveCSS("border-top-width", "0px");
+  const more = page.getByRole("button", { name: /More languages/ });
+  await more.click();
+  await page.getByRole("menuitemradio", { name: "Go", exact: true }).click();
+  await expect(page).toHaveURL(/language=Go/);
+  await expect(page.getByRole("tabpanel")).toContainText("package main");
+  await page.goBack();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await page.setViewportSize({ width: 320, height: 660 });
+  const picker = page.getByRole("button", { name: /Request language:/ });
+  await picker.click();
+  await page.getByRole("menuitemradio", { name: "C#", exact: true }).click();
+  await expect(page).toHaveURL(/language=C%23/);
+  await expect(page.getByRole("tabpanel")).toContainText("HttpClient");
+  await expect(copy).toBeInViewport();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});
+
+test("the reference language menu covers scripts and compiled examples with a valid URL", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 650 });
+  await page.goto("./api-reference/models/get-model/");
+  const button = page.getByRole("button", { name: /Request language:/ });
+  for (const [language, syntax] of Object.entries({
+    JavaScript: "fetch(",
+    Go: "package main",
+    "C#": "HttpClient",
+    Java: "HttpRequest",
+    PHP: "file_get_contents",
+    Ruby: "Net::HTTP",
+  })) {
+    await button.click();
+    await page
+      .getByRole("menuitemradio", { name: language, exact: true })
+      .click();
+    await expect(button).toBeFocused();
+    await expect(button).toHaveText(language);
+    const code = page.locator(".api-request pre");
+    await expect(code).toContainText(syntax);
+    await expect(code).toContainText(
+      "/v1/model?provider=cerebras&upstream_id=inkling-2-small",
+    );
+    expect(new URL(page.url()).searchParams.get("language")).toBe(language);
+  }
+  await page.reload();
+  await expect(button).toHaveText("Ruby");
+  await page.goBack();
+  await expect(button).toHaveText("PHP");
+});

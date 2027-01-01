@@ -25,6 +25,10 @@ afterwards. A single control fix needs only the relevant consumers and interacti
 - Compose the [atomic layers](../../../docs/content/documentation/interface.mdx). Reuse tokens, interaction
   patterns and accessible names. Keep display logic for units, provider IDs and retirement
   notices in the catalog. Hide unsupported options without losing evidence in the API.
+- Use the shared, styled controls in both the catalog and documentation, including Try it.
+  Avoid browser-native dropdowns, date and time pickers, numeric spinners and validation bubbles.
+  Use `Picker` for fixed values and `DateTimeField` for UTC. Preserve semantic HTML, form
+  constraints and keyboard access. Check open controls inside dialogs in light and dark themes.
 - Keep the name, provider and price basis easy to scan. Label modalities, units and thresholds.
   Check zero and missing rates, a long namespaced model ID and multiple replacements.
 - Keep copy controls discoverable on touch. Verify keyboard navigation, focus return, Escape,

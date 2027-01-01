@@ -4,6 +4,7 @@ import { Popover } from "@base-ui/react/popover";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   type KeyboardEvent,
+  type ReactNode,
   useContext,
   useId,
   useLayoutEffect,
@@ -45,6 +46,15 @@ export function utcMinute(text: string) {
   if (date.toJSON()?.slice(0, 16) === value) return value + "Z";
 }
 
+function utcTimestamp(text: string, seconds: boolean) {
+  if (!seconds) return utcMinute(text);
+  const value = text.replace(/Z$/, "");
+  const minute = utcMinute(value.slice(0, 16));
+  const suffix = value.slice(16);
+  if (!minute || !/^(:[0-5]\d(?:\.\d{1,6})?)?$/.test(suffix)) return;
+  return minute.slice(0, -1) + suffix + "Z";
+}
+
 function moveMonth(day: Date, delta: number) {
   const next = new Date(day);
   next.setUTCMonth(next.getUTCMonth() + delta + 1, 0);
@@ -79,6 +89,7 @@ function Calendar({
   const hour = initial.slice(11, 13);
   const minute = initial.slice(14, 16);
   const date = initial.slice(0, 10);
+  const seconds = initial.slice(16).replace(/Z$/, "");
 
   function move(next: Date, focus = false) {
     if (next.getUTCFullYear() < 1 || next.getUTCFullYear() > 9999) return;
@@ -148,7 +159,7 @@ function Calendar({
               onKeyDown={navigate}
               onClick={() => {
                 setCursor(day);
-                change(key + " " + hour + ":" + minute);
+                change(key + " " + hour + ":" + minute + seconds);
               }}
             >
               {i + 1}
@@ -162,19 +173,21 @@ function Calendar({
           name="Hour"
           value={hour}
           options={hours}
-          choose={(h) => change(date + " " + h + ":" + minute)}
+          choose={(h) => change(date + " " + h + ":" + minute + seconds)}
         />
         <span aria-hidden>:</span>
         <Picker
           name="Minute"
           value={minute}
           options={minutes}
-          choose={(m) => change(date + " " + hour + ":" + m)}
+          choose={(m) => change(date + " " + hour + ":" + m + seconds)}
         />
       </div>
       <div className="calendar-actions">
         <Popover.Close onClick={() => change("")}>Clear</Popover.Close>
-        <Popover.Close onClick={() => change(date + " " + hour + ":" + minute)}>
+        <Popover.Close
+          onClick={() => change(date + " " + hour + ":" + minute + seconds)}
+        >
           Done
         </Popover.Close>
       </div>
@@ -182,26 +195,33 @@ function Calendar({
   );
 }
 
-const hint = "Enter a valid UTC date and time in YYYY-MM-DD HH:mm format.";
-
 export function DateTimeField({
   label,
+  name,
+  seconds = false,
+  required = false,
   onChange,
 }: {
-  label: string;
-  onChange: (value?: string) => void;
+  label: ReactNode;
+  name?: string;
+  seconds?: boolean;
+  required?: boolean;
+  onChange?: (value?: string) => void;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [invalid, setInvalid] = useState(false);
   const container = useContext(PopupContainer);
+  const format = seconds ? "YYYY-MM-DD HH:mm[:ss]" : "YYYY-MM-DD HH:mm";
+  const hint = "Enter a valid UTC date and time in " + format + " format.";
+  const value = utcTimestamp(text, seconds);
   function change(next: string) {
-    const time = utcMinute(next);
+    const time = utcTimestamp(next, seconds);
     setText(next.replace("T", " "));
     setInvalid(false);
     input.current?.setCustomValidity(next && !time ? hint : "");
-    onChange(time);
+    onChange?.(time);
   }
   return (
     <div className="form-field time-field">
@@ -213,7 +233,8 @@ export function DateTimeField({
           type="text"
           autoComplete="off"
           spellCheck={false}
-          placeholder="YYYY-MM-DD HH:mm"
+          required={required}
+          placeholder={format}
           value={text}
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? id + "-error" : undefined}
@@ -235,11 +256,12 @@ export function DateTimeField({
               collisionPadding={8}
               align="end"
             >
-              <Calendar value={utcMinute(text) ?? ""} change={change} />
+              <Calendar value={value ?? ""} change={change} />
             </Popover.Positioner>
           </Popover.Portal>
         </Popover.Root>
       </div>
+      {name && <input type="hidden" name={name} value={value ?? ""} />}
       {invalid && (
         <span id={id + "-error"} role="alert">
           {hint}

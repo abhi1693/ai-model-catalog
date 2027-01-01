@@ -42,9 +42,14 @@ export default function Overview() {
             <p>
               Use <code>provider</code> and <code>upstream_id</code> together.
               Check the source timestamp before using a rate. The examples show
-              selected fields. Use <strong>Try it</strong> for a live response.
-              Leave optional fields blank to use the API defaults. Enter times
-              in UTC and repeated values on separate lines.
+              selected fields. Choose a language above a request to copy a
+              runnable example.
+            </p>
+            <p>
+              Use <strong>Try it</strong> for a live response. Leave optional
+              fields blank to use the API defaults. Enter times in UTC and
+              repeated values on separate lines. For large downloads, use
+              <strong> Open</strong> to get the full file.
             </p>
             <p>
               If you receive <code>429 Too Many Requests</code>, wait at least

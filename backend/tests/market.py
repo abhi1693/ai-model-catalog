@@ -29,6 +29,7 @@ from catalog.sources import (
 from catalog.sources.documents import (
     abliteration,
     anthropic,
+    assemblyai,
     deepseek,
     fireworks,
     gemini,
@@ -86,6 +87,15 @@ _MARKET_IDS = {
         "qwen/qwen3-reranker-8b",
         "qwen/qwen3-embedding-8b",
         "qwen/qwen3-asr-1.7b",
+    ],
+    "assemblyai": [
+        "assemblyai-tts-1",
+        "assemblyai-tts-1-1",
+        "assemblyai-stt-3-7",
+        "universal-2",
+        "assemblyai-stt-3-7-realtime-agent",
+        "assemblyai-stt-3-7-realtime",
+        "universal-3-6-pro",
     ],
     "chutes": [
         "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE",
@@ -286,6 +296,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
             return httpx.Response(200, json=pricelist(region))
     docs = {
         abliteration.URL: rate_fixtures.ABLITERATION,
+        assemblyai.URL + ".md": rate_fixtures.ASSEMBLYAI,
         openinfer.ENDPOINT: rate_fixtures.OPENINFER,
         ovhcloud.CATALOG: ovhcloud_fixtures.CATALOG,
         chutes.URL: rate_fixtures.CHUTES,

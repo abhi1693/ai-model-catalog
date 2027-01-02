@@ -18,7 +18,7 @@ CORE = {
     "embedding": (("text_input", "image_input", "audio_input"),),
     "moderation": (("text_input", "request"),),
     "reranking": (("rerank", "text_input"),),
-    "transcription": (("audio_input",),),
+    "transcription": (("audio_input", "session"),),
     "speech": (("text_input", "audio_output"),),
     "image": (("image_output",),),
     "video": (("video_output", "video", "video_session"),),

@@ -793,3 +793,35 @@ PRIME = """
               "cache_read_usd_per_mtok":null,"cache_write_usd_per_mtok":null}}
 ]}
 """
+
+ASSEMBLYAI = r"""
+## Pricing
+
+### Text to Speech
+
+| Model | Price | Volume discounts |
+| - | - | - |
+| AssemblyAI-TTS-1 | \$15 per 1M input characters | Available |
+| AssemblyAI-TTS-1.1 | \$15 per 1M input characters | Available |
+
+### Pre-recorded Speech to Text
+
+| Model | Price per Hour | Volume discounts |
+| - | - | - |
+| AssemblyAI-STT-3.7 | \$0.21/hr | Available |
+| Universal-2 | \$0.15/hr | Available |
+
+### Streaming Speech to Text
+
+| Model | Price per Hour (session duration) | Volume discounts |
+| - | - | - |
+| AssemblyAI-STT-3.7-Realtime-Agent | \$0.45/hr | Available |
+| AssemblyAI-STT-3.7-Realtime | \$0.30/hr | Available |
+| Universal-3.6 Pro Realtime | \$0.45/hr | Available |
+
+### Dictation
+
+| Model | Price per Hour | Volume discounts |
+| - | - | - |
+| Dictation API | \$0.62/hr | Available |
+"""

@@ -38,6 +38,7 @@ from . import (
 from .documents import (
     abliteration,
     anthropic as claude_prices,
+    assemblyai,
     deepseek,
     fireworks,
     gemini as gemini_prices,
@@ -167,6 +168,7 @@ DEFAULT_SOURCES = SourceRegistry(
     providers=(
         abliteration.feed,
         aimlapi.feed,
+        assemblyai.feed,
         azure.feed,
         cerebras.feed,
         openrouter.feed,

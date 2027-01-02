@@ -36,6 +36,14 @@ API_IDS = {
     "Claude Haiku 5.5": "claude-haiku-5-5",
     "Claude Haiku 4.5": "claude-haiku-4-5-20251001",
 }
+# The fast-mode table includes cloud-only rates, e.g. Opus 5.6.
+# https://platform.claude.com/docs/en/build-with-claude/fast-mode#feature-availability
+FAST_ON_CLAUDE_API = {
+    "Claude Fable 5.2",
+    "Claude Mythos 5.2",
+    "Claude Opus 5.5",
+    "Claude Opus 5",
+}
 COLUMNS = [
     "Model",
     "Base input tokens",
@@ -54,7 +62,7 @@ def parse(body: bytes) -> list[Offering]:
     for heading, header, rows in tables(text):
         if heading == "Fast mode pricing" and header == ["Model", "Input", "Output"]:
             for label, first, last in rows:
-                if label in active:
+                if label in active and label in FAST_ON_CLAUDE_API:
                     factor = usd(first) / active[label][0].price
                     if usd(last) != active[label][1].price * factor:
                         raise ValueError("Asymmetric fast rates")
@@ -148,5 +156,5 @@ def parse(body: bytes) -> list[Offering]:
 
 
 feed = ProviderFeed(
-    "anthropic", "Anthropic pricing", URL, parse, pricing_only=True, revision=2
+    "anthropic", "Anthropic pricing", URL, parse, pricing_only=True, revision=3
 )

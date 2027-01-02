@@ -75,6 +75,8 @@ The catalog joins records on **provider ID and exact upstream model ID**. It kee
 
 Anthropic publishes [Claude Haiku 4.5](https://platform.claude.com/docs/en/models/haiku-4-5/overview) and [Claude Opus 4.5](https://platform.claude.com/docs/en/models/opus-4-5/overview) under both a dated ID and a shorter alias. Each ID has its own listing and uses the same Claude API rates. A retirement date applies to the alias when [Anthropic’s announcement](https://platform.claude.com/docs/en/about-claude/model-deprecations) explicitly includes it.
 
+Check [fast mode availability](https://platform.claude.com/docs/en/build-with-claude/fast-mode#feature-availability) for your host. For example, Anthropic lists fast mode for Claude Opus 5.6 on Google Cloud. A request for that tier on the direct Claude API returns no estimate.
+
 ## Resolve conflicting data
 
 1. **Start with the direct listing.** Its name, status and declared support flags take priority. An explicit `false` survives even if the directory says `true`.

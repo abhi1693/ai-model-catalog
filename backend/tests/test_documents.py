@@ -318,18 +318,20 @@ def test_background_windows_reject_malformed_discounts_and_duration() -> None:
 
 
 def test_claude_fast_mode_requires_consistent_multipliers_and_contiguous_rows() -> None:
+    # Use a model available in fast mode on the first-party Claude API.
+    table = CLAUDE.replace("Claude Haiku 5.5", "Claude Opus 5.5")
     fast = """
 ## Fast mode pricing
 | Model | Input | Output |
 | --- | --- | --- |
-| Claude Haiku 5.5 | $2 | $10 |
+| Claude Opus 5.5 | $2 | $10 |
 """
-    (row,) = parse("anthropic", CLAUDE + fast)
+    (row,) = parse("anthropic", table + fast)
     assert quote(
         row, service_tier="fast", input_tokens=1000, output_tokens=1000
     ).total == Decimal("0.012")
     for text, reason in [
-        (CLAUDE + fast.replace("$10", "$11"), "Asymmetric fast rates"),
+        (table + fast.replace("$10", "$11"), "Asymmetric fast rates"),
         (CLAUDE.replace("over 100,000", "over 200,000"), "Non-contiguous Claude tiers"),
         (CLAUDE + CLAUDE, "Duplicate Claude base rates"),
         (
@@ -339,6 +341,31 @@ def test_claude_fast_mode_requires_consistent_multipliers_and_contiguous_rows() 
     ]:
         with pytest.raises(ValueError, match=reason):
             parse("anthropic", text)
+
+
+def test_google_cloud_fast_mode_does_not_apply_to_the_claude_api() -> None:
+    table = CLAUDE.replace(
+        "| Claude Hypothetical 9",
+        """| Claude Opus 5.5 | $4 | $5 | $8 | $0.20 | $20 |
+| Claude Opus 5.6 | $4 | $5 | $8 | $0.20 | $20 |
+| Claude Hypothetical 9""",
+    )
+    fast = """
+### Fast mode pricing
+| Model | Input | Output |
+| --- | --- | --- |
+| Claude Opus 5.6 | $8 | $40 |
+| Claude Opus 5.5 | $8 | $40 |
+"""
+    _, direct, cloud = parse("anthropic", table + fast)
+    assert quote(cloud, input_tokens=1000, service_tier="fast").total is None
+    assert quote(cloud, input_tokens=1000, batch=True).total == Decimal("0.002")
+    assert quote(
+        direct, input_tokens=1000, service_tier="fast", region="us"
+    ).total == Decimal("0.0088")
+    assert (
+        quote(direct, input_tokens=1000, service_tier="fast", batch=True).total is None
+    )
 
 
 def test_ignore_unrelated_tables_but_reject_ambiguous_prices() -> None:

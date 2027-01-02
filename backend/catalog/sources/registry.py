@@ -30,6 +30,7 @@ from . import (
     ovhcloud,
     polly,
     portkey,
+    prime,
     sambanova,
     vercel,
 )
@@ -172,6 +173,7 @@ DEFAULT_SOURCES = SourceRegistry(
         coralbricks.feed,
         deepinfra.feed,
         polly.feed,
+        prime.feed,
         sambanova.feed,
         vercel.feed,
         huggingface.feed,

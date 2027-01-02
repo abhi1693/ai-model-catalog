@@ -754,3 +754,42 @@ CHUTES = """
    "input_modalities":["text"],"output_modalities":["text"]}
 ]}
 """
+
+PRIME = """
+{"object":"list","data":[
+  {"object":"model","id":"PrimeIntellect/INTELLECT-4","serving":"hosted",
+   "display_name":"INTELLECT-4",
+   "specs":{"context_window":1048576,"max_output_tokens":131072,
+            "modalities":{"input":["text"],"output":["text"]},"supports_reasoning":true},
+   "pricing":{"input_usd_per_mtok":0.1,"output_usd_per_mtok":0.4,
+              "cache_read_usd_per_mtok":0.01,"cache_write_usd_per_mtok":0.1,"effective_at":null}},
+  {"object":"model","id":"PrimeIntellect/INTELLECT-4-free","serving":"hosted","is_free":true,
+   "specs":{"context_window":1048576,"max_output_tokens":131072,
+            "modalities":{"input":["text"],"output":["text"]},"supports_reasoning":true},
+   "pricing":{"input_usd_per_mtok":0,"output_usd_per_mtok":0,
+              "cache_read_usd_per_mtok":0,"cache_write_usd_per_mtok":0}},
+  {"object":"model","id":"ricursiveai/ripple-65b-preview","serving":"gateway","specs":null,
+   "pricing":{"input_usd_per_mtok":0.2,"output_usd_per_mtok":0.6,
+              "cache_read_usd_per_mtok":null,"cache_write_usd_per_mtok":null}},
+  {"object":"model","id":"cloudflare/clef","serving":"hosted",
+   "specs":{"context_window":65536,"max_output_tokens":null,
+            "modalities":{"input":["text","image"],"output":["decisions"]},"supports_reasoning":false},
+   "pricing":{"input_usd_per_mtok":0.24,"output_usd_per_mtok":0,
+              "cache_read_usd_per_mtok":0.024,"cache_write_usd_per_mtok":0.24}},
+  {"object":"model","id":"qwen/qwen3-reranker-8b","serving":"hosted",
+   "specs":{"context_window":32768,"max_output_tokens":0,
+            "modalities":{"input":["text"],"output":["rerank"]},"supports_reasoning":false},
+   "pricing":{"input_usd_per_mtok":0.2,"output_usd_per_mtok":0,
+              "cache_read_usd_per_mtok":null,"cache_write_usd_per_mtok":null}},
+  {"object":"model","id":"qwen/qwen3-embedding-8b","serving":"hosted",
+   "specs":{"context_window":32768,"max_output_tokens":0,
+            "modalities":{"input":["text"],"output":["embeddings"]},"supports_reasoning":false},
+   "pricing":{"input_usd_per_mtok":0.01,"output_usd_per_mtok":0,
+              "cache_read_usd_per_mtok":null,"cache_write_usd_per_mtok":null}},
+  {"object":"model","id":"qwen/qwen3-asr-1.7b","serving":"hosted",
+   "specs":{"context_window":0,"max_output_tokens":0,
+            "modalities":{"input":["audio"],"output":["transcription"]},"supports_reasoning":false},
+   "pricing":{"input_usd_per_mtok":7.5,"output_usd_per_mtok":0,
+              "cache_read_usd_per_mtok":null,"cache_write_usd_per_mtok":null}}
+]}
+"""

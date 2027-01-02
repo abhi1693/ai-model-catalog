@@ -21,6 +21,7 @@ from catalog.sources import (
     openrouter_video,
     ovhcloud,
     polly,
+    prime,
     sambanova,
     vercel,
 )
@@ -70,6 +71,15 @@ from tests.references import reference
 
 # The exact identities the synthetic feeds below must contribute to a refresh.
 _MARKET_IDS = {
+    "prime": [
+        "PrimeIntellect/INTELLECT-4",
+        "PrimeIntellect/INTELLECT-4-free",
+        "ricursiveai/ripple-65b-preview",
+        "cloudflare/clef",
+        "qwen/qwen3-reranker-8b",
+        "qwen/qwen3-embedding-8b",
+        "qwen/qwen3-asr-1.7b",
+    ],
     "chutes": [
         "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE",
         "deepseek-ai/DeepSeek-V4.1-Flash-1214",
@@ -277,6 +287,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         aimlapi.URL: AIML,
         lyceum.URL: lyceum_fixtures.PRICES,
         lyceum_notices.URL + ".md": lyceum_fixtures.RETIREMENTS,
+        prime.URL: rate_fixtures.PRIME,
         sambanova.URL: rate_fixtures.SAMBANOVA,
         nebius.URL: NEBIUS,
         meta.URL + ".md": rate_fixtures.META,

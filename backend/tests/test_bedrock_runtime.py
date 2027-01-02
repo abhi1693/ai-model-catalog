@@ -419,8 +419,108 @@ def test_nova_cannot_publish_a_tier_without_its_own_standard_pair() -> None:
     data = nova_text()
     del data["products"]["Nova2.0Lite-input-tokens-cross-region-global"]
     del data["products"]["Nova2.0Lite-output-tokens-cross-region-global"]
-    with pytest.raises(ValueError, match="Incomplete Nova token prices"):
+    with pytest.raises(ValueError, match="Incomplete Bedrock Runtime token prices"):
         bedrock.parse(REGION, data)
     del data["products"]["Nova2.0Lite-cache-read-input-token-count-cross-region-global"]
-    with pytest.raises(ValueError, match="Missing Nova standard"):
+    with pytest.raises(ValueError, match="Missing Bedrock Runtime standard"):
         bedrock.parse(REGION, data)
+
+
+def add_pair(
+    data: RegionalOffer, stem: str, suffix: str = "", region: str = REGION
+) -> None:
+    for field, value in (("input", "0.00062"), ("output", "0.00185")):
+        name = f"{stem}-{field}-tokens{suffix}"
+        add(data, name, value)
+        attrs = data["products"][name]["attributes"]
+        attrs["regionCode"] = region
+        prefix = {REGION: "USE1", "eu-west-1": "EU", "ap-south-1": "APS3"}[region]
+        attrs["usagetype"] = prefix + "-" + name
+
+
+def test_same_model_id_keeps_mantle_and_runtime_as_separate_routes() -> None:
+    key = "deepseek.v3.2"
+    data = pricelist(model=key)
+    add_pair(data, key)
+    add(data, key + "-input-tokens-priority", "0.001085")
+    add(data, key + "-output-tokens-priority", "0.0032375")
+    add(data, key + "-cache-read-input-token-count", "0.00001")
+    (m,) = bedrock.parse(REGION, data)
+    assert m.upstream_id == key
+    mantle, runtime = m.routes
+    assert mantle.id == "bedrock-mantle/us-east-1"
+    assert runtime.id == ROUTE
+    assert len(runtime.skus) == 4
+    assert quote(m, region=REGION, input_tokens=1000).total is None
+    assert quote(m, route=mantle.id, input_tokens=1000).total == Decimal("0.00015")
+    assert quote(
+        m, route=ROUTE, input_tokens=1000, output_tokens=1000
+    ).total == Decimal("0.00247")
+    assert quote(
+        m, route=ROUTE, input_tokens=1000, output_tokens=1000, service_tier="priority"
+    ).total == Decimal("0.0043225")
+    assert quote(m, route=ROUTE, cache_read_tokens=1).total is None
+    assert quote(m, route=ROUTE, service_tier="flex", input_tokens=1).total is None
+
+
+@pytest.mark.parametrize(
+    "stem,key",
+    [
+        ("gpt-oss-120b", "openai.gpt-oss-120b-1:0"),
+        ("Kimi-K2-Thinking", "moonshot.kimi-k2-thinking"),
+        ("Qwen3Coder-30B-A3B", "qwen.qwen3-coder-30b-a3b-v1:0"),
+        ("Gemma-3-4B-IT", "google.gemma-3-4b-it"),
+        ("Nemotron-Nano-12B-V2-VL-BF16", "nvidia.nemotron-nano-12b-v2"),
+        ("Ministral-3-14b-Instruct", "mistral.ministral-3-14b-instruct"),
+    ],
+)
+def test_runtime_ids_are_exact_even_when_mantle_uses_an_alias(
+    stem: str, key: str
+) -> None:
+    data = pricelist()
+    add_pair(data, stem)
+    add_pair(data, stem, "-custom-model")
+    add(data, stem + "-input-tokens-batch", "0.00007")
+    add(data, stem + "-output-tokens-batch", "0.0003")
+    mantle, runtime = bedrock.parse(REGION, data)
+    assert mantle.upstream_id == "openai.gpt-oss-120b" and len(mantle.routes) == 1
+    assert runtime.upstream_id == key
+    assert quote(
+        runtime, route=ROUTE, batch=True, input_tokens=1000, output_tokens=1000
+    ).total == Decimal("0.00037")
+    del data["products"][stem + "-input-tokens-batch"]
+    with pytest.raises(ValueError, match="Incomplete"):
+        bedrock.parse(REGION, data)
+
+
+@pytest.mark.parametrize("region", [REGION, "eu-west-1", "ap-south-1"])
+def test_runtime_meters_require_model_and_service_support_in_region(
+    region: str,
+) -> None:
+    data = pricelist(region)
+    for stem in (
+        "deepseek.v3.2",
+        "qwen.qwen3-coder-next",
+        "minimax.minimax-m2.5",
+        "DeepSeek-V3.1",
+    ):
+        for suffix in ("", "-flex", "-batch"):
+            add_pair(data, stem, suffix, region)
+    rows = {m.upstream_id: m for m in bedrock.parse(region, data)}
+    assert ("deepseek.v3.2" in rows) == (region != "eu-west-1")
+    assert ("deepseek.v3-v1:0" in rows) == (region != "eu-west-1")
+    qwen = rows["qwen.qwen3-coder-next"]
+    assert quote(qwen, region=region, input_tokens=1, service_tier="flex").total is None
+    assert (
+        quote(qwen, region=region, input_tokens=1, batch=True).total is not None
+    ) == (region == REGION)
+    m = rows["minimax.minimax-m2.5"]
+    assert quote(m, region=region, input_tokens=1, batch=True).total is None
+    assert quote(
+        m, region=region, input_tokens=1000, service_tier="flex"
+    ).total == Decimal("0.00062")
+    if region != "eu-west-1":
+        result = quote(
+            rows["deepseek.v3-v1:0"], region=region, input_tokens=1, batch=True
+        )
+        assert (result.total is not None) == (region == "ap-south-1")

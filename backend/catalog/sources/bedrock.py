@@ -92,8 +92,15 @@ def parse(region: str, data: RegionalOffer) -> list[Offering]:
                     "amazon-bedrock", "Amazon Bedrock", url, key, [], routes=[route]
                 )
             )
-    result.extend(bedrock_runtime.routes(region, url, data))
-    return result
+    # One identity can be available on both endpoints in the same region.
+    by_id = {offering.upstream_id: offering for offering in result}
+    for offering in bedrock_runtime.routes(region, url, data):
+        existing = by_id.get(offering.upstream_id)
+        if existing is None:
+            by_id[offering.upstream_id] = offering
+        else:
+            existing.routes.extend(offering.routes)
+    return list(by_id.values())
 
 
 feeds = tuple(
@@ -103,7 +110,7 @@ feeds = tuple(
         BASE + region + "/index.json",
         json_models(partial(parse, region)),
         pricing_only=True,
-        revision=3,
+        revision=4,
     )
     for region in REGIONS
 )

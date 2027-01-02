@@ -585,3 +585,88 @@ test("a switch from a linked estimate to history before scripts load creates one
     page.getByRole("region", { name: "Price history" }),
   ).toContainText("No price changes observed");
 });
+
+test("a linked estimate keeps keyboard focus and early edits when scripts load", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  const resume = await delayScripts(page);
+  const calculate = page.getByRole("button", { name: "Calculate" });
+  const input = page.getByLabel("Uncached input tokens");
+  try {
+    await page.goto("/models/cerebras/gpt-oss-120b?panel=estimate", {
+      waitUntil: "commit",
+    });
+    await input.fill("2000");
+    await page.getByLabel("Output tokens", { exact: true }).fill("400");
+    await calculate.focus();
+  } finally {
+    resume();
+  }
+  await expect(
+    page.getByRole("button", { name: "Execution time" }),
+  ).toBeVisible();
+  await expect(calculate).toBeFocused();
+  await expect(input).toHaveValue("2000");
+  await page.keyboard.press("Enter");
+  const result = page.getByRole("region", { name: "Cost breakdown" });
+  await expect(result).toContainText("$0.001");
+  await expect(
+    result.getByRole("group", { name: "Estimate price source" }),
+  ).toContainText("Official");
+});
+
+test("an early route selection reaches the interactive estimate", async ({
+  page,
+}) => {
+  const resume = await delayScripts(page);
+  const calculate = page.getByRole("button", { name: "Calculate" });
+  try {
+    await page.goto("/models/huggingface/sample/rapid?panel=estimate", {
+      waitUntil: "commit",
+    });
+    await page.getByRole("radio", { name: "cloud", exact: true }).check();
+    await calculate.focus();
+  } finally {
+    resume();
+  }
+  await expect(page.getByRole("combobox", { name: "Route" })).toContainText(
+    "cloud",
+  );
+  await expect(calculate).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("Estimated cost");
+  expect(new URL(page.url()).searchParams.get("cost.route")).toBe("cloud");
+});
+
+test("early workload choices share one history entry and quantities stay private", async ({
+  page,
+}) => {
+  const resume = await delayScripts(page);
+  const batch = page.getByRole("checkbox", { name: "Batch processing" });
+  const output = page.getByLabel("Output tokens", { exact: true });
+  const path = "/models/openai/gpt-6.2-sol?panel=estimate";
+  try {
+    await page.goto(path, { waitUntil: "commit" });
+    await page.getByRole("radio", { name: "regional", exact: true }).check();
+    await batch.check();
+    await output.clear();
+    await page.getByLabel("Uncached input tokens").fill("13787");
+  } finally {
+    resume();
+  }
+  const region = page.getByRole("combobox", { name: "Region" });
+  await expect(region).toHaveText("regional");
+  await expect(batch).toBeChecked();
+  await expect(output).toHaveValue("");
+  const query = new URL(page.url()).searchParams;
+  expect(query.get("cost.batch")).toBe("true");
+  expect(query.get("cost.region")).toBe("regional");
+  expect(page.url()).not.toContain("13787");
+  await page.goBack();
+  await expect(page).toHaveURL(path);
+  await expect(batch).not.toBeChecked();
+  await expect(region).toHaveText("Global");
+});

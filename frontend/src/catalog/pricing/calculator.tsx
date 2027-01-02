@@ -151,11 +151,33 @@ export function WorkloadEditor({
   const fields = usageFields(models);
   const { inputs, extra, defaults, durations, dimensions, explicit, perSong } =
     fields;
-  const [options, select] = useWorkloadOptions(models, fields);
+  const [options, select, restoreChoices] = useWorkloadOptions(models, fields);
   const { routes, expanded: showMore } = options;
   const [draft, setDraft] = useState<Usage>(defaults);
   const usage = { ...draft, ...options.values };
   const interactive = useHydrated();
+  function restoreForm(form: HTMLFormElement | null) {
+    if (!form) return;
+    restoreChoices(form);
+    // Read early edits before React updates the controlled quantities.
+    const edits: Usage = {};
+    const names: Numeric[] = [
+      "requests",
+      ...inputs.map(([name]) => name),
+      ...extra.map(([name]) => name),
+    ];
+    for (const name of names) {
+      const input = form.elements.namedItem(name);
+      if (
+        input instanceof HTMLInputElement &&
+        input.value !== input.defaultValue
+      )
+        edits[name] = input.value === "" ? undefined : input.valueAsNumber;
+    }
+    if (Object.keys(edits).length)
+      setDraft((values) => ({ ...values, ...edits }));
+  }
+
   const advanced = useRef<HTMLFieldSetElement>(null);
   const [submitted, setSubmitted] = useState<typeof options>();
   const id = useId();
@@ -197,6 +219,7 @@ export function WorkloadEditor({
   }
   const form = (
     <form
+      ref={interactive ? undefined : restoreForm}
       action={endpoint ? endpoint.origin + endpoint.pathname : undefined}
       onSubmit={(event) => {
         event.preventDefault();
@@ -375,19 +398,7 @@ export function WorkloadEditor({
   );
   return (
     <>
-      {interactive ? (
-        <Suspense
-          fallback={
-            <div className="usage-loading" role="status">
-              Loading estimate options…
-            </div>
-          }
-        >
-          {form}
-        </Suspense>
-      ) : (
-        form
-      )}
+      {form}
       {submitted &&
         submitted.values === options.values &&
         submitted.routes === options.routes && (

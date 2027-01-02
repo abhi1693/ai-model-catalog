@@ -89,3 +89,20 @@ def tier(name: str) -> Condition:
     if name == "batch":
         return {"batch": {"equals": True}}
     return {"service_tier": {"equals": name}}
+
+
+def china_weekday_peak(intervals: str) -> Condition:
+    """UTC weekday windows excluding Chinese public holidays."""
+    windows = []
+    for interval in intervals.split(" and "):
+        start, end = interval.split(" - ")
+        if start >= end:
+            raise ValueError("Invalid peak interval")
+        windows.append(
+            {"all": [{"utc_hours": {"gte": start}}, {"utc_hours": {"lt": end}}]}
+        )
+    return {
+        "utc_days": {"in": ["mon", "tue", "wed", "thu", "fri"]},
+        "not": {"holiday": {"equals": "CN"}},
+        "any": windows,
+    }

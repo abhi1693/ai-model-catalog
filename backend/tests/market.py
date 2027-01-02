@@ -16,6 +16,7 @@ from catalog.sources.documents import (
     deepseek,
     gemini,
     groq,
+    minimax,
     mistral,
     mistral_prices,
     openai,
@@ -45,6 +46,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         + "\n"
         + rate_fixtures.LYRIA_SHARED,
         groq.URL: documents.GROQ,
+        minimax.URL: rate_fixtures.MINIMAX,
         mistral.URL: notice_fixtures.MISTRAL,
         mistral_prices.URL: rate_fixtures.PRICES,
         workers_ai.URL: rate_fixtures.WORKERS_ALL,

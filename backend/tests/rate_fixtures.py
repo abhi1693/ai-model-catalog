@@ -246,3 +246,61 @@ Prices per image.
 > | :- | :- |
 > | CogView-4 | \$0.01 |
 """
+
+_MINIMAX_TOKENS = r"""| **Model** | **Input** \$ / M tokens | **Output** \$ / M tokens | **Prompt caching Read** \$ / M tokens |
+| :- | :-: | :-: | :-: |
+"""
+_MINIMAX_AUDIO = """| **API** | **Model** | **Price** |
+| :- | :- | :- |
+"""
+
+MINIMAX = rf"""
+### Official Models
+
+{_MINIMAX_TOKENS}| **MiniMax-M4** | $0.80 | $3.10 | $0.05 |
+| **MiniMax-M4** US Hosting (by partners) | $1.20 | $4.65 | $0.075 |
+| **MiniMax-M3.1-Flash** | $0.15 | $0.60 | $0.015 |
+
+### Third-Party Models
+
+{_MINIMAX_TOKENS}| **DeepSeek-Flash** (Peak) | $0.30 | $1.20 | $0.006 |
+| **DeepSeek-Flash** (Off-peak) | $0.15 | $0.60 | $0.003 |
+
+Peak is 01:00–04:00 and 06:00–10:00 UTC Monday through Friday (excluding Chinese public holidays), and all other hours are Off-peak.
+
+> > [tab] Standard
+> >
+> > {_MINIMAX_TOKENS}| **MiniMax-M3** ≤ 512k input tokens Permanent 50% off | ~~$0.60~~ $0.30 | ~~$2.40~~ $1.20 | ~~$0.12~~ $0.06 |
+> > | **MiniMax-M3** > 512k input tokens\* Permanent 50% off | ~~$1.20~~ $0.60 | ~~$4.80~~ $2.40 | ~~$0.24~~ $0.12 |
+
+> > [tab] Priority\*
+> >
+> > {_MINIMAX_TOKENS}| **MiniMax-M3** ≤ 512k input tokens Permanent 50% off | $0.45 | $1.80 | $0.09 |
+> > | **MiniMax-M3** > 512k input tokens Permanent 50% off | $0.90 | $3.60 | $0.18 |
+
+### Automatic Speech Recognition
+
+{_MINIMAX_AUDIO}| Speech to Text | asr-1.0 | $0.38 / hour |
+
+### Text to Speech
+
+{_MINIMAX_AUDIO}| Synchronous Text to Speech | speech-2.8-hd | $100 / M characters |
+| Async Text to Speech | speech-2.8-hd | $100 / M characters |
+
+> [accordion] Legacy Models
+>
+> {_MINIMAX_AUDIO}| Synchronous Text to Speech | speech-02-hd / speech-2.6-hd | $100 / M characters |
+
+## Video
+
+| Model | Resolution | Price |
+| :- | :- | :- |
+| sample | 720p | $0.10 |
+
+## Server Tools&#x20;
+
+| Server Tool | Description | Price |
+| :- | :- | :- |
+| other_tool | Example | $0.40 / request |
+| **web\_search** | Search | $0.01 / request |
+"""

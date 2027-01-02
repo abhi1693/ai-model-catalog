@@ -84,6 +84,11 @@ For [FLUX.2 Klein on Cloudflare Workers AI](https://developers.cloudflare.com/wo
 
 For example, use `provider=cloudflare-workers-ai` and `upstream_id=@cf/black-forest-labs/flux-2-klein-9b` with `input_megapixels=0.5&megapixels=2.5&requests=2`. At $0.015 for the first output MP and $0.002 per additional or input MP, each request costs $0.019. The two requests cost $0.038 before any account credits.
 
+For [Workers AI models billed by tile](https://developers.cloudflare.com/workers-ai/platform/pricing/#image-model-pricing), enter the provider’s billable **Output tiles**, any **Input tiles** and the **Diffusion steps** for one request. A tile measures 512 × 512 pixels. Use the tile count before multiplying by steps. The catalog leaves the total unknown if the step count or output tile count is missing.
+
+- On FLUX.1 Schnell, Lucid Origin and Phoenix 1.0, add the output tile charge and the step charge. With `output_tiles=4&diffusion_steps=4`, `@cf/black-forest-labs/flux-1-schnell` costs $0.0006336 at $0.0000528 per tile and $0.0001056 per step.
+- On FLUX.2 Dev, multiply each tile charge by the number of steps. For `@cf/black-forest-labs/flux-2-dev`, use `output_tiles=4&input_tiles=2&diffusion_steps=4`. At $0.00041 per output tile per step and $0.00021 per input tile per step, one request costs $0.00824.
+
 For [Nova-3 on Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/nova-3/), use `provider=cloudflare-workers-ai` and `upstream_id=@cf/deepgram/nova-3`. Set `audio_input_seconds` to the recording length and choose `websocket=false` for HTTP or `websocket=true` for a WebSocket stream. The estimate uses the [published usage rate](https://developers.cloudflare.com/workers-ai/platform/pricing/) before account credits and free allowances.
 
 For OpenAI’s [GPT-Transcribe](https://developers.openai.com/api/docs/models/gpt-transcribe), [GPT-Live-Transcribe](https://developers.openai.com/api/docs/models/gpt-live-transcribe), [GPT-Realtime-Whisper](https://developers.openai.com/api/docs/models/gpt-realtime-whisper) and [Whisper](https://developers.openai.com/api/docs/models/whisper-1), enter the audio duration in seconds. For example, `audio_input_seconds=90` uses 1.5 minutes. GPT-4o transcription models use token counts instead.

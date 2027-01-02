@@ -46,7 +46,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         groq.URL: documents.GROQ,
         mistral.URL: notice_fixtures.MISTRAL,
         mistral_prices.URL: rate_fixtures.PRICES,
-        workers_ai.URL: rate_fixtures.WORKERS + rate_fixtures.WORKERS_IMAGES,
+        workers_ai.URL: rate_fixtures.WORKERS_ALL,
         xai.URL: rate_fixtures.GROK,
         groq_notices.URL + ".md": notice_fixtures.GROQ,
         together_notices.URL + ".md": notice_fixtures.TOGETHER,

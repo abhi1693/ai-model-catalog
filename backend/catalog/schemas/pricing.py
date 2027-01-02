@@ -202,6 +202,9 @@ Unit = Literal[
     "character",
     "image",
     "megapixel",
+    "tile_512",
+    "tile_512_step",
+    "step",
     "second",
     "minute",
     "search",
@@ -286,6 +289,21 @@ class Rate(BaseRate):
     )
 
 
+def validate_tiles(rates: list[Rate]) -> None:
+    tiles = [r for r in rates if r.unit in {"tile_512", "step", "tile_512_step"}]
+    if not tiles:
+        return
+    if any(r.modality != "image" or r.quantity != 1 for r in tiles):
+        raise ValueError("Expected a price for one image tile or step")
+    charges = {(r.direction, r.unit) for r in tiles}
+    if charges not in (
+        {("output", "tile_512"), ("output", "step")},
+        {("output", "tile_512_step")},
+        {("output", "tile_512_step"), ("input", "tile_512_step")},
+    ):
+        raise ValueError("Incomplete or mixed image tile rates")
+
+
 class Tariff(Record):
     """One provider's published charges before any workload-specific adjustments."""
 
@@ -302,6 +320,7 @@ class Tariff(Record):
             self.rates
         ):
             raise ValueError("Duplicate charge")
+        validate_tiles(self.rates)
         for rate in self.rates:
             if rate.additional_unit_price is not None and (
                 (rate.modality, rate.direction, rate.unit)

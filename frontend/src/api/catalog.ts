@@ -56,6 +56,9 @@ export const BaseRateUnit = {
   character: "character",
   image: "image",
   megapixel: "megapixel",
+  tile_512: "tile_512",
+  tile_512_step: "tile_512_step",
+  step: "step",
   second: "second",
   minute: "minute",
   search: "search",
@@ -279,6 +282,9 @@ export const RateUnit = {
   character: "character",
   image: "image",
   megapixel: "megapixel",
+  tile_512: "tile_512",
+  tile_512_step: "tile_512_step",
+  step: "step",
   second: "second",
   minute: "minute",
   search: "search",
@@ -1215,6 +1221,24 @@ export type EstimateCostParams = {
    * @maximum 1000000000
    */
   megapixels?: number;
+  /**
+   * Billable 512 × 512 output tiles per image request, before multiplying by steps.
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  output_tiles?: number;
+  /**
+   * Billable 512 × 512 tiles across all input images per request, before multiplying by steps.
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  input_tiles?: number;
+  /**
+   * Billable diffusion steps per image request. Required with tile pricing.
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  diffusion_steps?: number;
   /**
    * @minimum 0
    * @maximum 1000000000

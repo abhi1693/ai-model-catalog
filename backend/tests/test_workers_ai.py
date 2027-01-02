@@ -10,9 +10,14 @@ from catalog.services.change_details import rate_changes
 from catalog.services.history import state
 from catalog.sources.registry import DEFAULT_SOURCES, source_origin
 from tests.rate_fixtures import (
+    FLUX_DEV,
     KLEIN_4,
     KLEIN_9,
+    LUCID,
+    PHOENIX,
+    SCHNELL,
     WORKERS,
+    WORKERS_ALL,
     WORKERS_IMAGES,
     image_card,
     worker_card,
@@ -246,3 +251,191 @@ def test_incremental_image_pricing_rejects_unsupported_charges(
     }
     with pytest.raises(ValueError, match="additional unit"):
         Tariff.model_validate({"rates": [{**rate, **field}]})
+
+
+def test_billed_tiles_and_steps_are_distinct_from_tile_steps() -> None:
+    models = {item.upstream_id: item for item in parse(PROVIDER, WORKERS_ALL)}
+    assert len(models) == 10
+    for key, price in (
+        (SCHNELL, "0.0006336"),
+        (LUCID, "0.028512"),
+        (PHOENIX, "0.02376"),
+    ):
+        item = models[key]
+        assert item.price_source == URL and item.inputs == ["text"]
+        result = quote(item, output_tiles=4, diffusion_steps=4)
+        assert result.total == Decimal(price)
+        assert [line.units for line in result.lines] == [4, 4]
+        assert (
+            quote(item, output_tiles=4, diffusion_steps=4, input_tiles=1).total is None
+        )
+    item = models[FLUX_DEV]
+    assert item.inputs == ["text", "image"]
+    result = quote(item, output_tiles=4, input_tiles=2, diffusion_steps=10, requests=3)
+    assert result.total == Decimal("0.0618")
+    assert {line.component: line.units for line in result.lines} == {
+        "output_tile_steps": Decimal(120),
+        "input_tile_steps": Decimal(60),
+    }
+    assert all(
+        line.unit == "tile_512_step" and line.source == URL for line in result.lines
+    )
+    assert quote(item, output_tiles=4, diffusion_steps=10).total == Decimal("0.0164")
+
+
+@pytest.mark.parametrize("key", [SCHNELL, FLUX_DEV])
+def test_missing_image_usage_does_not_assume_a_step_count_or_output_size(
+    key: str,
+) -> None:
+    models = {item.upstream_id: item for item in parse(PROVIDER, WORKERS_ALL)}
+    item = models[key]
+    for values in (
+        {"output_tiles": 1},
+        {"input_tiles": 4, "diffusion_steps": 2},
+        {"diffusion_steps": 3},
+    ):
+        result = quote(item, **values)
+        assert result.total is None and any(
+            "output tiles" in w and "steps" in w for w in result.warnings
+        )
+    assert quote(item, output_tiles=1, diffusion_steps=2, megapixels=3).total is None
+    assert quote(models[KLEIN_9], megapixels=1, diffusion_steps=2).total is None
+    with pytest.raises(ValueError):
+        quote(item, output_tiles=0.25, diffusion_steps=2)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("per 512x512 tile", "per 1024x1024 tile"),
+        ("per input 512x512 tile, per step", "per input 512x512 tile"),
+        ("$0.007 per 512 by 512 tile", "$0.008 per 512 by 512 tile"),
+        ("$0.007 per 512 by 512 tile", "$0 per 512 by 512 tile"),
+        ("$0.00583 per 512 by 512 tile", "$0.006 per 512 by 512 tile"),
+        ("$0.000132 per step |", "$0.001 per step |"),
+        ("$0.005830", "$-0.001"),
+        ("$0.00021", "N/A"),
+    ],
+)
+def test_unknown_tile_units_or_conflicting_card_retain_previous_table(
+    old: str, new: str
+) -> None:
+    with pytest.raises(ValueError):
+        parse(PROVIDER, WORKERS_ALL.replace(old, new, 1))
+
+
+def test_image_history_identifies_whether_a_tile_price_is_per_step() -> None:
+    before = {item.upstream_id: item for item in parse(PROVIDER, WORKERS_ALL)}
+    raw = WORKERS_ALL.replace("$0.00041", "$0.00042").replace("$0.0000528", "$0.000055")
+    after = {item.upstream_id: item for item in parse(PROVIDER, raw)}
+    for key, unit in (
+        (FLUX_DEV, "per 512 × 512 tile per step"),
+        (SCHNELL, "per 512 × 512 tile"),
+    ):
+        (change,) = rate_changes(state(before[key]), state(after[key]), "price")
+        assert change.label == "Image output" and change.unit == unit
+
+
+@pytest.mark.parametrize(
+    "units",
+    [["tile_512"], ["step"], ["tile_512_step", "step"], ["tile_512_step", "tile_512"]],
+)
+def test_partial_or_mixed_tile_rules_are_invalid(units: list[str]) -> None:
+    with pytest.raises(ValueError, match="tile"):
+        Tariff.model_validate(
+            {
+                "rates": [
+                    {
+                        "modality": "image",
+                        "direction": "output",
+                        "unit": unit,
+                        "price": 1,
+                        "quantity": 1,
+                    }
+                    for unit in units
+                ]
+            }
+        )
+
+
+def test_tile_schemas_require_single_image_units() -> None:
+    with pytest.raises(ValueError, match="one image tile"):
+        Tariff.model_validate(
+            {
+                "rates": [
+                    {
+                        "modality": "video",
+                        "direction": "output",
+                        "unit": "tile_512_step",
+                        "price": 1,
+                        "quantity": 1,
+                    }
+                ]
+            }
+        )
+
+
+def test_image_quote_matches_the_mcp_tool_and_keeps_the_public_rate_units(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from catalog.api import app
+    from tests import startup
+    from tests.test_discovery import rpc
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == URL:
+            return httpx.Response(200, text=WORKERS_ALL)
+        return httpx.Response(503)
+
+    monkeypatch.setattr(startup, "transport", httpx.MockTransport(handle))
+    with TestClient(app, base_url="http://localhost:8100") as client:
+        startup.publish(client)
+        models = client.get("/v1/browse", params={"provider": PROVIDER}).json()[
+            "models"
+        ]
+        rows = {
+            row["upstream_id"]: row["base_rates"]
+            for row in models
+            if row["model_type"] == "image"
+        }
+        assert [r["unit"] for r in rows[SCHNELL]] == ["tile_512", "step"]
+        assert rows[KLEIN_9][1]["additional_unit_price"] == "0.002"
+        model = {"provider": PROVIDER, "upstream_id": FLUX_DEV}
+        usage: dict[str, int | str] = {
+            "output_tiles": 4,
+            "input_tiles": 2,
+            "diffusion_steps": 4,
+            "requests": 3,
+            "at": "2027-01-02T12:00:00Z",
+        }
+        response = client.get("/v1/estimate", params={**model, **usage})
+        assert response.status_code == 200
+        assert Decimal(response.json()["total"]) == Decimal("0.02472")
+        tool = rpc(
+            client,
+            "tools/call",
+            {"name": "estimate_cost", "arguments": {**model, "workload": usage}},
+        )
+        assert tool["structuredContent"] == response.json()
+        assert (
+            client.get(
+                "/v1/estimate", params={**model, "output_tiles": 1.5}
+            ).status_code
+            == 422
+        )
+
+
+def test_image_pricing_only_requires_notes_for_models_still_listed() -> None:
+    only_tiles = (
+        WORKERS_ALL.replace(image_card(KLEIN_4), "")
+        .replace(image_card(KLEIN_9), "")
+        .split("For `@cf/black-forest-labs/")[0]
+    )
+    assert len(parse(PROVIDER, only_tiles)) == 8
+    one_size = WORKERS_ALL.replace(image_card(KLEIN_4), "").replace(
+        f"`{KLEIN_4}` and ", ""
+    )
+    remaining = {model.upstream_id for model in parse(PROVIDER, one_size)}
+    assert KLEIN_9 in remaining and KLEIN_4 not in remaining

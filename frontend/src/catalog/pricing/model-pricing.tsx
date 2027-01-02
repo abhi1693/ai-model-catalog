@@ -218,22 +218,33 @@ function MediaPricing({
 }) {
   const title = additional ? "Additional rates" : "Pricing";
   const groups = new Map<string, Rate[]>();
+  const perTileAndStep =
+    rates.length === 2 &&
+    rates.some((r) => r.unit === "tile_512") &&
+    rates.some((r) => r.unit === "step");
   const cells = rates.flatMap((rate) => {
     const unit = rateUnit(rate);
     groups.set(unit, [...(groups.get(unit) ?? []), rate]);
     return Array.from(rateFees(rate), ([name, value]) => ({
-      name: rate.additional_unit_price == null ? rateLabel(rate, name) : name,
+      name: perTileAndStep
+        ? "Per " + unit
+        : rate.additional_unit_price == null
+          ? rateLabel(rate, name)
+          : name,
       value,
     }));
   });
   const compact =
-    groups.size === 1 &&
+    (groups.size === 1 || perTileAndStep) &&
     cells.length <= 3 &&
     !rates.some((r) => r.included_daily != null || r.included_monthly != null);
   return (
     <>
       <Section>
-        {title} <small>USD{compact ? " per " + rateUnit(rates[0]) : ""}</small>
+        {title}{" "}
+        <small>
+          USD{compact && !perTileAndStep ? " per " + rateUnit(rates[0]) : ""}
+        </small>
       </Section>
       {compact ? (
         <div className="pricing media-pricing">

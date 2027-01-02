@@ -215,6 +215,10 @@ def test_public_snapshots_and_provider_isolation(
             ],
             "together": ["lab/Case-Sensitive"],
             "cloudflare-workers-ai": [
+                "@cf/black-forest-labs/flux-1-schnell",
+                "@cf/black-forest-labs/flux-2-dev",
+                "@cf/leonardo/lucid-origin",
+                "@cf/leonardo/phoenix-1.0",
                 "@cf/black-forest-labs/flux-2-klein-4b",
                 "@cf/black-forest-labs/flux-2-klein-9b",
                 "@cf/lab/Pro",

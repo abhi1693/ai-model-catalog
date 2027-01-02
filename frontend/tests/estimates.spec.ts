@@ -476,3 +476,50 @@ test("image estimates split the minimum and extra output for each request", asyn
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
 });
+
+test("billed tiles and diffusion steps use the model's own billing formula", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  for (const [model, expected] of [
+    ["flux-2-dev", "$0.02472"],
+    ["flux-1-schnell", "$0.0019008"],
+  ]) {
+    await page.goto(
+      "/models/cloudflare-workers-ai/%40cf/black-forest-labs/" +
+        model +
+        "?panel=estimate",
+    );
+    const form = page.getByRole("form", { name: "Usage per request" });
+    const estimate = page.getByRole("region", { name: "Cost breakdown" });
+    const calculate = form.getByRole("button", { name: "Calculate" });
+    const tiles = form.getByLabel("Output tiles");
+    const steps = form.getByLabel("Diffusion steps");
+    await expect(tiles).toHaveValue("");
+    await tiles.fill("4");
+    await calculate.click();
+    await expect(estimate).toContainText("diffusion steps");
+    await steps.fill("4");
+    await form.getByLabel("Requests", { exact: true }).fill("3");
+    if (model === "flux-2-dev") {
+      await form.getByLabel("Input tiles").fill("2");
+      await expect(
+        page.getByRole("heading", { name: /Pricing/ }),
+      ).toContainText("per 512 × 512 tile per step");
+    } else {
+      await expect(form.getByLabel("Input tiles")).toHaveCount(0);
+      await expect(
+        page.getByRole("columnheader", { name: "Per diffusion step" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("columnheader", { name: "Per 512 × 512 tile" }),
+      ).toBeVisible();
+    }
+    await calculate.click();
+    await expect(estimate).toContainText(expected);
+    await expect(estimate).not.toContainText("Partial estimate");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(320);
+  }
+});

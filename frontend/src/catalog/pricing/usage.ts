@@ -21,6 +21,9 @@ const quantities = [
   ["images", "Images", "image/output/image"],
   ["megapixels", "Output megapixels", "image/output/megapixel"],
   ["input_megapixels", "Input megapixels", "image/input/megapixel"],
+  ["output_tiles", "Output tiles", "image/output/tile_512"],
+  ["input_tiles", "Input tiles", "image/input/tile_512"],
+  ["diffusion_steps", "Diffusion steps", "image/output/step"],
   ["image_input_tokens", "Image input tokens", "image/input/token"],
   ["image_output_tokens", "Image output tokens", "image/output/token"],
   ["audio_input_tokens", "Audio input tokens", "audio/input/token"],
@@ -136,6 +139,12 @@ export function usageFields(models: Offering[]) {
       dimensions.set(name, new Set([...options].sort(compareResolutions)));
   }
   const keys = new Set(rates.map(chargeKey));
+  for (const rate of rates) {
+    if (rate.unit === "tile_512_step") {
+      keys.add("image/" + rate.direction + "/tile_512");
+      keys.add("image/output/step");
+    }
+  }
   if (models.some((m) => m.prices)) {
     keys.add("text/input/token");
     keys.add("text/output/token");
@@ -146,7 +155,12 @@ export function usageFields(models: Offering[]) {
   const defaults: Usage = { requests: 1 };
   if (keys.has("text/input/token")) defaults.input_tokens = 1000;
   if (keys.has("text/output/token")) defaults.output_tokens = 200;
-  if (!defaults.input_tokens && !defaults.output_tokens && inputs.length)
+  if (
+    !defaults.input_tokens &&
+    !defaults.output_tokens &&
+    inputs.length &&
+    !keys.has("image/output/step")
+  )
     defaults[inputs[0][0]] = 1;
   const caches = rates
     .filter((r) => chargeKey(r) === "text/input/token")

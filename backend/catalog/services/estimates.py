@@ -20,6 +20,29 @@ class Component(NamedTuple):
     prior: int | None = None
 
 
+def tile_usage(work: Workload, per_step: bool) -> dict[str, Component]:
+    if per_step:
+        return {
+            "output_tile_steps": Component(
+                "image",
+                "output",
+                "tile_512_step",
+                work.output_tiles * work.diffusion_steps,
+            ),
+            "input_tile_steps": Component(
+                "image",
+                "input",
+                "tile_512_step",
+                work.input_tiles * work.diffusion_steps,
+            ),
+        }
+    return {
+        "output_tiles": Component("image", "output", "tile_512", work.output_tiles),
+        "input_tiles": Component("image", "input", "tile_512", work.input_tiles),
+        "diffusion_steps": Component("image", "output", "step", work.diffusion_steps),
+    }
+
+
 def components(work: Workload, *, per_song: bool) -> dict[str, Component]:
     """Keep cached, reasoning and regular tokens disjoint and quotas per meter."""
     return {
@@ -283,6 +306,13 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     selectors.update(key for rule in rules for key in dimensions(rule.when))
     used: set[str] = set()
     usage = components(work, per_song=("request", "request", "song") in by_key)
+    per_step = ("image", "output", "tile_512_step") in by_key
+    if (per_step or ("image", "output", "tile_512") in by_key) and not (
+        work.output_tiles and work.diffusion_steps
+    ):
+        warnings.append("Provide output tiles and diffusion steps per request.")
+    if work.output_tiles or work.input_tiles or work.diffusion_steps:
+        usage.update(tile_usage(work, per_step))
     for component, (modality, direction, unit, quantity_used, prior) in usage.items():
         if not quantity_used:
             continue

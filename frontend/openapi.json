@@ -68,6 +68,9 @@
               "character",
               "image",
               "megapixel",
+              "tile_512",
+              "tile_512_step",
+              "step",
               "second",
               "minute",
               "search",
@@ -2895,6 +2898,9 @@
               "character",
               "image",
               "megapixel",
+              "tile_512",
+              "tile_512_step",
+              "step",
               "second",
               "minute",
               "search",
@@ -4917,6 +4923,48 @@
               "minimum": 0,
               "title": "Megapixels",
               "type": "number"
+            }
+          },
+          {
+            "description": "Billable 512 \u00d7 512 output tiles per image request, before multiplying by steps.",
+            "in": "query",
+            "name": "output_tiles",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Billable 512 \u00d7 512 output tiles per image request, before multiplying by steps.",
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Output Tiles",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Billable 512 \u00d7 512 tiles across all input images per request, before multiplying by steps.",
+            "in": "query",
+            "name": "input_tiles",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Billable 512 \u00d7 512 tiles across all input images per request, before multiplying by steps.",
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Input Tiles",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Billable diffusion steps per image request. Required with tile pricing.",
+            "in": "query",
+            "name": "diffusion_steps",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Billable diffusion steps per image request. Required with tile pricing.",
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Diffusion Steps",
+              "type": "integer"
             }
           },
           {

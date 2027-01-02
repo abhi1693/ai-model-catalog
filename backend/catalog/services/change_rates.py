@@ -24,7 +24,12 @@ def money(number: Decimal) -> str:
 
 
 def unit_label(rate: Rate) -> str:
-    unit = rate.unit.replace("megapixel_second", "megapixel-second").replace("_", " ")
+    unit = {
+        "megapixel_second": "megapixel-second",
+        "tile_512": "512 × 512 tile",
+        "tile_512_step": "512 × 512 tile per step",
+        "step": "diffusion step",
+    }.get(rate.unit, rate.unit.replace("_", " "))
     if rate.quantity == 1:
         return "per " + unit
     size = "1M" if rate.quantity == 1000000 else f"{rate.quantity:,}"

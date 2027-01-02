@@ -35,6 +35,8 @@ const DateTimeField = lazy(async () => ({
 }));
 
 function chargeName(line: Charge) {
+  if (line.component === "input_tile_steps") return "Input tiles × steps";
+  if (line.component === "output_tile_steps") return "Output tiles × steps";
   return line.unit === "song" ? "Songs" : label(line.component);
 }
 
@@ -95,10 +97,13 @@ function Breakdown({
                   {Number(line.units).toLocaleString("en-US", {
                     maximumFractionDigits: 9,
                   })}{" "}
-                  × {price(line.price)} /{" "}
-                  {line.quantity === 1000000
-                    ? "1M"
-                    : line.quantity.toLocaleString("en-US")}{" "}
+                  × {price(line.price)}{" "}
+                  {line.unit === "tile_512" || line.unit === "tile_512_step"
+                    ? "per"
+                    : "/ " +
+                      (line.quantity === 1000000
+                        ? "1M"
+                        : line.quantity.toLocaleString("en-US"))}{" "}
                   {billingUnit(line.unit, line.quantity)}
                 </small>
               </div>
@@ -196,6 +201,8 @@ export function WorkloadEditor({
       {!perSong && (
         <p>
           Enter usage per request.
+          {inputs.some(([field]) => field === "output_tiles") &&
+            " Use billed 512 × 512 tiles. Enter diffusion steps separately."}
           {extra.some(([field]) => field.endsWith("_tokens")) &&
             " Count cached and reasoning tokens separately."}
         </p>

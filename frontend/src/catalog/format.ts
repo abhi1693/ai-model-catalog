@@ -150,6 +150,12 @@ export function describe(model: Offering) {
 }
 
 export function billingUnit(unit: string, quantity: number) {
+  if (unit === "tile_512_step")
+    return "512 × 512 " + (quantity === 1 ? "tile" : "tiles") + " per step";
+  if (unit === "tile_512")
+    return "512 × 512 " + (quantity === 1 ? "tile" : "tiles");
+  if (unit === "step")
+    return quantity === 1 ? "diffusion step" : "diffusion steps";
   const name =
     unit === "megapixel_second"
       ? "megapixel-second"

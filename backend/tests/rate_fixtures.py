@@ -172,3 +172,29 @@ WORKERS_IMAGES = f"""{KLEIN_CARDS}
 
 For `{KLEIN_4}` and `{KLEIN_9}`, output has a 1 MP minimum. Output above 1 MP and input images are billed proportionally per MP.
 """
+
+
+SCHNELL = "@cf/black-forest-labs/flux-1-schnell"
+FLUX_DEV = "@cf/black-forest-labs/flux-2-dev"
+LUCID = "@cf/leonardo/lucid-origin"
+PHOENIX = "@cf/leonardo/phoenix-1.0"
+TILE_CARDS = (
+    image_card(SCHNELL)
+    + image_card(FLUX_DEV)
+    + worker_card(
+        "Text-to-Image", LUCID, "$0.007 per 512 by 512 tile, $0.000132 per step"
+    )
+    + worker_card(
+        "Text-to-Image", PHOENIX, "$0.00583 per 512 by 512 tile, $0.00011 per step"
+    )
+)
+TILE_PRICES = f"""| {SCHNELL} | $0.0000528 per 512x512 tile <br> $0.0001056 per step | alternate |
+| {FLUX_DEV} | $0.00021 per input 512x512 tile, per step <br> $0.00041 per output 512x512 tile, per step | alternate |
+| {LUCID} | $0.006996 per 512x512 tile <br> $0.000132 per step | alternate |
+| {PHOENIX} | $0.005830 per 512x512 tile <br> $0.000110 per step | alternate |
+"""
+WORKERS_ALL = (
+    WORKERS
+    + TILE_CARDS
+    + WORKERS_IMAGES.replace("| @cf/lab/tiles", TILE_PRICES + "| @cf/lab/tiles")
+)

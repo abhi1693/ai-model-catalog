@@ -7,7 +7,8 @@ from ...schemas.catalog import Offering
 from ...schemas.pricing import CacheCost, Rate, RateOverride
 from ..feeds import ProviderFeed
 from ..listings import MILLION, listing, tokens
-from .tables import tables, usd
+from .tables import usd
+from .workers_images import IMAGE_MODELS, image_prices
 
 PROVIDER = "cloudflare-workers-ai"
 URL = "https://developers.cloudflare.com/workers-ai/llms-full.txt"
@@ -15,14 +16,6 @@ CARD = re.compile(
     r"^([^•\n]+) • .+\n\nModel ID\n\n`(@cf/[\w.-]+/[\w.-]+)` Copy$", re.MULTILINE
 )
 PRICE = re.compile(r"^\| Unit Pricing \| ([^|\n]+) \|$", re.MULTILINE)
-KLEIN = {
-    "@cf/black-forest-labs/flux-2-klein-4b",
-    "@cf/black-forest-labs/flux-2-klein-9b",
-}
-IMAGE_PRICE = re.compile(
-    r"(\$\S+) per first MP \(1024x1024\) <br> (\$\S+) per subsequent MP "
-    r"<br> (\$\S+) per input image MP"
-)
 TASKS = {
     "Text Generation": ("chat", "text", "text"),
     "Image-to-Text": ("chat", "image", "text"),
@@ -134,75 +127,12 @@ def model(task: str, key: str, page: str) -> Offering:
     )
 
 
-def image_rates(cell: str) -> list[Rate]:
-    match = IMAGE_PRICE.fullmatch(cell)
-    if not match:
-        raise ValueError("Unrecognized Workers AI image charges")
-    first, extra, incoming = map(usd, match.groups())
-    return [
-        Rate(
-            modality="image",
-            direction="input",
-            unit="megapixel",
-            quantity=1,
-            price=incoming,
-        ),
-        Rate(
-            modality="image",
-            direction="output",
-            unit="megapixel",
-            quantity=1,
-            minimum=Decimal(1),
-            price=first,
-            additional_unit_price=extra if extra != first else None,
-        ),
-    ]
-
-
-def image_models(text: str, keys: set[str]) -> list[Offering]:
-    # These cards link to the full platform table instead of stating unit prices.
-    if not keys:
-        return []
-    section = text.partition("\n## Image model pricing\n")[2].split("\n## ", 1)[0]
-    note = next(
-        (line for line in section.splitlines() if all(key in line for key in KLEIN)), ""
-    )
-    if (
-        " 1 MP minimum." not in note
-        or "Output above 1 MP and input images are billed proportionally per MP."
-        not in note
-    ):
-        raise ValueError("Unrecognized Workers AI image minimum or rounding")
-    ((_, header, rows),) = tables(section)
-    if header != ["Model", "Price in Tokens", "Price in Neurons"]:
-        raise ValueError("Unrecognized Workers AI image pricing table")
-    models = []
-    for key, cell, _ in rows:
-        if key not in keys:
-            continue
-        models.append(
-            listing(
-                PROVIDER,
-                "Cloudflare Workers AI",
-                URL,
-                key,
-                image_rates(cell),
-                kind="image",
-                inputs=["text", "image"],
-                outputs=["image"],
-            )
-        )
-    if sorted(m.upstream_id for m in models) != sorted(keys):
-        raise ValueError("Missing or duplicate Workers AI image pricing")
-    return models
-
-
 def parse(body: bytes) -> list[Offering]:
     # The summary rounds token prices and includes older models. Require the
     # exact ID on an individual model page for every supported charge.
     result = []
     text = body.decode().replace("\r\n", "\n")
-    images: set[str] = set()
+    images: dict[str, str | None] = {}
     for page in text.split("\n---\n"):
         if "\nModel ID\n" not in page:
             continue
@@ -210,10 +140,13 @@ def parse(body: bytes) -> list[Offering]:
         if not match or page.count("\nModel ID\n") != 1:
             raise ValueError("Ambiguous Workers AI model identifier")
         task, key = match.groups()
-        if task == "Text-to-Image" and key in KLEIN:
+        if task == "Text-to-Image" and key in IMAGE_MODELS:
             if key in images:
                 raise ValueError("Duplicate Workers AI image card")
-            images.add(key)
+            if "| Unit Pricing |" in page:
+                (images[key],) = PRICE.findall(page)
+            else:
+                images[key] = None
             continue
         if task not in TASKS or "| Unit Pricing |" not in page:
             continue
@@ -222,9 +155,23 @@ def parse(body: bytes) -> list[Offering]:
         m.model_type for m in result
     }:
         raise ValueError("Incomplete Workers AI model cards")
-    return result + image_models(text, images)
+    for key, rates in image_prices(text, images).items():
+        has_input = any(rate.direction == "input" for rate in rates)
+        result.append(
+            listing(
+                PROVIDER,
+                "Cloudflare Workers AI",
+                URL,
+                key,
+                rates,
+                kind="image",
+                inputs=["text", "image"] if has_input else ["text"],
+                outputs=["image"],
+            )
+        )
+    return result
 
 
 feed = ProviderFeed(
-    PROVIDER, "Cloudflare Workers AI pricing", URL, parse, pricing_only=True, revision=2
+    PROVIDER, "Cloudflare Workers AI pricing", URL, parse, pricing_only=True, revision=3
 )

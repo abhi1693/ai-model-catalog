@@ -784,6 +784,27 @@ async def test_history_describes_routes_rule_updates_and_source_disagreements() 
     assert await refresh(4) == {"Pricing rules": "Updated"}
 
 
+def test_history_explains_a_newly_confirmed_reasoning_price_at_the_output_rate() -> (
+    None
+):
+    from catalog.services.change_details import rate_changes
+    from catalog.services.history import state
+
+    before = state(sample("1"))
+    after = before.model_copy(deep=True)
+    assert after.tariff is not None
+    output = after.tariff.rates[1]
+    output.reasoning = output.price
+    (confirmed,) = rate_changes(before, after, "price")
+    assert confirmed.label == "Reasoning tokens"
+    assert (confirmed.before, confirmed.after) == (
+        "Unknown",
+        "Billed at the output rate",
+    )
+    (withdrawn,) = rate_changes(after, before, "price")
+    assert (withdrawn.before, withdrawn.after) == (confirmed.after, "Unknown")
+
+
 def test_reasoning_amounts_distinguish_free_from_missing_or_included() -> None:
     from catalog.services.change_details import amounts
 

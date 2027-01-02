@@ -35,23 +35,31 @@ import {
 import { ruleLabel, weeklySchedule } from "./condition-labels";
 import { charges } from "../rules";
 import { WorkloadEditor } from "./calculator";
+import { OriginBadge, publisher } from "../source-origin";
 
 function SourceLink({
   url,
   sources,
+  provider,
   additional,
+  reviewed,
 }: {
   url: string;
   sources: Source[];
+  provider: string;
   additional?: Rate[];
+  reviewed?: boolean;
 }) {
-  const source = sources.find((s) => s.url === url);
+  const source = reviewed ? undefined : sources.find((s) => s.url === url);
   return (
     <div className="source-check">
-      <a href={url} target="_blank" rel="noreferrer">
-        {source?.name ?? "Published rate"}{" "}
-        <ExternalLink size={12} aria-hidden />
-      </a>
+      <div className="price-publisher">
+        <a href={url} target="_blank" rel="noreferrer">
+          {reviewed ? "Reviewed price" : (source?.name ?? "Published rate")}{" "}
+          <ExternalLink size={12} aria-hidden />
+        </a>
+        <OriginBadge origin={publisher(source, provider)} />
+      </div>
       {source?.stale && <strong>Stale</strong>}
       {source?.published_on && (
         <span className="publication">
@@ -60,7 +68,7 @@ function SourceLink({
         </span>
       )}
       {source?.checked_at && (
-        <span>Checked {timestamp(source.checked_at)}</span>
+        <span>Checked {timestamp(source.checked_at, "split")}</span>
       )}
       {additional?.map((rate) => (
         <span
@@ -209,7 +217,12 @@ function Comparison({
                 return (
                   <tr key={row.url}>
                     <th scope="row">
-                      <SourceLink {...row} sources={sources} />
+                      <SourceLink
+                        {...row}
+                        sources={sources}
+                        provider={model.provider}
+                        reviewed={!!model.price_review && row.url === url}
+                      />
                     </th>
                     {(["input", "output", "cache_read"] as const).map((k) => {
                       const differs = row.comparison?.differences.includes(k);
@@ -233,7 +246,13 @@ function Comparison({
         </div>
       ) : (
         rows.map((row) => (
-          <SourceLink key={row.url} {...row} sources={sources} />
+          <SourceLink
+            key={row.url}
+            {...row}
+            sources={sources}
+            provider={model.provider}
+            reviewed={!!model.price_review && row.url === url}
+          />
         ))
       )}
     </div>
@@ -366,7 +385,11 @@ export function PriceSources({
                   {r.tariff?.effective_from && (
                     <span>Effective from {r.tariff.effective_from}</span>
                   )}
-                  <SourceLink url={r.source} sources={sources} />
+                  <SourceLink
+                    url={r.source}
+                    sources={sources}
+                    provider={m.provider}
+                  />
                 </div>
               ))}
             </div>

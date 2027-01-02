@@ -8,6 +8,7 @@ import type {
   Change,
   ChangePage,
   Offering,
+  Source,
   Tariff,
 } from "../../src/api/catalog";
 import { CapabilityIcon } from "../../src/catalog/browse/capability-icon";
@@ -33,6 +34,42 @@ import { model, provider, rate } from "./models";
 const site = "https://example.org";
 const api = "https://api.example.org";
 const stale = { ...provider, stale: true };
+
+void test("show the official price even when a directory supplies the listing", () => {
+  const url = "https://platform.claude.com/docs/en/about-claude/pricing.md";
+  const item = model({
+    provider: "anthropic",
+    upstream_id: "claude-haiku-4-5",
+    prices: { input: "1", output: "5" },
+    price_source: url,
+  });
+  const sources = [
+    { ...provider, name: "Models.dev", origin: "third_party" },
+    {
+      ...stale,
+      name: "Anthropic pricing",
+      checked_at: "2027-01-02T11:31:00Z",
+      url,
+      provider: "anthropic",
+      origin: "official",
+    },
+  ] satisfies Source[];
+  for (const close of [undefined, () => {}]) {
+    const html = render(
+      <ModelArticle
+        model={item}
+        sources={sources}
+        close={close}
+        sidebar={
+          close ? undefined : <Specifications model={item} sources={sources} />
+        }
+      />,
+    );
+    assert.match(html, /Current price source/);
+    assert.match(html, /Official.*Anthropic pricing.*Stale.*11:31 UTC/);
+    assert.match(html, /Listing source.*Third party.*Models.dev/);
+  }
+});
 const peak = {
   utc_days: { in: ["sat", "sun"] },
   any: [

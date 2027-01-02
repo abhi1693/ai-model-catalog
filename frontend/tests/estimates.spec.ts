@@ -282,6 +282,12 @@ test.describe("server-rendered pricing", () => {
     await sources.click();
     const table = actions.getByRole("table", { name: "Price comparison" });
     await expect(table).toBeVisible();
+    await expect(
+      table.getByRole("row").filter({ hasText: "Cerebras" }),
+    ).toContainText("Official");
+    await expect(
+      table.getByRole("row").filter({ hasText: "Models.dev" }),
+    ).toContainText("Third party");
     await actions.getByRole("button", { name: "Price history" }).press("Enter");
     await expect(table).toBeHidden();
     await expect(

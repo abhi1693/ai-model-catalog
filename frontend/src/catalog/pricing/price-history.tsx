@@ -11,6 +11,7 @@ import {
   useListChanges,
 } from "../../api/catalog";
 import { displayDetails } from "../changes/display-details";
+import { SourceChange } from "../source-origin";
 import { changePages } from "../changes/paging";
 import type { Cursor } from "../page-options";
 import { Button } from "../../ui/atoms/button";
@@ -110,9 +111,15 @@ function Details({ rows }: { rows: ChangeValue[] }) {
         <div key={i}>
           <dt>{row.label}</dt>
           <dd>
-            {row.before != null && <span>{row.before} → </span>}
-            <strong>{row.after ?? "Not listed"}</strong>
-            {row.unit && " " + row.unit}
+            {row.before_origin || row.after_origin ? (
+              <SourceChange row={row} />
+            ) : (
+              <>
+                {row.before != null && <span>{row.before} → </span>}
+                <strong>{row.after ?? "Not listed"}</strong>
+                {row.unit && " " + row.unit}
+              </>
+            )}
           </dd>
         </div>
       ))}
@@ -215,7 +222,12 @@ function Entries({
     <div key={item.id} className="history-entry">
       <div className="history-date">
         {timestamp(item.observed_at, "split")}
-        {item.observed_at === latest && <span>Latest</span>}
+        {item.observed_at === latest && item.kinds.includes("price") && (
+          <span>Latest</span>
+        )}
+        {item.kinds.includes("evidence") &&
+          !item.kinds.includes("price") &&
+          !item.kinds.includes("schedule") && <span>Rates unchanged</span>}
       </div>
       <Update item={item} grouped={grouped} />
     </div>
@@ -275,6 +287,7 @@ export function PriceHistory({
     {
       ...filters,
       kind: "price",
+      include_price_sources: true,
       compact: true,
       ...cursor,
       limit: 5,

@@ -113,11 +113,15 @@ Audio prices are separate charges in `tariff.rates`. Use the [estimate endpoint]
 
 ## Check sources and changes
 
-The **Source** row in **Model details** identifies the listing. Prices can come from a different source. Select **Sources** below the prices to compare published base prices. The table names the reference source and highlights the other sources’ amounts where they disagree. A dash means the source gave no comparable amount. Each source URL counts once. If a source also supplies a separate charge, such as audio input or web search, its amount and billing unit appear under the source name. The estimator keeps the selected tariff. For a timed price, `comparison_basis` identifies the standard rates used for this comparison.
+Look below the rates for the publisher and its last successful check. **Official** means the provider published those rates. **Third party** identifies a directory or comparison service. Check **Stale** separately. A provider can confirm a rate even when a directory supplies the listing. In that case, **Listing source** under **Model details** names the directory.
+
+Select **Sources** below the prices to compare published base prices. The table names the reference source and highlights the other sources’ amounts where they disagree. A dash means the source gave no comparable amount. Each source URL counts once. If a source also supplies a separate charge, such as audio input or web search, its amount and billing unit appear under the source name. The estimator keeps the selected tariff. For a timed price, `comparison_basis` identifies the standard rates used for this comparison.
 
 ### Price history
 
 Select **Price history** to compare **Previous** and **New** rates in the same billing unit. When only the unit changes for a single fee, **Billing unit** shows both amounts with their units. Times show when the catalog observed a change. The **Change** column shows the percentage relative to the previous price. A move from zero has no percentage, and **Unpriced** means the catalog had no rate for that charge.
+
+A change of publisher shows the previous and new sources side by side. **Rates unchanged** means only the source changed. If a source confirms that reasoning tokens cost the same as output tokens, **Reasoning tokens** shows the new billing rule. **Unknown** means the earlier source gave no rate.
 
 For a route update, check the route name above the changed rates. A newly added route shows its first observed prices. A removed route shows its last observed prices. Changes to limits, capabilities or sources from the same refresh appear below the rates.
 

@@ -289,6 +289,21 @@ def pricing_move(before: ChangeState, after: ChangeState) -> ChangeDetail | None
     )
 
 
+def reasoning_basis(table: Tariff | None) -> str | None:
+    if table:
+        for rate in table.rates:
+            if (rate.modality, rate.direction, rate.unit) == (
+                "text",
+                "output",
+                "token",
+            ):
+                if rate.reasoning == rate.price:
+                    return "Billed at the output rate"
+                if rate.reasoning is None:
+                    return "Unknown"
+    return None
+
+
 def rate_changes(
     before: ChangeState, after: ChangeState, kind: Kind
 ) -> list[ChangeDetail]:
@@ -312,6 +327,14 @@ def rate_changes(
         ChangeDetail(kind=kind, **value.model_dump())
         for value in changed_values(prices(before), prices(after))
     ]
+    # A newly confirmed output-rate charge has no separate numeric delta.
+    previous, current = reasoning_basis(before.tariff), reasoning_basis(after.tariff)
+    if previous and current and previous != current:
+        results.append(
+            ChangeDetail(
+                kind=kind, label="Reasoning tokens", before=previous, after=current
+            )
+        )
     if (
         kind == "price"
         and len(results) == 2

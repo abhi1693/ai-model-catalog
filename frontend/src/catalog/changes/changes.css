@@ -1,3 +1,5 @@
+@import "../source-origin.css";
+
 .change-view {
   padding-bottom: 40px;
 }
@@ -425,4 +427,11 @@
   .change-filters:has(.filter-clear) + .activity {
     margin-top: 12px;
   }
+}
+.activity-field:has(.source-change) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  padding-block: 4px;
 }

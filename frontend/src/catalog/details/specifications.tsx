@@ -159,7 +159,7 @@ export function Specifications({
           </div>
         )}
         <div>
-          <dt>Source</dt>
+          <dt>Listing source</dt>
           <dd className="listing-source">
             <ListingSource model={m} sources={sources} />
           </dd>

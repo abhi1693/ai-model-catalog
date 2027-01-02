@@ -122,7 +122,7 @@ export function ModelArticle({
               Subscription access · Usage is subject to your plan’s limits.
             </p>
           )}
-          <ModelPricing model={m} compact={!!close} />
+          <ModelPricing model={m} sources={sources} compact={!!close} />
           {!close && apiOrigin && (
             <PriceSources model={m} sources={sources} api={apiOrigin} />
           )}

@@ -153,6 +153,7 @@ function openHistory(page: ChangePage) {
     getListChangesQueryKey({
       ...identity,
       kind: "price",
+      include_price_sources: true,
       compact: true,
       limit: 5,
     }),
@@ -171,6 +172,24 @@ void test("history for a new listing distinguishes missing observations from an 
   openHistory(empty);
   assert.ok(await screen.findByText("No verified observations yet."));
   assert.equal(screen.queryByText("No price changes observed."), null);
+});
+
+void test("a source switch shows both publishers without reporting a price change", async () => {
+  const page = observation([
+    {
+      label: "Price source",
+      kind: "evidence",
+      before: "models.dev",
+      after: "api.nano-gpt.com",
+      before_origin: "third_party",
+      after_origin: "official",
+    },
+  ]);
+  openHistory({ ...page, last_price_change: null });
+  assert.ok(await screen.findByText("Third party"));
+  assert.ok(screen.getByText("Official"));
+  assert.ok(screen.getByText("Rates unchanged"));
+  assert.equal(screen.queryByText("Latest"), null);
 });
 
 function observation(details: ChangeDetail[]): ChangePage {
@@ -363,6 +382,7 @@ void test("moving through history returns focus to the panel and identifies the 
     getListChangesQueryKey({
       ...identity,
       kind: "price",
+      include_price_sources: true,
       compact: true,
       limit: 5,
       before: 8,
@@ -374,6 +394,7 @@ void test("moving through history returns focus to the panel and identifies the 
     getListChangesQueryKey({
       ...identity,
       kind: "price",
+      include_price_sources: true,
       compact: true,
       limit: 5,
       after: 7,

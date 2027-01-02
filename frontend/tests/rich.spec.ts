@@ -494,9 +494,19 @@ test("the listing source and check time sit quietly inside Model details", async
 }) => {
   await page.goto("/models/cerebras/gpt-oss-120b");
   const details = page.getByRole("region", { name: "Full specifications" });
-  const source = details.getByRole("term").filter({ hasText: /^Source$/ });
+  const source = details
+    .getByRole("term")
+    .filter({ hasText: /^Listing source$/ });
   await expect(source).toBeVisible();
   const row = source.locator("..");
+  await expect(row.getByText("Official", { exact: true })).toBeVisible();
+  const rates = page.getByRole("group", { name: "Current price source" });
+  await expect(rates.getByText("Official", { exact: true })).toBeVisible();
+  await expect(rates.getByRole("link")).toHaveAttribute(
+    "href",
+    /api\.cerebras\.ai/,
+  );
+  await expect(rates.locator("time")).toHaveAttribute("datetime", /T/);
   const link = row.getByRole("link");
   await expect(link).toHaveAttribute("href", /^https:\/\//);
   await expect(link).toHaveCSS(

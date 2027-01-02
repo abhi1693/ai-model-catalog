@@ -23,6 +23,7 @@ import type {
 import { Button } from "../../ui/atoms/button";
 import { ProviderIcon } from "../providers/provider-icon";
 import { modelPath } from "../format";
+import { SourceChange } from "../source-origin";
 
 export const types = {
   listed: { name: "First seen in catalog", tag: "First seen", icon: Eye },
@@ -64,6 +65,13 @@ export function timestamp(when: string, layout?: "split" | "date" | "time") {
 }
 
 function Detail({ detail: d }: { detail: ChangeDetail }) {
+  if (d.before_origin || d.after_origin) {
+    return (
+      <div className="activity-field">
+        <span className="field-label">{d.label}</span> <SourceChange row={d} />
+      </div>
+    );
+  }
   return (
     <div className="activity-field">
       <span className="field-label">{d.label}</span>{" "}

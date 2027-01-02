@@ -119,6 +119,50 @@
   gap: 21px;
   padding: 11px 16px;
 }
+.preview-price-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: 9px;
+  gap: 6px 12px;
+}
+.listing-summary + .preview-price-heading {
+  margin-top: 14px;
+}
+.detail-body .preview-price-heading h3,
+.preview-price-heading .price-attribution {
+  margin: 0;
+}
+.price-attribution,
+.price-publisher {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+}
+.price-attribution {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.price-attribution .external {
+  gap: 4px;
+  font-weight: 530;
+}
+.source-check time span,
+.price-checked time span {
+  display: inline-block;
+}
+.price-checked time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.price-checked strong {
+  color: #9c4b0d;
+}
 .rate-notes,
 .price-evidence {
   margin-top: 12px;
@@ -217,7 +261,7 @@
 .source-check .publication time {
   white-space: nowrap;
 }
-.source-check span {
+.source-check > span {
   display: block;
   font-size: 11.5px;
   color: var(--muted);

@@ -12,7 +12,9 @@ export function displayDetails(details: ChangeDetail[]) {
       d.kind === "evidence" &&
       d.label === "Listing source" &&
       d.before === price.before &&
-      d.after === price.after,
+      d.after === price.after &&
+      d.before_origin === price.before_origin &&
+      d.after_origin === price.after_origin,
   );
   if (!listing) return details;
   return details

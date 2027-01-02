@@ -1,4 +1,5 @@
 import { RateNotes } from "./evidence";
+import { PriceAttribution } from "./price-attribution";
 import { CostCalculator } from "./calculator";
 import { nextPriceCheck } from "./expiry";
 import { Skeleton } from "../../ui/atoms/skeleton";
@@ -8,6 +9,7 @@ import {
   type Offering,
   type Prices,
   type Rate,
+  type Source,
   useGetModel,
 } from "../../api/catalog";
 import { label, missingRates, price, rateLabel, rateUnit } from "../format";
@@ -17,15 +19,7 @@ function timeRates(write?: CacheRatesWrite) {
   return write && typeof write === "object" ? write : {};
 }
 
-function TextPricing({
-  rates,
-  input,
-  title: Section,
-}: {
-  rates: Prices;
-  input?: Rate;
-  title: "h2" | "h3";
-}) {
+function TextPricing({ rates, input }: { rates: Prices; input?: Rate }) {
   let writes = timeRates(input?.cache?.write);
   const rows = [rates, ...(rates.tiers ?? [])].map((row) => {
     if ("above_tokens" in row) {
@@ -52,9 +46,6 @@ function TextPricing({
   const wide = columns.length + durations.length + Number(rows.length > 1) > 4;
   return (
     <>
-      <Section>
-        Pricing <small>USD per 1M tokens</small>
-      </Section>
       <div className={wide ? "pricing wide-pricing" : "pricing"}>
         <table aria-label="Pricing">
           <thead>
@@ -272,9 +263,11 @@ function MediaPricing({
 export function ModelPricing({
   model,
   compact,
+  sources = [],
 }: {
   model: Offering;
   compact: boolean;
+  sources?: Source[];
 }) {
   const Section = compact ? "h3" : "h2";
   const needed = compact && !!model.has_rates && !model.tariff;
@@ -288,6 +281,17 @@ export function ModelPricing({
     },
   );
   const item = needed && data ? data.models[0] : model;
+  const attribution = (
+    <PriceAttribution
+      model={item}
+      sources={needed && data ? data.sources : sources}
+    />
+  );
+  const heading = (
+    <Section>
+      Pricing <small>USD per 1M tokens</small>
+    </Section>
+  );
   const rates = item.current_rates ?? item.tariff?.rates ?? [];
   const others = rates.filter(
     (r) => !item.prices || r.modality !== "text" || r.unit !== "token",
@@ -332,15 +336,25 @@ export function ModelPricing({
         </>
       )}
       {item.prices && (
-        <TextPricing
-          title={Section}
-          rates={item.prices}
-          input={rates.find(
-            (r) => r.modality === "text" && r.direction === "input",
+        <>
+          {compact ? (
+            <div className="preview-price-heading">
+              {heading}
+              {attribution}
+            </div>
+          ) : (
+            heading
           )}
-        />
+          <TextPricing
+            rates={item.prices}
+            input={rates.find(
+              (r) => r.modality === "text" && r.direction === "input",
+            )}
+          />
+          {!compact && attribution}
+          <RateNotes model={item} compact={compact} />
+        </>
       )}
-      {item.prices && <RateNotes model={item} compact={compact} />}
       {!!others.length && (
         <MediaPricing
           heading={Section}
@@ -348,6 +362,7 @@ export function ModelPricing({
           additional={!!item.prices}
         />
       )}
+      {!item.prices && attribution}
       {!item.prices && <RateNotes model={item} compact={compact} />}
       {compact && <CostCalculator models={[item]} />}
     </>

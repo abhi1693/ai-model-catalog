@@ -1,6 +1,7 @@
 import { Clock3, ExternalLink } from "lucide-react";
 import type { Offering, Source } from "../../api/catalog";
 import { modelPath } from "../format";
+import { OriginBadge, publisher } from "../source-origin";
 
 export function ListingSource({
   model: m,
@@ -20,6 +21,8 @@ export function ListingSource({
             Full specs
           </a>
         )}
+        {preview && <span>Listing source</span>}
+        <OriginBadge origin={publisher(source, m.provider)} />
         <a
           className="external"
           href={m.source}

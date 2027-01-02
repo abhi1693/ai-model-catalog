@@ -58,6 +58,7 @@ class ProviderFeed:
         None
     )
     query: PublicQuery | None = None
+    document_url: str | None = None
 
     async def fetch(self, client: httpx.AsyncClient) -> tuple[Source, Snapshot | None]:
         def parse(body: bytes) -> Snapshot:
@@ -98,6 +99,7 @@ class ProviderFeed:
             parse,
             Snapshot,
             query=self.query,
+            document_url=self.document_url,
             validate=validate,
             reconcile=reconcile if self.notices else None,
             revision=(

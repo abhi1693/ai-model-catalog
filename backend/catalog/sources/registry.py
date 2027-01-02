@@ -41,6 +41,7 @@ from .documents import (
     minimax,
     mistral,
     mistral_prices,
+    moonshotai,
     morph_speech,
     openai as openai_prices,
     orchestrator,
@@ -141,7 +142,7 @@ class SourceRegistry:
                 raise ValueError("Source names must be distinct and valid")
             names.add(feed.name.casefold())
             urls = [feed.url]
-            if isinstance(feed, NoticeFeed) and feed.document_url:
+            if isinstance(feed, (NoticeFeed, ProviderFeed)) and feed.document_url:
                 urls.append(feed.document_url)
             if isinstance(feed, ProviderFeed) and feed.query:
                 urls.append(feed.query.url)
@@ -186,6 +187,7 @@ DEFAULT_SOURCES = SourceRegistry(
         groq.feed,
         minimax.feed,
         mistral.feed,
+        moonshotai.feed,
         orchestrator.feed,
         perplexity.feed,
         voyage.feed,

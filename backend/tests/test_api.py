@@ -202,6 +202,7 @@ def test_public_snapshots_and_provider_isolation(
                 "inferenceapis",
                 "lyceum",
                 "minimax",
+                "moonshotai",
                 "morph",
                 "nearai",
                 "openinfer",

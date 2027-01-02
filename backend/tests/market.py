@@ -32,6 +32,7 @@ from catalog.sources.documents import (
     minimax,
     mistral,
     mistral_prices,
+    moonshotai,
     morph_speech,
     openai,
     orchestrator,
@@ -120,6 +121,7 @@ _MARKET_IDS = {
         "nvr-tts-de-de",
         "stable-diffusion-xl-base-v10",
     ],
+    "moonshotai": ["kimi-k3.2-flash", "kimi-k3.1-pro", "kimi-k3"],
     "morph": ["morph-glm53-744b", "morph-v3-fast", "reflex", "morph-transcribe"],
     "openai": ["example-a", "gpt-6.2-astra"],
     "deepinfra": [
@@ -256,6 +258,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         lyceum_notices.URL + ".md": lyceum_fixtures.RETIREMENTS,
         sambanova.URL: rate_fixtures.SAMBANOVA,
         nebius.URL: NEBIUS,
+        moonshotai.DOCUMENT: rate_fixtures.KIMI,
         morph.URL: rate_fixtures.MORPH,
         morph_speech.URL: rate_fixtures.MORPH_SPEECH,
         anthropic.URL: documents.CLAUDE,

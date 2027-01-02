@@ -547,3 +547,62 @@ CORALBRICKS = """{
      "inputPerM":1.875,"outputPerM":0,"cacheReadPerM":0,"cacheWritePerM":0}
   ]
 }"""
+
+KIMI_COLUMNS = """columns={[
+{ title: "Model", width: "25%" },
+{ title: "Input", width: "15%" },
+{ title: "Output", width: "15%" },
+{ title: <Tooltip tip="Hit">Cached Input</Tooltip>, width: "15%" },
+{ title: <Tooltip tip="Short">5m writes</Tooltip>, width: "15%" },
+{ title: <Tooltip tip="Long">1h writes</Tooltip>, width: "15%" },
+]}"""
+
+KIMI = """## K3 Series Models
+
+Source: https://platform.kimi.ai/docs/pricing/chat#k3-series-models
+Path: /pricing/chat
+
+<DocTable
+COLUMNS
+  rows={[
+[<a href="/guide/kimi-k3-2-flash-quickstart">kimi-k3.2-flash</a>, "$0.30 / MTok", "$1.20 / MTok", "$0.006 / MTok", "$0.30 / MTok", "$0.60 / MTok"],
+[<a href="/guide/kimi-k3-1-pro-quickstart">kimi-k3.1-pro</a>, "$2.00 / MTok", "$10.00 / MTok", "$0.20 / MTok", "$2.00 / MTok", "$4.00 / MTok"],
+[<a href="/guide/kimi-k3-quickstart">kimi-k3</a>, "$3.00 / MTok", "$15.00 / MTok", "$0.30 / MTok", "$3.00 / MTok", "$6.00 / MTok"],
+]}
+/>
+
+## Other
+
+Source: https://platform.kimi.ai/docs/guide/other
+Path: /guide/other
+
+[<a href="/guide/kimi-k3-quickstart">kimi-k3</a>, "$1 / MTok"],
+
+## Product Pricing
+
+Source: https://platform.kimi.ai/docs/pricing/batch#product-pricing
+Path: /pricing/batch
+
+Batch API inference costs **60%** of the standard model price.
+
+<DocTable
+COLUMNS
+  rows={[
+[<a href="/guide/kimi-k3-1-pro-quickstart">kimi-k3.1-pro</a>, "$1.20 / MTok", "$6.00 / MTok", "$0.12 / MTok", "$1.20 / MTok", "$2.40 / MTok"],
+[<a href="/guide/kimi-k3-quickstart">kimi-k3</a>, "$1.80 / MTok", "$9.00 / MTok", "$0.18 / MTok", "$1.80 / MTok", "$3.60 / MTok"],
+["kimi-k2.6", "$0.57 / MTok", "$2.40 / MTok", "$0.10 / MTok", "—", "—"],
+]}
+/>
+1 MTok = 1,000,000 tokens.
+
+## WebSearch Pricing
+
+Source: https://platform.kimi.ai/docs/pricing/websearch
+Path: /pricing/websearch
+<DocTable
+  rows={[
+["Web Search Basic", <><code>POST /v1/tools/search</code></>, <>{"$"}0.002 / call</>, <>On success</>],
+["Responses API (web_search tool)", <>Use <code>POST /v1/responses</code></>, <>{"$"}0.005 / call</>, <>When executed</>],
+]}
+/>
+""".replace("COLUMNS", KIMI_COLUMNS)

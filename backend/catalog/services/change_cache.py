@@ -79,7 +79,7 @@ async def close_cache() -> None:
 
 def page_key(revision: UUID, query: ChangeQuery) -> str:
     digest = sha256(query.model_dump_json().encode()).hexdigest()
-    return f"catalog:changes:v5:{revision}:{digest}"
+    return f"catalog:changes:v6:{revision}:{digest}"
 
 
 def available() -> bool:

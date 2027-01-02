@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal, localcontext
 from urllib.parse import urlsplit
 
-from ..schemas.catalog import Route
+from ..schemas.catalog import Route, modalities
 from ..schemas.changes import ChangeDetail, ChangeState, ChangeValue, Kind
 from ..schemas.pricing import (
     ComparisonField,
@@ -209,6 +209,18 @@ def rate_changes(
         return [move]
 
     left, right = prices(before), prices(after)
+    # These operations return vectors or scores, never generated text. Some
+    # feeds pad their input tariff with a zero output column. Compare only
+    # billable quantities without altering either published observation.
+    output = ("Output", "per 1M tokens")
+    modes = modalities(before.outputs)
+    if (
+        modes in (["embedding"], ["reranking"])
+        and modes == modalities(after.outputs)
+        and {left.get(output), right.get(output)} == {None, money(Decimal(0))}
+    ):
+        left.pop(output, None)
+        right.pop(output, None)
     policy_values(before.tariff, after.tariff, left, right)
     results = [
         ChangeDetail(kind=kind, **value.model_dump())

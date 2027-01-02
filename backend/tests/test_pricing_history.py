@@ -19,10 +19,63 @@ from catalog.schemas.pricing import (
 from catalog.services.change_details import rate_changes
 from catalog.services.history import History, changes, state
 from catalog.sources.documents import xai
+from catalog.sources.listings import listing, tokens
 from catalog.sources.models_dev.endpoints import CATALOG
 from tests.rate_fixtures import GROK
 from tests.test_changes import START, URL, book, sample
 from tests.test_documents import parse
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["embedding", "reranking"])
+async def test_input_only_operations_keep_their_rate_when_a_zero_output_column_disappears(
+    kind: str,
+) -> None:
+    rates = tokens(Decimal("0.0666"), Decimal(0))
+    old = listing("lab", "Lab", CATALOG, "a", rates, kind=kind, outputs=[kind])
+    new = listing("lab", "Lab", URL, "a", rates[:1], kind=kind, outputs=[kind])
+    new.source = CATALOG
+    assert changes(state(new), state(old)) == ["evidence"]
+    if kind == "embedding":
+        archived = state(old)
+        archived.outputs = ["embeddings"]
+        assert changes(archived, state(new)) == ["evidence"]
+    store = History()
+    await store.record(book(old), START)
+    await store.record(book(new), START + timedelta(hours=1))
+    query = ChangeQuery(provider="lab", upstream_id="a")
+    page = await store.read(query)
+    (switch,) = page.items
+    assert page.last_price_change is None and switch.kinds == ["evidence"]
+    assert [d.label for d in switch.details] == ["Price source"]
+    assert switch.before and switch.before.prices and switch.before.prices.output == 0
+    assert switch.after and switch.after.prices is None
+
+    dearer = listing(
+        "lab",
+        "Lab",
+        URL,
+        "a",
+        tokens(Decimal("0.10"), Decimal(0))[:1],
+        kind=kind,
+        outputs=[kind],
+    )
+    (amount,) = rate_changes(state(old), state(dearer), "price")
+    assert (amount.label, amount.before, amount.after) == ("Input", "$0.0666", "$0.10")
+
+
+@pytest.mark.parametrize(
+    ("outputs", "cost"), [(["text"], "0"), ([], "0"), (["embedding"], "0.01")]
+)
+def test_real_output_charges_remain_distinct_from_an_unknown_rate(
+    outputs: list[str], cost: str
+) -> None:
+    rates = tokens(Decimal(1), Decimal(cost))
+    old = state(listing("lab", "Lab", CATALOG, "a", rates, outputs=outputs))
+    new = state(listing("lab", "Lab", URL, "a", rates[:1], outputs=outputs))
+    (change,) = rate_changes(old, new, "price")
+    assert change.label == "Output" and change.after is None
+    assert change.before == ("$0.00" if cost == "0" else "$0.01")
 
 
 @pytest.mark.anyio

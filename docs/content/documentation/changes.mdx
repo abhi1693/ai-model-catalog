@@ -40,6 +40,8 @@ When the selected price source changes but the rates stay the same, the **Change
 
 A source switch alone leaves `last_price_change` unchanged, including a switch for one route or a separately priced component. Reordering charges or independent discounts also leaves that date unchanged. NanoGPT history uses the same 15 significant digits as its current prices so a rounding correction alone produces no price change.
 
+For embeddings and rerankers that return only vectors or scores, the feed ignores a zero text-output column appearing or disappearing. The full observations still show what each source reported. For models that return text, a change between free and unknown output pricing remains visible.
+
 For a billing rule change, compare the named adjustment, minimum charge, included quantity, effective date or note. A change to the order of overlapping rules can affect which rate applies. If a provider changes from per-minute to hourly pricing, read the units on both sides before comparing the amounts.
 
 ![A price history entry with lower input, cache read and output rates alongside reduced context and output limits](./images/price-history.png)

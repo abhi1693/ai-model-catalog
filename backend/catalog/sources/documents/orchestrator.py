@@ -9,6 +9,7 @@ from ...schemas.pricing import Multiplier
 from ...schemas.snapshots import Notice
 from ..feeds import ProviderFeed
 from ..listings import listing
+from .orchestrator_media import images, videos
 from .perplexity_rates import (
     DATE,
     LABS,
@@ -196,7 +197,7 @@ def chat(title: str, row: list[str], writes: Writes, tiers: Tiers) -> Offering:
 def parse(body: bytes) -> list[Offering]:
     text = body.decode()
     _, available = text.split("## Available Models")
-    cards, _ = available.split("## Image Models")
+    cards, media = available.split("## Image Models")
     _, billing = text.split("## Billing")
     costs, terms = billing.split("### Service Tiers")
     if "at the output rate otherwise" not in costs:
@@ -216,17 +217,52 @@ def parse(body: bytes) -> list[Offering]:
     ) != len({m.upstream_id for m in result}):
         raise ValueError("Incomplete or conflicting Orchestrator rates")
     expire_promotions(cards, result)
+    image_text, video_text = media.split("## Video Models")
+    result.extend(
+        listing(
+            PROVIDER,
+            NAME,
+            URL,
+            key,
+            rates,
+            kind="image",
+            inputs=["text"],
+            outputs=["image"],
+        )
+        for key, rates in images(image_text).items()
+    )
+    result.extend(
+        listing(
+            PROVIDER,
+            NAME,
+            URL,
+            key,
+            [rate],
+            kind="video",
+            inputs=["text", "image"],
+            outputs=["video"],
+            summary="Choose a resolution and enter 4, 6, 8, 12 or 30 video seconds per generation.",
+        )
+        for key, rate in videos(
+            video_text.split("## Access by Usage Tier", 1)[0]
+        ).items()
+    )
     return result
 
 
 def notices(body: bytes, _models: list[Offering]) -> dict[str, Notice | None]:
-    text = body.decode().split("## Image Models")[0]
+    text, media = body.decode().split("## Image Models")
     found = sunsets(text)
     for until, old, new in re.findall(
         rf"deprecated\. It sunsets on ({DATE})\. [^\n]*?If you call `({MODEL})`, change to `({MODEL})`",
         text,
     ):
         found[old] = Notice(retirement=day(until), replacements=[new])
+    for key, until, first, second in re.findall(
+        rf"`({MODEL})` is deprecated\. It sunsets on ({DATE}),[^\n]*?change to `({MODEL})` or `({MODEL})`",
+        media,
+    ):
+        found[key] = Notice(retirement=day(until), replacements=[first, second])
     return found
 
 

@@ -107,6 +107,31 @@ Source: https://docs.perplexity.ai/docs/other
 ORCH_HEADER = r"""> | Model | Usage tier | Context window | Max output | Input (\$/1M) | Output (\$/1M) | Cache read (\$/1M) |
 > | - | - | - | - | - | - | - |"""
 
+MEDIA = r"""
+`openai/gpt-image-2` is deprecated. It sunsets on February 10, 2027, and is not available from that date. If you call this model, change to `openai/gpt-image-2.6-sunburst` or `openai/gpt-image-2.6-flare` before that date.
+
+| Model | Usage tier | Input (\$/1M) | Output (\$/1M) | Cache read (\$/1M) |
+| - | - | - | - | - |
+| [`openai/gpt-image-2`](https://docs.perplexity.ai/docs/orchestrator/image-generation) | Tier 0 | 5.00 | 30.00 | 1.25 |
+
+| Model | Usage tier | Input (\$/1M) | Output (\$/1M) | Reasoning (\$/1M) | Cache read (\$/1M) |
+| - | - | - | - | - | - |
+| [`google/nano-banana-3`](https://docs.perplexity.ai/docs/orchestrator/image-generation) | Tier 0 | 1.50 | 30.00 | 7.50 | 0.15 |
+
+| Model | Output | Price |
+| - | - | - |
+| [`bytedance/seedream-5`](https://docs.perplexity.ai/docs/orchestrator/image-generation) | Image, `2k` | \$0.09 per image |
+
+## Video Models
+
+| Model | Output | Price |
+| - | - | - |
+| [`bytedance/seedance-2-6`](https://docs.perplexity.ai/docs/orchestrator/video-generation) | Video, 720p | \$0.2528 per second |
+| [`bytedance/seedance-2-6`](https://docs.perplexity.ai/docs/orchestrator/video-generation) | Video, 1080p | \$0.622 per second |
+
+## Access by Usage Tier
+"""
+
 ORCHESTRATOR = rf"""
 ## Available Models
 
@@ -148,6 +173,7 @@ ORCHESTRATOR = rf"""
 > | `amazon/ergo-1.0` | Tier 0 | 1,000,000 | 131,072 | 1.00 | 3.00 | 0.03 |
 
 ## Image Models
+{MEDIA}
 
 ## Billing
 

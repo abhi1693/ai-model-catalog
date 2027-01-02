@@ -318,6 +318,10 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
             continue
         units = Decimal(str(quantity_used))
         rate = by_key.get((modality, direction, unit))
+        if not rate and component == "reasoning_tokens":
+            # Image-only output can carry its own reasoning fee. Never
+            # substitute the image token price for a missing reasoning rate.
+            rate = by_key.get(("image", "output", "token"))
         if not rate and unit == "second":
             rate = by_key.get((modality, direction, "minute")) or by_key.get(
                 (modality, direction, "hour")

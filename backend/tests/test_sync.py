@@ -1,6 +1,7 @@
 """Operator selections, source boundaries and shared scheduling."""
 
 import asyncio
+import json
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -150,8 +151,6 @@ async def test_two_schedulers_and_a_warm_restart_skip_providers_that_are_not_due
 async def test_operator_can_view_change_pause_and_restore_a_schedule(
     remote: Remote, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import json
-
     from catalog.__main__ import command
     from catalog.services.sync import scheduled
     from tests.postgres import execute
@@ -225,9 +224,12 @@ async def test_cli_combines_model_and_provider_without_resetting_other_deadlines
         result
         and next(m for m in result.models if m.provider == "alpha").name == "From CLI"
     )
-    output = capsys.readouterr().out
-    assert isinstance(output, str)
-    assert output.count(f"Published {len(result.models)} listings.") == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    events = [json.loads(line) for line in output.err.splitlines()]
+    assert [
+        row["listings"] for row in events if row["event"] == "refresh.finished"
+    ] == [len(result.models)] * 2
     for args in (
         ["sync"],
         ["sync", "--model", "oops"],
@@ -475,7 +477,9 @@ async def test_cli_explains_contention_and_rejects_ambiguous_arguments(
     async with scheduled(manual=True):
         monkeypatch.setattr(sys, "argv", ["catalog", "sync", "--all"])
         assert await main() == 1
-        assert capsys.readouterr().err == "Another catalog sync is running\n"
+        message = json.loads(capsys.readouterr().err.splitlines()[-1])
+        assert message["event"] == "command.failed"
+        assert message["detail"] == "Another catalog sync is running"
 
 
 @pytest.mark.anyio

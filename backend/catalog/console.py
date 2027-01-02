@@ -20,12 +20,12 @@ _logger = logging.getLogger("catalog")
 _context: ContextVar[dict[str, str] | None] = ContextVar(
     "catalog_log_context", default=None
 )
-_LEVELS = {
-    "DEBUG": logging.DEBUG,
-    "INFO": logging.INFO,
-    "WARNING": logging.WARNING,
-    "ERROR": logging.ERROR,
-}
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+
+
+def log_level(override: str | None = None) -> str:
+    level = (override or os.getenv("CATALOG_LOG_LEVEL", "")).upper()
+    return level if level in LOG_LEVELS else "INFO"
 
 
 def elapsed_ms(started: float) -> float:
@@ -89,7 +89,7 @@ class ConsoleFormatter(logging.Formatter):
 
 
 class ConsoleQueue(logging.Handler):
-    """Keep formatting and slow stdout writes off the request loop."""
+    """Keep formatting and slow stream writes off the request loop."""
 
     def __init__(self, records: Queue[logging.LogRecord]) -> None:
         super().__init__()
@@ -109,11 +109,15 @@ class ConsoleQueue(logging.Handler):
 
 @contextmanager
 def console(
-    service: Literal["backend", "migrate", "scheduler", "worker"],
+    service: Literal["backend", "migrate", "cli", "scheduler", "worker"],
+    *,
+    level: str | None = None,
 ) -> Iterator[None]:
     records: Queue[logging.LogRecord] = Queue(maxsize=4096)
     handler = ConsoleQueue(records)
-    output = logging.StreamHandler(sys.stdout)
+    output = logging.StreamHandler(
+        sys.stderr if service in {"cli", "scheduler", "worker"} else sys.stdout
+    )
     output.setFormatter(ConsoleFormatter(service))
     listener = QueueListener(records, output)
     access = logging.getLogger("uvicorn.access")
@@ -122,9 +126,7 @@ def console(
     # The framework defaults include raw paths and query parameters.
     access.disabled = True
     httpx.setLevel(max(httpx.getEffectiveLevel(), logging.WARNING))
-    _logger.setLevel(
-        _LEVELS.get(os.getenv("CATALOG_LOG_LEVEL", "").upper(), logging.INFO)
-    )
+    _logger.setLevel(log_level(level))
     _logger.propagate = False
     _logger.addHandler(handler)
     listener.start()
@@ -132,8 +134,8 @@ def console(
         yield
     finally:
         _logger.removeHandler(handler)
-        level, _logger.propagate, access.disabled, client_level = previous
-        _logger.setLevel(level)
+        previous_level, _logger.propagate, access.disabled, client_level = previous
+        _logger.setLevel(previous_level)
         httpx.setLevel(client_level)
         # QueueListener.stop() needs room for a sentinel even under overload.
         records.join()

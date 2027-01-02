@@ -1,6 +1,7 @@
 """The HTTP processes serve committed data while worker processes own acquisition."""
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -143,8 +144,8 @@ def test_worker_cli_and_broker_configuration(
     monkeypatch.setattr(sys, "argv", ["catalog", "worker"])
     assert cli() == 1
     assert (
-        capsys.readouterr().err
-        == "RQ unavailable (ValueError). Check Valkey configuration.\n"
+        json.loads(capsys.readouterr().err)["detail"]
+        == "RQ unavailable (ValueError). Check Valkey configuration."
     )
     with broker() as queue:
         assert queue is None
@@ -162,8 +163,8 @@ def test_worker_cli_and_broker_configuration(
     monkeypatch.setenv("VALKEY_SENTINEL_PASSWORD", "secret")
     assert cli() == 1
     assert (
-        capsys.readouterr().err
-        == "RQ unavailable (MasterNotFoundError). Check Valkey configuration.\n"
+        json.loads(capsys.readouterr().err)["detail"]
+        == "RQ unavailable (MasterNotFoundError). Check Valkey configuration."
     )
 
 

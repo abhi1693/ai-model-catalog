@@ -97,9 +97,11 @@ The key accepts letters, digits, periods, underscores and hyphens, starting with
 Check when a provider last ran and when it is due. Run these commands from the Compose project directory. Outside Compose, run `uv run --locked python -m catalog` with the same arguments from `backend/` against the migrated database.
 
 ```bash
-docker compose exec backend .venv/bin/python -m catalog schedule list --provider cerebras
-docker compose exec backend .venv/bin/python -m catalog schedule list --json
+docker compose exec backend .venv/bin/python -m catalog schedule list --provider cerebras --output table
+docker compose exec -T backend .venv/bin/python -m catalog schedule list --output json
 ```
+
+Use `--output table` to read the result or `--output json` to pipe it to another command. Both `sync` and `schedule` default to `--output none`, which leaves stdout empty. The existing `schedule` option `--json` still works. Use `docker compose exec -T` or `docker exec` without a TTY to keep diagnostics on stderr.
 
 Times are in UTC. The result shows whether the last run completed, used partial data or failed. An inherited provider follows the directory. To give it a separate schedule, set its interval. Use minutes, hours or days from `1m` through `30d`. Repeat `--provider` to change several providers together.
 
@@ -117,10 +119,19 @@ Use `--source directory` or `--source references` to control the shared director
 The command runs immediately and waits for publication. Choose all sources, one or more providers, exact listings or a combination. The first slash separates the provider from the upstream ID. Keep any remaining slashes in the ID.
 
 ```bash
+docker compose exec backend .venv/bin/python -m catalog sync --provider anthropic --output table
 docker compose exec backend .venv/bin/python -m catalog sync --model cerebras/inkling-2-small
 docker compose exec backend .venv/bin/python -m catalog sync --provider cerebras --model fireworks/accounts/fireworks/models/glm-5p3
 docker compose exec backend .venv/bin/python -m catalog sync --all
 ```
+
+For a container named `ai-model-catalog-backend-1`, run this from any directory to see each source check and save the result.
+
+```bash
+docker exec ai-model-catalog-backend-1 /app/.venv/bin/python -m catalog sync --provider anthropic --log-level debug --output json > sync.json
+```
+
+The result reports the total published listings, stale sources across the catalog and whether history was recorded. A nonzero exit means the command failed. If `history_available` is false, the catalog was published and the scheduler will retry the history write.
 
 A provider can supply several listings in a single response. A model sync applies only the selected listings and leaves the next full provider check in place. Manual checks include paused targets when you select them, including with `--all`. A manual check leaves a pause in effect. If another sync holds the lock, wait for it to finish before retrying.
 
@@ -248,7 +259,7 @@ Choose `plain` for readable lines or `json` for one JSON object per catalog even
 - **Investigate slow reads.** Set `CATALOG_LOG_LEVEL=DEBUG` to see Valkey hits and misses, full or incremental PostgreSQL reads and reuse of a serialized catalog. A `cache.unavailable` warning means the API is reading from PostgreSQL. Look for `cache.recovered` after the next successful probe.
 - **Identify the database.** Run `docker compose logs postgres` and check the `db=` field on each error. The default catalog uses `db=catalog`. Tests that share this server use disposable databases named `catalog_test_…` and deliberately exercise failures such as missing tables.
 
-Use `WARNING` to keep warnings and errors or `ERROR` for errors alone. If console output cannot keep up, the API continues serving requests and reports the number of discarded events in `dropped` on the next line it can queue.
+Use `--log-level` on `sync`, `schedule`, `scheduler` or `worker` to override `CATALOG_LOG_LEVEL` for that command. Choose `debug`, `info`, `warning`, `error` or `critical`. The default is `info`. Use `warning` to keep fallback warnings and errors, or `critical` to see only failures that stop the command. If console output cannot keep up, the API continues serving requests and reports the number of discarded events in `dropped` on the next line it can queue.
 
 Metrics and traces are optional. Set exporters separately on the API, scheduler and workers. Use OTLP for RQ jobs because each job runs in a short-lived process. The Compose preview leaves exporters unset.
 

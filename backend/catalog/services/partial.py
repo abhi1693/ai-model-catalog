@@ -7,7 +7,7 @@ from ..schemas.snapshots import ReferenceBook
 from ..sources.registry import SourceRegistry
 from ..sources.selection import Selection
 from .merge import apply_references
-from .sync import Run
+from .sync import OperatorError, Run
 
 
 def evidence(row: Offering) -> set[str | None]:
@@ -59,9 +59,9 @@ def combine(
                 del selected[key]
         seen.difference_update(unavailable)
     elif unavailable:
-        raise ValueError("Could not verify selected sources")
+        raise OperatorError("Could not verify selected sources")
     elif missing or not scope.models.issubset(selected):
-        raise ValueError("Unknown provider or exact model ID")
+        raise OperatorError("Unknown provider or exact model ID")
     # Leave unrelated models, including other models in the same provider
     # document, exactly as published. Retain their order on a partial run.
     kept: list[Offering] = []

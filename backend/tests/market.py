@@ -10,6 +10,7 @@ from catalog.sources import (
     litellm,
     morph,
     nanogpt,
+    nebius,
     openrouter_video,
     ovhcloud,
     polly,
@@ -45,6 +46,7 @@ from tests import (
 )
 from tests.azure import page as azure_prices
 from tests.bedrock import pricelist
+from tests.nebius import PRICING as NEBIUS
 from tests.polly import polly_prices
 from tests.references import reference
 
@@ -52,6 +54,11 @@ from tests.references import reference
 _MARKET_IDS = {
     "amazon-polly": ["standard", "neural", "long-form", "generative"],
     "sambanova": ["GLM-5.3", "gemma-4-31B-it"],
+    "nebius": [
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214-fast",
+        "Qwen/Qwen3-Embedding-8B",
+    ],
     "ovhcloud": [
         "qwen3.6-27b",
         "Qwen3Guard-Gen-8B",
@@ -190,6 +197,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
     docs = {
         ovhcloud.CATALOG: ovhcloud_fixtures.CATALOG,
         sambanova.URL: rate_fixtures.SAMBANOVA,
+        nebius.URL: NEBIUS,
         morph.URL: rate_fixtures.MORPH,
         morph_speech.URL: rate_fixtures.MORPH_SPEECH,
         anthropic.URL: documents.CLAUDE,

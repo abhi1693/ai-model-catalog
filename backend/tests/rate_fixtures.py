@@ -825,3 +825,37 @@ ASSEMBLYAI = r"""
 | - | - | - |
 | Dictation API | \$0.62/hr | Available |
 """
+
+
+def subq_page(until: str | None = "2027-01-04T01:00:00Z") -> str:
+    promo = f'data-promo-end="{until}"'
+
+    def row(label: str, base: str, sale: str = "") -> str:
+        if not sale:
+            cell = "Free"
+        elif until:
+            cell = (
+                f'<span data-promo="true" {promo}><s><span>Was </span>${base}</s>'
+                f"<span>, now </span>${sale}</span>"
+                f'<span data-promo-post="true" {promo} hidden="">${base}</span>'
+            )
+        else:
+            cell = "$" + base
+        return f"<dt>{label} tokens</dt><dd>{cell}</dd>"
+
+    offer = f'<p data-promo="true" {promo}><b>50% off</b></p>' if until else ""
+    return f"""
+    <p>Prices in USD, before tax.</p>
+    <section><h2 id="pr-list-title">Pay as you go</h2>{offer}
+    <h3><b>SubQ</b> <!-- -->Savant</h3><span>Per 1M tokens</span><dl>
+    {row("Input", "0.10", "0.05")}
+    {row("Output", "0.50", "0.25")}
+    {row("Cached input", "0.01", "0.005")}
+    </dl>
+    <h3><b>SubQ</b> Snap</h3><span>Per 1M tokens</span><dl>
+    {row("Text input", "0.04", "0.02")}
+    {row("Image input", "0.08", "0.04")}
+    {row("Output", "0")}
+    </dl></section>
+    <section><h2>Subscriptions</h2><dt>Input tokens</dt><dd>Free</dd></section>
+    """

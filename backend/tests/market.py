@@ -43,6 +43,7 @@ from catalog.sources.documents import (
     openai,
     orchestrator,
     perplexity,
+    subq,
     together,
     voyage,
     workers_ai,
@@ -97,6 +98,7 @@ _MARKET_IDS = {
         "assemblyai-stt-3-7-realtime",
         "universal-3-6-pro",
     ],
+    "subq": ["subq-savant-1.4", "subq-savant-1.5", "subq-snap-1.3"],
     "chutes": [
         "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE",
         "deepseek-ai/DeepSeek-V4.1-Flash-1214",
@@ -307,6 +309,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         lyceum.URL: lyceum_fixtures.PRICES,
         lyceum_notices.URL + ".md": lyceum_fixtures.RETIREMENTS,
         prime.URL: rate_fixtures.PRIME,
+        subq.URL: rate_fixtures.subq_page(),
         sambanova.URL: rate_fixtures.SAMBANOVA,
         nebius.URL: NEBIUS,
         meta.URL + ".md": rate_fixtures.META,

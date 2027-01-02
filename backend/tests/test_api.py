@@ -215,6 +215,7 @@ def test_public_snapshots_and_provider_isolation(
                 "perplexity-orchestrator",
                 "prime",
                 "sambanova",
+                "subq",
                 "voyage",
                 "xiaomi",
                 "zai",

@@ -11,6 +11,7 @@ from catalog.sources import (
     nanogpt,
     openrouter_video,
     ovhcloud,
+    polly,
     sambanova,
     vercel,
 )
@@ -42,10 +43,12 @@ from tests import (
     rate_fixtures,
 )
 from tests.bedrock import pricelist
+from tests.polly import polly_prices
 from tests.references import reference
 
 # The exact identities the synthetic feeds below must contribute to a refresh.
 _MARKET_IDS = {
+    "amazon-polly": ["standard", "neural", "long-form", "generative"],
     "sambanova": ["GLM-5.3", "gemma-4-31B-it"],
     "ovhcloud": [
         "qwen3.6-27b",
@@ -217,6 +220,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
     if url in docs:
         return httpx.Response(200, text=docs[url])
     records = {
+        polly.URL: polly_prices(),
         ovhcloud.MODELS: ovhcloud_fixtures.MODELS,
         nanogpt.URL: {
             "data": [

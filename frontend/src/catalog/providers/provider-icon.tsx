@@ -7,6 +7,7 @@ import ai302 from "@lobehub/icons-static-svg/icons/ai302-color.svg";
 import aihubmix from "@lobehub/icons-static-svg/icons/aihubmix-color.svg";
 import alibaba from "@lobehub/icons-static-svg/icons/alibaba-color.svg";
 import arcee from "@lobehub/icons-static-svg/icons/arcee-color.svg";
+import aws from "@lobehub/icons-static-svg/icons/aws-color.svg";
 import azure from "@lobehub/icons-static-svg/icons/azure-color.svg";
 import bedrock from "@lobehub/icons-static-svg/icons/bedrock-color.svg";
 import cerebras from "@lobehub/icons-static-svg/icons/cerebras-color.svg";
@@ -63,6 +64,7 @@ const colored: Record<string, StaticImageData> = {
   "alibaba-coding-plan-cn": alibaba,
   "alibaba-token-plan-cn": alibaba,
   "amazon-bedrock": bedrock,
+  "amazon-polly": aws,
   arcee,
   azure,
   cerebras,

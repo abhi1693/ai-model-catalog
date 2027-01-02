@@ -1,6 +1,6 @@
 """A small AWS regional On-Demand price list, including a deliberately incomplete ID."""
 
-from catalog.sources.bedrock import PriceDimension, RegionalOffer, Term
+from catalog.sources.aws import PriceDimension, RegionalOffer, Term
 
 
 def pricelist(

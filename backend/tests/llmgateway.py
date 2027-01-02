@@ -13,6 +13,7 @@ def mapped(
     key: str,
     *,
     base: Mapping[str, object] | None = None,
+    inputs: tuple[str, ...] = ("text",),
     outputs: tuple[str, ...] = ("text",),
     features: Row | None = None,
     **charges: object,
@@ -41,7 +42,7 @@ def mapped(
         "id": key,
         "name": "Example",
         "free": False,
-        "architecture": {"input_modalities": ["text"], "output_modalities": outputs},
+        "architecture": {"input_modalities": inputs, "output_modalities": outputs},
         "providers": [spec],
         "pricing": {**price, "internal_reasoning": "0"},
     }
@@ -79,4 +80,11 @@ WINDOWS = {
 }
 DEEP = mapped("deepseek/deepseek-v4.1-flash-1214", base=OFF, peak=WINDOWS)
 WHISPER = mapped("groq/whisper", outputs=("transcription",), input_audio_hour="0.04")
-CATALOG = page(GPT, DEEP, WHISPER)
+VOICE = mapped("elevenlabs/eleven-v4", outputs=("audio",), input_character="80e-6")
+OCR = mapped(
+    "mistral/mistral-ocr-latest",
+    outputs=("ocr",),
+    ocr_page="0.004",
+    features={"context_length": 0},
+)
+CATALOG = page(GPT, DEEP, WHISPER, VOICE, OCR)

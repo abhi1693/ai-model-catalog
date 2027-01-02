@@ -81,6 +81,8 @@ _MARKET_IDS = {
         "openai/gpt-5.4",
         "deepseek/deepseek-v4.1-flash-1214",
         "groq/whisper",
+        "elevenlabs/eleven-v4",
+        "mistral/mistral-ocr-latest",
     ],
     "prime": [
         "PrimeIntellect/INTELLECT-4",

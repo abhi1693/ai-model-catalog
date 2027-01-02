@@ -8,6 +8,7 @@ from ..schemas.pricing import CacheCost, Condition, Rate, RateOverride
 from .documents.tables import starting_at
 from .feeds import ProviderFeed
 from .listings import MILLION, decimal, listing
+from .llmgateway_media import COLUMNS as MEDIA_COLUMNS, media_kind, media_rates
 from .llmgateway_rates import TOKEN_KEYS, service_tiers, token, token_rates
 from .references import Object, document, record, rows, text
 
@@ -45,7 +46,7 @@ CHARGES = TOKEN_KEYS | {
 }
 
 
-def pinned(row: Object, key: str) -> tuple[Object, Object]:
+def pinned(row: Object, key: str, columns: set[str]) -> tuple[Object, Object]:
     (mapping,) = rows(row["providers"])
     price = record(mapping["pricing"])
     if (
@@ -55,18 +56,20 @@ def pinned(row: Object, key: str) -> tuple[Object, Object]:
         raise ValueError("Invalid gateway provider mapping")
     if record(row["pricing"]) != {**price, "internal_reasoning": "0"}:
         raise ValueError("Gateway prices disagree with the pinned mapping")
-    if not BASE_COLUMNS <= price.keys() or price.keys() - CHARGES:
+    if not BASE_COLUMNS <= price.keys() or price.keys() - columns:
         raise ValueError("Unexpected gateway billing component")
     return mapping, price
 
 
-def limits(mapping: Object) -> tuple[int | None, int | None]:
+def limits(mapping: Object, *, separate: bool = False) -> tuple[int | None, int | None]:
     context = mapping.get("context_length")
     limit = mapping.get("max_output")
     if context is not None and (type(context) is not int or context <= 0):
         raise ValueError("Invalid gateway context")
     if limit is not None and (
-        type(limit) is not int or not context or not 0 < limit <= context
+        type(limit) is not int
+        or limit <= 0
+        or (not separate and (not context or limit > context))
     ):
         raise ValueError("Invalid gateway output limit")
     return context, limit
@@ -199,55 +202,96 @@ def expire(item: Offering, value: object) -> None:
         rate.overrides.insert(0, RateOverride(when=before))
 
 
+def operation(outputs: list[object], key: str, price: Object) -> str | None:
+    if len(outputs) != 1 and not key.startswith("quiver/arrow-"):
+        return None
+    kind = KINDS.get(text(outputs[0]))
+    if kind == "transcription" and not {"input_audio", "input_audio_hour"}.intersection(
+        price
+    ):
+        return None
+    return kind
+
+
+def modalities(
+    raw: object, outputs: list[object], kind: str, price: Object
+) -> tuple[list[str], list[str]]:
+    if not isinstance(raw, list):
+        raise TypeError("Invalid gateway modalities")
+    if kind == "extraction":
+        return ["document", "image"], ["text"]
+    if kind == "transcription":
+        return (["audio"] if "input_audio_hour" in price else ["text", "audio"]), [
+            "text"
+        ]
+    return [text(i) for i in raw], (
+        [kind] if kind == "reranking" else [text(o) for o in outputs]
+    )
+
+
+def token_limits(
+    kind: str, price: Object, mapping: Object
+) -> tuple[int | None, int | None]:
+    if kind == "extraction" or "input_character" in price:
+        return None, None
+    context, limit = limits(mapping, separate=kind == "speech")
+    return context, limit if kind in ("chat", "speech", "image", "realtime") else None
+
+
+def description(price: Object) -> str | None:
+    if "content_filter" not in price:
+        return None
+    # Charged only on rejection, never on successful requests.
+    fee = decimal(price["content_filter"])
+    return f"A provider policy rejection costs ${fee:f}."
+
+
 def model(row: Object, key: str) -> Offering | None:
     architecture = record(row["architecture"])
     outputs = architecture["output_modalities"]
     if not isinstance(outputs, list) or not outputs:
         raise TypeError("Missing gateway outputs")
-    if key in DYNAMIC or (len(outputs) != 1 and not key.startswith("quiver/arrow-")):
-        return None
-    kind = KINDS.get(text(outputs[0]))
-    if not kind:
+    if key in DYNAMIC:
         return None
     advertised = record(row["pricing"])
-    if kind == "transcription" and not {"input_audio", "input_audio_hour"}.intersection(
-        advertised
-    ):
+    media = media_kind(outputs, advertised)
+    kind = media or operation(outputs, key, advertised)
+    if not kind:
         return None
-    mapping, price = pinned(row, key)
-    context, limit = limits(mapping)
-    inputs = architecture["input_modalities"]
+    mapping, price = pinned(
+        row, key, BASE_COLUMNS | MEDIA_COLUMNS if media else CHARGES
+    )
     reasoning = mapping["reasoning"]
-    if not isinstance(inputs, list) or not isinstance(reasoning, bool):
-        raise TypeError("Invalid gateway capabilities")
-    if kind == "transcription":
-        inputs = ["audio"] if "input_audio_hour" in price else ["text", "audio"]
-        outputs = ["text"]
-    elif kind == "reranking":
-        outputs = [kind]
+    if not isinstance(reasoning, bool):
+        raise TypeError("Invalid gateway reasoning flag")
+    if media and mapping.get("service_tiers"):
+        raise ValueError("Unverified gateway media service tiers")
+    inputs, outputs = modalities(architecture["input_modalities"], outputs, kind, price)
+    context, limit = token_limits(kind, price, mapping)
     discount = discount_tokens(price)
-    summary = None
-    if "content_filter" in price:
-        # Charged only on rejection, never on successful requests.
-        fee = decimal(price["content_filter"])
-        summary = f"A provider policy rejection costs ${fee:f}."
     item = listing(
         PROVIDER,
         "LLM Gateway",
         URL,
         key,
-        charges(price, kind, context, reasoning),
+        (
+            media_rates(kind, price, reasoning)
+            if media
+            else charges(price, kind, context, reasoning)
+        ),
         name=text(row["name"]),
         kind=kind,
         discount=discount,
-        summary=summary,
-        context=context,
-        inputs=[text(i) for i in inputs],
-        outputs=[text(o) for o in outputs],
-        output_limit=limit if kind == "chat" else None,
+        summary=description(price),
+        context=None if kind == "speech" else context,
+        inputs=inputs,
+        outputs=outputs,
+        output_limit=limit,
         multipliers=service_tiers(mapping),
         capabilities={"reasoning": reasoning},
     )
+    if kind == "speech":
+        item.input_limit = context
     if "deactivated_at" in mapping:
         expire(item, mapping["deactivated_at"])
     return item
@@ -273,5 +317,10 @@ def parse(body: bytes) -> list[Offering]:
 
 
 feed = ProviderFeed(
-    PROVIDER, "LLM Gateway pricing", URL, parse, allow_directory_prices=False
+    PROVIDER,
+    "LLM Gateway pricing",
+    URL,
+    parse,
+    allow_directory_prices=False,
+    revision=2,
 )

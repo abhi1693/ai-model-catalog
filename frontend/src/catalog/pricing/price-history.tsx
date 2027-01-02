@@ -146,8 +146,9 @@ function Groups({
 
 function Update({ item, grouped }: { item: Change; grouped: boolean }) {
   const [all, toggle] = useExpanded("rates", item.id);
-  const prices = item.details.filter((d) => d.kind === "price");
-  const other = displayDetails(item.details).filter((d) => d.kind !== "price");
+  const details = displayDetails(item.details);
+  const prices = details.filter((d) => d.kind === "price");
+  const other = details.filter((d) => d.kind !== "price");
   const visible = all ? prices : prices.slice(0, preview);
   const more = prices.length - preview;
   return (
@@ -164,7 +165,9 @@ function Update({ item, grouped }: { item: Change; grouped: boolean }) {
             >
               <div className="route-title">
                 <strong>{row.label}</strong>
-                {!grouped && <span data-action={row.after}>{row.after}</span>}
+                {!grouped && row.after !== "Updated" && (
+                  <span data-action={row.after}>{row.after}</span>
+                )}
               </div>
               {!grouped && <Groups changes={row.route_changes} route={row} />}
             </div>

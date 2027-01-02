@@ -216,6 +216,107 @@ const tokens = {
   unit: "per 1M tokens",
 } satisfies Partial<ChangeDetail>;
 
+void test("the feed expands route terms and shows a changed publisher only once", () => {
+  const source = {
+    label: "cloud route price source",
+    kind: "evidence",
+    before: "models.dev",
+    before_origin: "third_party",
+    after: "cloud.example.org",
+    after_origin: "official",
+  } satisfies ChangeDetail;
+  const { items } = observation([
+    source,
+    {
+      kind: "price",
+      label: "cloud route",
+      after: "Updated",
+      route_changes: [
+        { label: "Input", unit: tokens.unit, before: "$1.00", after: "$0.00" },
+        { label: "Max output", before: "4,096", after: "8,192" },
+        { ...source, label: "Source" },
+      ],
+    },
+  ]);
+  render(<Activity items={items} kind="price" />);
+  const row = screen.getByRole("listitem");
+  assert.match(
+    row.textContent,
+    /cloud route · Input \$1.00 → \$0.00 per 1M tokens/,
+  );
+  assert.match(row.textContent, /cloud route · Max output 4,096 → 8,192/);
+  assert.doesNotMatch(row.textContent, /Updated/);
+  fireEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
+  assert.match(
+    screen.getByRole("group", { name: "New source" }).textContent,
+    /Official/,
+  );
+  assert.equal(screen.getAllByText("models.dev").length, 1);
+});
+
+void test("the feed compares prices that move and preserves explicit route actions", () => {
+  const input = { label: "Input", unit: tokens.unit, after: "$1.50" };
+  const { items } = observation([
+    {
+      kind: "price",
+      label: "Pricing moved to cloud route",
+      after: "Rates changed",
+      route_changes: [{ ...input, before: "$3.00" }],
+    },
+    {
+      kind: "price",
+      label: "other route",
+      after: "Removed",
+      route_changes: [{ label: "Input", unit: tokens.unit, before: "$0.00" }],
+    },
+  ]);
+  render(<Activity items={items} />);
+  const row = screen.getByRole("listitem");
+  assert.match(
+    row.textContent,
+    /Pricing moved to cloud route · Input \$3.00 → \$1.50/,
+  );
+  assert.match(row.textContent, /other route Removed/);
+  assert.doesNotMatch(row.textContent, /Unpriced/);
+});
+
+void test("charges sharing a route and billing unit keep a single heading when expanded", () => {
+  const { items } = observation([
+    {
+      kind: "price",
+      label: "primeintellect route",
+      after: "Updated",
+      route_changes: [
+        {
+          label: "Input",
+          unit: tokens.unit,
+          before: "$0.131",
+          after: "$0.093",
+        },
+        {
+          label: "Cache read",
+          unit: tokens.unit,
+          before: "$0.003",
+          after: "$0.002",
+        },
+        {
+          label: "Output",
+          unit: tokens.unit,
+          before: "$0.526",
+          after: "$0.371",
+        },
+      ],
+    },
+  ]);
+  render(<Activity items={items} />);
+  fireEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
+  const text = screen.getByRole("listitem").textContent;
+  assert.equal(text.match(/primeintellect route/g)?.length, 1);
+  assert.equal(text.match(/per 1M tokens/g)?.length, 1);
+  assert.match(text, /Cache read \$0.003 → \$0.002/);
+  assert.match(text, /Output \$0.526 → \$0.371/);
+});
+
 void test("history shows related changes directly below the rate table", async () => {
   openHistory(
     observation([

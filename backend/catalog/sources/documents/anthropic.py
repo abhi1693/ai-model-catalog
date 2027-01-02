@@ -156,5 +156,5 @@ def parse(body: bytes) -> list[Offering]:
 
 
 feed = ProviderFeed(
-    "anthropic", "Anthropic pricing", URL, parse, pricing_only=True, revision=3
+    "anthropic", "Anthropic pricing", URL, parse, pricing_only=True, revision=2
 )

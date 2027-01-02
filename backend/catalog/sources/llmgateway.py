@@ -362,5 +362,4 @@ feed = ProviderFeed(
     parse,
     allow_directory_prices=False,
     notices=notices,
-    revision=3,
 )

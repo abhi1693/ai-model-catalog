@@ -238,6 +238,5 @@ feed = ProviderFeed(
     json_models(parse),
     pricing_only=True,
     allow_directory_prices=False,
-    revision=3,
     normalize_history=normalize_history,
 )

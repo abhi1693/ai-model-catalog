@@ -208,4 +208,4 @@ def parse(body: bytes) -> list[Offering]:
     return result
 
 
-feed = ProviderFeed(PROVIDER, "AI ML API prices", URL, parse, revision=3)
+feed = ProviderFeed(PROVIDER, "AI ML API prices", URL, parse)

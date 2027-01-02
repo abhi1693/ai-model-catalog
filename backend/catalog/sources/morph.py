@@ -140,4 +140,4 @@ def parse(body: bytes) -> list[Offering]:
     return result
 
 
-feed = ProviderFeed("morph", "Morph list prices", URL, parse, revision=2)
+feed = ProviderFeed("morph", "Morph list prices", URL, parse)

@@ -173,5 +173,5 @@ def parse(body: bytes) -> list[Offering]:
 
 
 feed = ProviderFeed(
-    PROVIDER, "Cloudflare Workers AI pricing", URL, parse, pricing_only=True, revision=3
+    PROVIDER, "Cloudflare Workers AI pricing", URL, parse, pricing_only=True
 )

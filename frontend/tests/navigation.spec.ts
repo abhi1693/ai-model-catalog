@@ -521,4 +521,41 @@ test("switching away from a shared history link before hydration keeps the new p
   await expect(
     page.getByRole("region", { name: "Price history" }),
   ).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/\?panel=history$/);
+  await expect(
+    page.getByRole("region", { name: "Price history" }),
+  ).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/\?panel=sources$/);
+  await expect(
+    page.getByRole("table", { name: "Price comparison" }),
+  ).toBeVisible();
+});
+
+test("a switch from a linked estimate to history before scripts load creates one entry", async ({
+  page,
+}) => {
+  const resume = await delayScripts(page);
+  const editor = page.getByRole("form", { name: "Usage per request" });
+  const history = page.getByRole("button", { name: "Price history" });
+  const url = "/models/openai/example-a?ref=shared&panel=estimate";
+  try {
+    await page.goto(url, { waitUntil: "commit" });
+    await expect(editor).toBeVisible();
+    await history.press("Enter");
+    await expect(editor).toBeHidden();
+  } finally {
+    resume();
+  }
+  await expect(page).toHaveURL(/\?ref=shared&panel=history$/);
+  await expect(history).toHaveAttribute("aria-expanded", "true");
+  await page.goBack();
+  await expect(page).toHaveURL(url);
+  await expect(editor).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/\?ref=shared&panel=history$/);
+  await expect(
+    page.getByRole("region", { name: "Price history" }),
+  ).toContainText("No price changes observed");
 });

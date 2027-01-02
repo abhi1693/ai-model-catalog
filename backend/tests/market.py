@@ -10,6 +10,7 @@ from catalog.sources import (
     huggingface,
     inferenceapis,
     litellm,
+    lyceum,
     morph,
     nanogpt,
     nebius,
@@ -38,9 +39,14 @@ from catalog.sources.documents import (
     xiaomi,
     zai,
 )
-from catalog.sources.notices import groq as groq_notices, together as together_notices
+from catalog.sources.notices import (
+    groq as groq_notices,
+    lyceum as lyceum_notices,
+    together as together_notices,
+)
 from tests import (
     documents,
+    lyceum as lyceum_fixtures,
     notice_fixtures,
     ovhcloud_fixtures,
     perplexity_fixtures,
@@ -69,6 +75,15 @@ _MARKET_IDS = {
         "Qwen/Qwen3-Reranker-8B",
         "hexgrad/Kokoro-82M",
         "openai/whisper-large-v3",
+    ],
+    "lyceum": [
+        "deepseek/deepseek-v4.1-flash",
+        "deepseek/deepseek-v4.1-flash-1214",
+        "deepseek/deepseek-v4-flash-0731",
+        "qwen/qwen3-embedding-8b",
+        "cloudflare/clef",
+        "lyceum/router",
+        "qwen/qwen3.8-27b-instant",
     ],
     "sambanova": ["GLM-5.3", "gemma-4-31B-it"],
     "nebius": [
@@ -215,6 +230,8 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         ovhcloud.CATALOG: ovhcloud_fixtures.CATALOG,
         inferenceapis.URL: rate_fixtures.INFERENCE_APIS,
         aimlapi.URL: AIML,
+        lyceum.URL: lyceum_fixtures.PRICES,
+        lyceum_notices.URL + ".md": lyceum_fixtures.RETIREMENTS,
         sambanova.URL: rate_fixtures.SAMBANOVA,
         nebius.URL: NEBIUS,
         morph.URL: rate_fixtures.MORPH,

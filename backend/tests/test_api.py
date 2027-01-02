@@ -198,6 +198,7 @@ def test_public_snapshots_and_provider_isolation(
                 "aimlapi",
                 "amazon-polly",
                 "inferenceapis",
+                "lyceum",
                 "minimax",
                 "morph",
                 "ovhcloud",
@@ -255,6 +256,7 @@ def test_public_snapshots_and_provider_isolation(
         assert client.get("/v1/providers/missing.json").status_code == 404
         deprecated = client.get("/v1/deprecations.json").json()["models"]
         assert {m["provider"] for m in deprecated} == {
+            "lyceum",
             "ovhcloud",
             "openai",
             "mistral",

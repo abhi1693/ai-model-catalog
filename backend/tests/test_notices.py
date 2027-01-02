@@ -23,6 +23,28 @@ def test_claude_confirms_dates_and_replacements_from_retirement_history() -> Non
     assert results["claude-older"].retirement is None
 
 
+def test_claude_retirement_only_includes_the_alias_explicitly_named_for_that_id() -> (
+    None
+):
+    alias, pinned = "claude-opus-4-5", "claude-opus-4-5-20251101"
+    table = CLAUDE.replace("claude-old`", pinned + "`").replace(
+        "| claude-old | Retired", f"| {pinned} | Deprecated"
+    )
+    note = f"This retirement includes `{alias}`, the same model’s ID without a date."
+    explicit = table.replace("## API parameter", f"\n{note}\n## API parameter")
+    notices = claude_notices(explicit)
+    assert notices[alias] == notices[pinned]
+    assert notices[alias].retirement == date(2025, 8, 1)
+    assert notices[alias].replacements == ["claude-next", "claude-current"]
+    assert alias not in claude_notices(table)
+    assert alias not in claude_notices(
+        explicit.replace(pinned, "claude-other-20251101")
+    )
+    assert alias not in claude_notices(
+        explicit.replace(note, "### Another model\n" + note)
+    )
+
+
 def test_gemini_redirects_and_recommendations_do_not_imply_retirement() -> None:
     results = gemini_notices(GOOGLE)
     assert set(results) == {

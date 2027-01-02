@@ -73,6 +73,8 @@ Use `id` for API requests. Each entry includes a display `name` and a model `cou
 
 The catalog joins records on **provider ID and exact upstream model ID**. It keeps slashes, namespaces and dated versions. A shared name or `canonical_id` can help you compare listings, but neither gives permission to copy a price from another host.
 
+Anthropic publishes [Claude Haiku 4.5](https://platform.claude.com/docs/en/models/haiku-4-5/overview) and [Claude Opus 4.5](https://platform.claude.com/docs/en/models/opus-4-5/overview) under both a dated ID and a shorter alias. Each ID has its own listing and uses the same Claude API rates. A retirement date applies to the alias when [Anthropic’s announcement](https://platform.claude.com/docs/en/about-claude/model-deprecations) explicitly includes it.
+
 ## Resolve conflicting data
 
 1. **Start with the direct listing.** Its name, status and declared support flags take priority. An explicit `false` survives even if the directory says `true`.

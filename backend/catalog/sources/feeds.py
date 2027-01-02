@@ -175,6 +175,7 @@ class NoticeFeed:
     url: str
     parse: Callable[[str], dict[str, Notice]]
     document_url: str | None = None
+    revision: int = NOTICE_REVISION
 
     async def fetch(
         self, client: httpx.AsyncClient
@@ -199,6 +200,6 @@ class NoticeFeed:
             parse,
             Announcements,
             document_url=self.document_url,
-            revision=NOTICE_REVISION,
+            revision=self.revision,
             reconcile=reconcile,
         )

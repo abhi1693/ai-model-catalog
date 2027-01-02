@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from ...schemas.catalog import Offering
 from ...schemas.pricing import CacheCost, Multiplier, Rate
+from ..claude import ALIASES
 from ..feeds import ProviderFeed
 from ..listings import listing
 from .tables import pair, tables, usd, variant
@@ -131,18 +132,21 @@ def parse(body: bytes) -> list[Offering]:
                     price=usd(search[1]),
                 )
             )
-        result.append(
-            listing(
-                "anthropic",
-                "Anthropic",
-                URL,
-                API_IDS[label],
-                rates,
-                name=label,
-                multipliers=rules[label],
-            )
+        model = listing(
+            "anthropic",
+            "Anthropic",
+            URL,
+            API_IDS[label],
+            rates,
+            name=label,
+            multipliers=rules[label],
         )
+        result.append(model)
+        if alias := ALIASES.get(model.upstream_id):
+            result.append(model.model_copy(deep=True, update={"upstream_id": alias}))
     return result
 
 
-feed = ProviderFeed("anthropic", "Anthropic pricing", URL, parse, pricing_only=True)
+feed = ProviderFeed(
+    "anthropic", "Anthropic pricing", URL, parse, pricing_only=True, revision=2
+)

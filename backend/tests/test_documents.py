@@ -68,6 +68,36 @@ def test_claude_reviewed_ids_and_stacking_exclude_tools() -> None:
     )
 
 
+def test_claude_documented_aliases_share_rates_but_keep_their_exact_ids() -> None:
+    table = CLAUDE.replace(
+        "| Claude Hypothetical 9",
+        """| Claude Haiku 4.5 | $1 | $1.25 | $2 | $0.10 | $5 |
+| Claude Opus 4.5 | $6 | $7.50 | $12 | $0.60 | $30 |
+| Claude Sonnet 4.5 (retired) | $3 | $3.75 | $6 | $0.30 | $15 |
+| Claude Hypothetical 9""",
+    )
+    rows = {row.upstream_id: row for row in parse("anthropic", table)}
+    assert set(rows) == {
+        "claude-haiku-5-5",
+        "claude-haiku-4-5",
+        "claude-haiku-4-5-20251001",
+        "claude-opus-4-5",
+        "claude-opus-4-5-20251101",
+    }
+    for alias, pinned, amount in (
+        ("claude-haiku-4-5", "claude-haiku-4-5-20251001", "0.001"),
+        ("claude-opus-4-5", "claude-opus-4-5-20251101", "0.006"),
+    ):
+        row = rows[alias]
+        assert row.tariff == rows[pinned].tariff
+        assert row.tariff is not rows[pinned].tariff
+        assert quote(row, input_tokens=1000).total == Decimal(amount)
+        assert quote(
+            row, cache_write_tokens=1000, cache_ttl="1h", batch=True
+        ).total == Decimal(amount)
+        assert quote(row, input_tokens=1000, region="us").total is None
+
+
 def test_provider_tables_use_api_identifiers_and_explicit_units() -> None:
     (model,) = parse("together", TOGETHER)
     assert model.upstream_id == "lab/Case-Sensitive" and model.context == 32768

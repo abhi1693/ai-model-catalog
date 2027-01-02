@@ -606,3 +606,37 @@ Path: /pricing/websearch
 ]}
 />
 """.replace("COLUMNS", KIMI_COLUMNS)
+
+
+FIREWORKS = r"""
+## Text and vision models
+
+Prices are **input / cached input / output** (USD per 1M tokens).
+
+| Model | Standard | Priority | Spot |
+| - | - | - | - |
+| [Kimi K3.2 Flash](https://app.fireworks.ai/models/fireworks/kimi-k3p2-flash) | \$0.30 / \$0.006 / \$1.20 | \$0.45 / \$0.009 / \$1.80 | \$0.15 / \$0.003 / \$0.60 |
+| [Kimi K3.2 Flash Flex](https://app.fireworks.ai/models/fireworks/kimi-k3p2-flash) | \$0.15 / \$0.00 / \$0.60 | — | — |
+| [GLM 5.3 Flash](https://app.fireworks.ai/models/fireworks/glm-5p3-flash) | $0.15 / $0.03 / $0.50 | $0.1875 / $0.0375 / $0.625 | $0.075 / $0.015 / $0.25 |
+| [GLM 5.3 Flash (US)](https://app.fireworks.ai/models/fireworks/glm-5p3-flash) | $0.225 / $0.045 / $0.75 | $0.28125 / $0.05625 / $0.9375 | $0.1125 / $0.0225 / $0.375 |
+| [GLM 5.3 Flash Ultra-fast (Preview)](https://app.fireworks.ai/models/fireworks/glm-5p3-flash) | $0.375 / $0.075 / $1.25 | — | — |
+| [GLM 5.3](https://app.fireworks.ai/models/fireworks/glm-5p3) | $1.4 / $0.26 / $4.4 | $1.75 / $0.325 / $5.5 | $0.7 / $0.13 / $2.2 |
+| [GLM 5.3 Fast](https://app.fireworks.ai/models/fireworks/glm-5p3) | $2.10 / $0.39 / $6.60 | — | — |
+| [GLM 5.3 Flex](https://app.fireworks.ai/models/fireworks/glm-5p3) | $0.70 / $0.13 / $2.20 | — | $0.35 / $0.065 / $1.10 |
+
+Kimi K3.2 Flash Flex cached input is free (\$0.00 per 1M tokens) through January 31, 2027, then returns to \$0.003 per 1M tokens. This applies only to Flex, not Standard or Spot.
+
+## Specialized Model Inference on Serverless
+
+| Model | Standard | Priority |
+| - | - | - |
+| [Other](https://app.fireworks.ai/models/fireworks/other) | $3 / $0.3 / $15 | — |
+
+## Decision models
+
+| Model | Standard | Priority |
+| - | - | - |
+| [Rune 26B-A4B](https://app.fireworks.ai/models/fireworks/rune) | $0.042 / $0.0084 / $0.00 | — |
+
+Call it with `model: "accounts/fireworks/models/rune"` for decisions.
+"""

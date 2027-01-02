@@ -27,6 +27,7 @@ from catalog.sources.documents import (
     abliteration,
     anthropic,
     deepseek,
+    fireworks,
     gemini,
     groq,
     minimax,
@@ -263,6 +264,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         morph_speech.URL: rate_fixtures.MORPH_SPEECH,
         anthropic.URL: documents.CLAUDE,
         deepseek.URL: documents.DEEPSEEK,
+        fireworks.URL + ".md": rate_fixtures.FIREWORKS,
         gemini.URL: documents.GEMINI
         + documents.DATED
         + documents.multimodal()

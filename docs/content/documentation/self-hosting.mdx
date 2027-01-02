@@ -46,6 +46,16 @@ Point the API, scheduler and workers at the same PostgreSQL database. API replic
 
 For a backend outside Compose, set `DATABASE_URL` to a PostgreSQL connection URL such as `postgresql://catalog@postgres:5432/catalog`. Supply the password through the backend secret environment. Use a dedicated database and a migration role that can create tables and indexes in its schema. History search uses PostgreSQL’s `pg_trgm` extension. The migration enables it automatically in Compose. On a managed server, have the database administrator enable it first if your migration role lacks permission. Run `uv run --locked alembic upgrade head` from `backend/` before starting any process. If migration fails in Compose, check `docker compose logs migrate`, fix the cause and restart the stack. The API needs PostgreSQL even on a warm worker. It returns HTTP `503` if it cannot verify the current revision. The Compose credentials are for local development. Set `POSTGRES_PASSWORD` before the first start to change the initial password.
 
+### Upgrade multiple replicas
+
+When a release adds billing units or rate fields, upgrade readers before publishing prices in the new format. For example, older readers can reject the image units `tile_512`, `tile_512_step` and `step` or a rate with `additional_unit_price`. Update any clients that validate the [catalog schema](/api-reference/downloads/get-catalog-schema/) strictly.
+
+1. Pause the scheduler and manual syncs. Let active jobs finish, then stop the workers. Take a recoverable PostgreSQL backup.
+2. Run the release’s database migrations. Move all API replicas and the web app to the new release. Check [readiness](#check-api-readiness) and open a known listing.
+3. Start workers from the same release if using Valkey, then restart the scheduler. [Sync one provider](#run-a-sync-now) to check its rates and source timestamps.
+
+If an older release cannot read the new rates, test the rollback against a separate database restored from the backup. Switch the old services to that database together. If using Valkey, give them a separate empty Valkey database so they cannot consume jobs from the newer release. Keep the newer database intact because the backup excludes observations and corrections made since it was taken.
+
 ### Start background syncs outside Compose
 
 Run the API and scheduler as separate long-running processes. From `backend/`, start each command in its own terminal or service.

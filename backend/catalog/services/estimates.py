@@ -192,6 +192,22 @@ def billable_parts(
     return parts
 
 
+def unavailable(
+    model: Offering, instant: datetime, sources: list[Source], reason: str
+) -> Estimate:
+    return Estimate(
+        provider=model.provider,
+        upstream_id=model.upstream_id,
+        at=instant,
+        sources=sources,
+        applied=[],
+        lines=[],
+        subtotal=Decimal(0),
+        total=None,
+        warnings=[reason],
+    )
+
+
 def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate:
     instant = (work.at or datetime.now(UTC)).astimezone(UTC)
     retirement = model.retirement
@@ -203,49 +219,45 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
             if retirement
             else "This offering is retired. Its retirement date is unknown."
         )
-        return Estimate(
-            provider=model.provider,
-            upstream_id=model.upstream_id,
-            at=instant,
-            sources=sources,
-            applied=[],
-            lines=[],
-            subtotal=Decimal(0),
-            total=None,
-            warnings=[reason],
-        )
+        return unavailable(model, instant, sources, reason)
     attrs = attributes(work, instant)
     lines: list[Charge] = []
     applied: list[Condition] = []
     warnings: list[str] = []
-    regional = [r for r in model.routes if r.region == work.region]
-    if work.route or regional:
-        if work.route:
-            route = next((r for r in model.routes if r.id == work.route), None)
-        else:
-            route = regional[0] if len(regional) == 1 else None
-        if route:
-            if route.region:
-                if work.region not in {"global", route.region}:
-                    warnings.append("Route and region disagree.")
-                attrs["region"] = "global"
-            route_details: dict[str, object] = {
-                "tariff": route.tariff,
-                "prices": None,
-                "price_source": route.source,
-                "context": (
-                    route.context or model.context if route.region else route.context
-                ),
-                "output_limit": (
-                    route.output_limit or model.output_limit
-                    if route.region
-                    else route.output_limit
-                ),
-            }
-            model = model.model_copy(update=route_details)
-            applied.append({"route": {"equals": route.id}})
-        else:
-            warnings.append("Unknown route.")
+    if work.route:
+        matches = [r for r in model.routes if r.id == work.route]
+        if not matches:
+            return unavailable(model, instant, sources, "Unknown route.")
+    else:
+        matches = [r for r in model.routes if r.region == work.region]
+    if len(matches) > 1:
+        options = ", ".join(r.id for r in matches)
+        return unavailable(
+            model, instant, sources, f"Multiple routes match. Choose one of {options}."
+        )
+    if matches:
+        route = matches[0]
+        if route.region:
+            if work.region not in {"global", route.region}:
+                return unavailable(
+                    model, instant, sources, "Route and region disagree."
+                )
+            attrs["region"] = "global"
+        route_details: dict[str, object] = {
+            "tariff": route.tariff,
+            "prices": None,
+            "price_source": route.source,
+            "context": (
+                route.context or model.context if route.region else route.context
+            ),
+            "output_limit": (
+                route.output_limit or model.output_limit
+                if route.region
+                else route.output_limit
+            ),
+        }
+        model = model.model_copy(update=route_details)
+        applied.append({"route": {"equals": route.id}})
     if (
         work.explicit_cache
         and model.cache_block_tokens

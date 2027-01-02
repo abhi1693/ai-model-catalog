@@ -101,7 +101,9 @@ When the tariff includes a daily or monthly allowance, open **Cache and usage** 
 
 ### Routes and execution times
 
-Open the **routes** list beside **Estimate cost** to check host or regional rates. In the estimator, select the route you intend to use. In the API, pass its exact `route` ID. A `region` option adjusts a tariff within a route. Use it only when the listing offers that choice.
+Open the **routes** list beside **Estimate cost** to check host or regional rates. In the estimator, select the route you intend to use. In the API, pass its exact `route` ID. A `region` can select a single regional route or adjust a tariff where offered.
+
+If several routes share a region, the estimate lists the matching IDs in `warnings`. Choose one and pass it as `route`. An unknown route, a conflicting region or an ambiguous choice returns no charge lines and a null total.
 
 Leave the execution time blank for a current quote. To check a specific time, open **Cache and usage** or **Execution time** and type a UTC date and time as `YYYY-MM-DD HH:mm`. You can also use the calendar, choose the hour and minute and select **Done**. **Clear** returns to the current time.
 

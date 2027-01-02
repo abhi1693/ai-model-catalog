@@ -103,7 +103,7 @@ feeds = tuple(
         BASE + region + "/index.json",
         json_models(partial(parse, region)),
         pricing_only=True,
-        revision=2,
+        revision=3,
     )
     for region in REGIONS
 )

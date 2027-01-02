@@ -1,4 +1,4 @@
-"""In-region Bedrock Runtime SKUs, distinct from Mantle and inference profiles."""
+"""Bedrock Runtime SKUs for each calling region, separate from Mantle."""
 
 from dataclasses import dataclass
 from datetime import date
@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from ..schemas.catalog import Offering, Route
 from ..schemas.pricing import Direction, Modality, Rate, RateOverride, Tariff, Unit
+from . import bedrock_nova
 from .aws import RegionalOffer, on_demand
 from .documents.tables import tier
 from .listings import MILLION, listing
@@ -72,6 +73,11 @@ def products(region: str, data: RegionalOffer) -> dict[str, str]:
         for meter in group
         for suffix in ("", "-batch")
     }
+    known.update(
+        usage
+        for profile in bedrock_nova.profiles(region)
+        for _, _, usage in profile.meters()
+    )
     found: dict[str, str] = {}
     for sku, product in data["products"].items():
         attrs = product["attributes"]
@@ -125,7 +131,7 @@ def rates(
 
 def routes(region: str, url: str, data: RegionalOffer) -> list[Offering]:
     found = products(region, data)
-    result = []
+    result = list(bedrock_nova.routes(region, url, data, found))
     for stem, (key, meters) in MODELS.items():
         prices: dict[str, dict[str, Decimal]] = {}
         skus = {}

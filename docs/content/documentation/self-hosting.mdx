@@ -26,9 +26,11 @@ A successful request returns a `models` array and the associated `sources`. Open
 
 | Service       | Local address                                                               |
 | ------------- | --------------------------------------------------------------------------- |
-| Catalog       | [localhost:3000](http://localhost:3000/)                                    |
+| Catalog       | [localhost:3200](http://localhost:3200/)                                    |
 | JSON API      | [localhost:8100/v1/providers.json](http://localhost:8100/v1/providers.json) |
 | Documentation | [localhost:3100/models/](http://localhost:3100/models/)                     |
+
+To change the web app’s host port, set `CATALOG_DEV_SITE_PORT` in `.env`. For example, `CATALOG_DEV_SITE_PORT=3201` serves the app at `http://localhost:3201`. The container still listens on port 3000.
 
 Compose Watch syncs edits to the app, collectors, guides and assets. It restarts the affected service for configuration changes and rebuilds it for dependency changes. Restart the Compose Watch command after editing `compose.yaml` or `.env`.
 
@@ -213,7 +215,7 @@ Keep connection limits, request size limits and DDoS protection at the edge. The
 
 ## Open the preview from another device
 
-Leave the public URL variables unset. Open `http://<host-ip>:3000` or `http://<host-ip>:3100/models/` using the development machine’s private IPv4 address. Both the app and **Try it** contact port 8100 directly on that machine.
+Leave the public URL variables unset. Open `http://<host-ip>:3200` or `http://<host-ip>:3100/models/` using the development machine’s private IPv4 address. Both the app and **Try it** contact port 8100 directly on that machine.
 
 Use the same host and scheme for the page and the API. Compose uses HTTP for the app, API and docs. If you serve the API over HTTPS on your LAN, open the app and docs over HTTPS too.
 

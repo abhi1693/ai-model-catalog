@@ -13,7 +13,7 @@ from ...schemas.pricing import (
     RateOverride,
     Unit,
 )
-from ..listings import MILLION, listing
+from ..listings import MILLION, listing, tokens
 from .tables import optional, tables, usd
 
 GROUP = re.compile(
@@ -28,6 +28,15 @@ TRANSCRIPTION = [
     "Text output",
     "Estimated cost",
 ]
+# These model pages confirm per-minute billing. The same column also
+# contains cost estimates for token-billed products, which are not rates.
+# https://developers.openai.com/api/docs/models/{id}
+MINUTE_TRANSCRIPTION = {
+    ("gpt-live-transcribe", "Live transcription"): "gpt-live-transcribe",
+    ("gpt-realtime-whisper", "Live transcription"): "gpt-realtime-whisper",
+    ("gpt-transcribe", "Transcription"): "gpt-transcribe",
+    ("Whisper", "Transcription"): "whisper-1",
+}
 MULTIMODAL = ["Model", "Modality", "Input", "Output"]
 EMBEDDING = [
     "Category",
@@ -41,24 +50,66 @@ EMBEDDING = [
 MODES: dict[str, Modality] = {"Audio": "audio", "Text": "text", "Image": "image"}
 
 
+def per_minute(cell: str) -> Decimal:
+    if not cell.endswith(" / minute"):
+        raise ValueError("Unknown session duration unit")
+    return usd(cell.removesuffix(" / minute"))
+
+
 def live_rates(cells: list[str]) -> list[Rate]:
     modalities: tuple[Modality, ...] = ("session", "video_session", "standby")
     rates = []
     for mode, cell in zip(modalities, cells, strict=True):
         if cell == "-":
             continue
-        if not cell.endswith(" / minute"):
-            raise ValueError("Unknown session duration unit")
         rates.append(
             Rate(
                 modality=mode,
                 direction="request",
                 unit="minute",
                 quantity=1,
-                price=usd(cell.removesuffix(" / minute")),
+                price=per_minute(cell),
             )
         )
     return rates
+
+
+def speech_rates(key: str, cells: list[str]) -> tuple[str, str, list[Rate]] | None:
+    task, audio, first, last, duration = cells
+    if "-" not in (audio, first, last):
+        return (
+            key,
+            "transcription",
+            [
+                Rate(
+                    modality="audio",
+                    direction="input",
+                    quantity=MILLION,
+                    price=usd(audio),
+                ),
+                *tokens(usd(first), usd(last)),
+            ],
+        )
+    if not audio == first == last == "-":
+        return None
+    if task == "Live translation":
+        return key, "realtime", live_rates([duration, "-", "-"])
+    model_id = MINUTE_TRANSCRIPTION.get((key, task))
+    if not model_id:
+        return None
+    return (
+        model_id,
+        "transcription",
+        [
+            Rate(
+                modality="audio",
+                direction="input",
+                unit="minute",
+                quantity=1,
+                price=per_minute(duration),
+            )
+        ],
+    )
 
 
 def component(
@@ -126,36 +177,12 @@ def media(text: str, url: str, text_models: dict[str, list[Rate]]) -> list[Offer
                 models[key] = live_rates(cells)
                 kinds[key] = "realtime"
             elif header == TRANSCRIPTION:
-                task, audio, first, last, duration = cells
-                # This product bills by elapsed minutes. Estimated examples
-                # beside token charges must never become additional rates.
-                if task == "Live translation" and audio == first == last == "-":
-                    models[key] = live_rates([duration, "-", "-"])
-                    kinds[key] = "realtime"
-                    continue
-                if "-" in {audio, first, last}:
-                    continue
-                models[key] = [
-                    Rate(
-                        modality="audio",
-                        direction="input",
-                        quantity=MILLION,
-                        price=usd(audio),
-                    ),
-                    Rate(
-                        modality="text",
-                        direction="input",
-                        quantity=MILLION,
-                        price=usd(first),
-                    ),
-                    Rate(
-                        modality="text",
-                        direction="output",
-                        quantity=MILLION,
-                        price=usd(last),
-                    ),
-                ]
-                kinds[key] = "transcription"
+                if speech := speech_rates(key, cells):
+                    model_id, kind, charges = speech
+                    if model_id in models:
+                        raise ValueError("Duplicate OpenAI transcription price")
+                    models[model_id] = charges
+                    kinds[model_id] = kind
             elif header == EMBEDDING and key == "Embedding" and section == "Standard":
                 key, first, *_ = cells
                 models[key] = [
@@ -222,6 +249,8 @@ def media(text: str, url: str, text_models: dict[str, list[Rate]]) -> list[Offer
         outputs: list[str] = sorted(
             {r.modality for r in rates if r.direction == "output"}
         )
+        if kinds[key] == "transcription" and not outputs:
+            outputs = ["text"]
         result.append(
             listing(
                 "openai",

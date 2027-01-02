@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from decimal import Decimal, localcontext
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from ..schemas.catalog import Offering
 from ..schemas.changes import ChangeState
@@ -12,6 +12,8 @@ from ..services.tariffs import token_prices
 from .documents.tables import variant
 from .feeds import ModelList, ProviderFeed, json_models
 from .listings import MILLION, decimal, listing, tokens
+from .nanogpt_schedule import discount, peak_rules
+from .references import Object, record, rows
 
 URL = "https://api.nano-gpt.com/api/v1/models?detailed=true"
 
@@ -20,6 +22,8 @@ class Model(TypedDict):
     id: str
     name: str
     pricing: Mapping[str, object]
+    effective_pricing: NotRequired[Object]
+    pricing_adjustments: NotRequired[list[Object]]
 
 
 def amount(value: object, scale: int = 1) -> Decimal:
@@ -134,6 +138,52 @@ def charges(pricing: Mapping[str, object]) -> list[Rate]:
     return rates
 
 
+def scheduled_costs(data: object) -> list[Decimal]:
+    row = record(data)
+    keys = ("inputPer1kTokens", "outputPer1kTokens", "cacheReadInputPer1kTokens")
+    if row.keys() != set(keys):
+        raise ValueError("Incomplete NanoGPT scheduled prices")
+    return [per_thousand(row[k]) for k in keys]
+
+
+def model_rates(row: Model) -> list[Rate]:
+    pricing = row["pricing"]
+    effective = row.get("effective_pricing", {})
+    if (
+        "pricing_adjustments" not in row
+        and effective.get("pricing_type") != "scheduled"
+    ):
+        return charges(pricing)
+    if (
+        effective.get("pricing_type") != "scheduled"
+        or effective["source"] != "schedule"
+        or effective["currency"] != "USD"
+        or effective["unit"] != "per_1k_tokens"
+        or pricing.keys()
+        != {"prompt", "completion", "cacheReadInputPer1kTokens", "unit", "currency"}
+    ):
+        raise ValueError("Unsupported NanoGPT scheduled charges")
+    (rule,) = rows(row.get("pricing_adjustments", []))
+    factor = discount(rule)
+    regular = scheduled_costs(effective["list_price"])
+    reduced = [amount(value * factor) for value in regular]
+    observed = [
+        amount(pricing["prompt"]),
+        amount(pricing["completion"]),
+        per_thousand(pricing["cacheReadInputPer1kTokens"]),
+    ]
+    if observed != scheduled_costs(effective["effective_price"]) or observed != (
+        reduced if rule["active"] else regular
+    ):
+        raise ValueError("NanoGPT prices disagree with the active discount")
+    # Use one off-peak comparison basis even when fetched at peak. Publish
+    # complete list-price overrides so a price is never discounted twice.
+    rates = tokens(reduced[0], reduced[1], CacheCost(read=reduced[2]))
+    for when in peak_rules(rule):
+        variant(rates, when, regular[0], regular[1], CacheCost(read=regular[2]))
+    return rates
+
+
 def parse(payload: ModelList[Model]) -> list[Offering]:
     models = []
     for row in payload["data"]:
@@ -142,7 +192,7 @@ def parse(payload: ModelList[Model]) -> list[Offering]:
             raise ValueError("Unexpected NanoGPT pricing unit")
         # The automatic model selector's two zero placeholders are not a free offer.
         routed = row["id"] == "auto-model"
-        rates = [] if routed else charges(pricing)
+        rates = [] if routed else model_rates(row)
         item = listing("nano-gpt", "NanoGPT", URL, row["id"], rates, name=row["name"])
         item.price_source = URL
         if routed:
@@ -188,6 +238,6 @@ feed = ProviderFeed(
     json_models(parse),
     pricing_only=True,
     allow_directory_prices=False,
-    revision=2,
+    revision=3,
     normalize_history=normalize_history,
 )

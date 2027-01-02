@@ -280,7 +280,7 @@ void test("the feed compares prices that move and preserves explicit route actio
   assert.doesNotMatch(row.textContent, /Unpriced/);
 });
 
-void test("charges sharing a route and billing unit keep a single heading when expanded", () => {
+void test("route previews render extra charges only while expanded and share one unit heading", () => {
   const { items } = observation([
     {
       kind: "price",
@@ -309,12 +309,16 @@ void test("charges sharing a route and billing unit keep a single heading when e
     },
   ]);
   render(<Activity items={items} />);
+  const row = screen.getByRole("listitem");
+  assert.doesNotMatch(row.textContent, /Output/);
   fireEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
-  const text = screen.getByRole("listitem").textContent;
+  const text = row.textContent;
   assert.equal(text.match(/primeintellect route/g)?.length, 1);
   assert.equal(text.match(/per 1M tokens/g)?.length, 1);
   assert.match(text, /Cache read \$0.003 → \$0.002/);
   assert.match(text, /Output \$0.526 → \$0.371/);
+  fireEvent.click(screen.getByRole("button", { name: "Show less" }));
+  assert.doesNotMatch(row.textContent, /Output/);
 });
 
 void test("history shows related changes directly below the rate table", async () => {

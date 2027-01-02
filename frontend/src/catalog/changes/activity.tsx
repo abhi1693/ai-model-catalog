@@ -128,9 +128,7 @@ export function ChangeDetails({
       {more.length > 0 && (
         <>
           <div id={id} hidden={!open}>
-            {more.map((d, i) => (
-              <Detail detail={d} key={i} />
-            ))}
+            {open && more.map((d, i) => <Detail detail={d} key={i} />)}
           </div>
           <Button aria-expanded={open} aria-controls={id} onClick={toggle}>
             {open ? "Show less" : "Show " + more.length + " more"}{" "}

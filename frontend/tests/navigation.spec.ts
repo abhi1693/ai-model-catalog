@@ -343,6 +343,32 @@ test("public calculator options restore without publishing typed quantities or a
   ).toHaveCount(0);
 });
 
+test("expanding a server-rendered change keeps keyboard focus without refetching the page", async ({
+  page,
+}) => {
+  const delayed = Promise.withResolvers<void>();
+  const requests: string[] = [];
+  await page.route("**" + getListChangesUrl() + "?**", async (route) => {
+    requests.push(route.request().url());
+    await delayed.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto("/changes?provider=openrouter&kind=price");
+    const expand = page.getByRole("button", { name: /Show \d+ more/ }).first();
+    await expand.press("Enter");
+    await expect(page).toHaveURL(/expanded=/);
+    const less = page.getByRole("button", { name: "Show less" });
+    await expect(less).toBeFocused();
+    await less.press("Space");
+    await expect(expand).toBeFocused();
+    await expect(page).not.toHaveURL(/expanded=/);
+    expect(requests).toEqual([]);
+  } finally {
+    delayed.resolve();
+  }
+});
+
 test("expanded change entries belong to their own page", async ({ page }) => {
   await page.goto("/changes?provider=openrouter&kind=price");
   const expand = page.getByRole("button", { name: /Show \d+ more/ }).first();

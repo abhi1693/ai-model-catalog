@@ -22,6 +22,7 @@ import {
   type Source,
 } from "../../api/catalog";
 import { Disclosure } from "../../ui/molecules/disclosure";
+import { rateFees } from "./rate-fees";
 import { PriceHistory } from "./price-history";
 import { timestamp } from "../changes/activity";
 import {
@@ -289,6 +290,27 @@ function priceOptions(params: URLSearchParams) {
   return { panel, position: panel === "history" ? cursor(params) : {} };
 }
 
+function RouteRates({ rates }: { rates?: Rate[] }) {
+  if (!rates?.length) return <div>No published prices</div>;
+  return (
+    <dl className="route-rates">
+      {rates.flatMap((rate) =>
+        Array.from(rateFees(rate), ([field, amount]) => (
+          <div
+            key={[rate.modality, rate.direction, rate.unit, field].join("/")}
+          >
+            <dt>{rateLabel(rate, field)}</dt>
+            <dd>
+              <strong>{amount}</strong>
+              {field !== "Included" && " per " + rateUnit(rate)}
+            </dd>
+          </div>
+        )),
+      )}
+    </dl>
+  );
+}
+
 export function PriceSources({
   model: m,
   sources,
@@ -382,18 +404,14 @@ export function PriceSources({
           >
             <div className="route-prices">
               {m.routes?.map((r) => (
-                <div key={r.id}>
-                  <strong>{r.id}</strong>
-                  <div>
-                    {r.tariff
-                      ? r.tariff.rates
-                          .map((t) => label(t.direction) + " " + price(t.price))
-                          .join(" · ") + " per 1M tokens"
-                      : "No published prices"}
+                <div key={r.id} role="group" aria-label={r.id}>
+                  <div className="route-heading">
+                    <strong>{r.id}</strong>
+                    {r.tariff?.effective_from && (
+                      <span>Effective from {r.tariff.effective_from}</span>
+                    )}
                   </div>
-                  {r.tariff?.effective_from && (
-                    <span>Effective from {r.tariff.effective_from}</span>
-                  )}
+                  <RouteRates rates={r.tariff?.rates} />
                   <SourceLink
                     url={r.source}
                     sources={sources}

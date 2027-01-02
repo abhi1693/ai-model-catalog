@@ -167,3 +167,34 @@ test("a missing mark still leaves the provider link accessible", async ({
     page.getByRole("heading", { name: "Cerebras", level: 1 }),
   ).toBeVisible();
 });
+
+test("route prices identify each engine's regional rate and billing unit", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 790 });
+  await page.goto("/models/amazon-polly/standard");
+  const routes = page.getByRole("button", { name: "2 routes" });
+  await routes.press("Enter");
+  await expect(page).toHaveURL(/panel=routes/);
+  for (const [region, amount] of [
+    ["us-east-1", "$4.00"],
+    ["us-gov-west-1", "$4.80"],
+  ]) {
+    const group = page.getByRole("group", { name: region, exact: true });
+    await expect(group.getByRole("term")).toHaveText("Text input");
+    const rate = group.getByRole("definition");
+    await expect(rate).toHaveText(amount + " per 1M characters");
+    expect(
+      await rate.evaluate(
+        (el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight),
+      ),
+    ).toBeLessThan(1.1);
+    await expect(group.getByText("Official")).toBeVisible();
+    await expect(group).not.toContainText("tokens");
+    expect(await group.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+  }
+  await routes.press("Enter");
+  await expect(routes).toHaveAttribute("aria-expanded", "false");
+});

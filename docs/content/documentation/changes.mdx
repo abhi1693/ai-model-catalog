@@ -14,17 +14,17 @@ Open <CatalogLink path="/changes">Changes</CatalogLink> to see updates grouped b
 ## Follow a provider
 
 1. Choose a provider and **Pricing**, or open <CatalogLink path="/changes?provider=cerebras&kind=price">Cerebras price changes</CatalogLink>.
-2. Search by model name or ID to narrow the results. For a route update, compare the previous and new values beside the route name. Use **Show more** to see additional changes. Copy the page URL to share those filters and expanded rows.
+2. Search by model name or ID to narrow the results. For a route update, compare the previous and new values beside the route name. Use **Show more** to see additional changes. Copy the URL to share the filters and expanded rows.
 3. Select a model name to inspect its current specification. Use **Older changes** to look back further in the feed. The page URL keeps your place. Back and Forward restore the previous filters and page.
 
-| Filter                 | What it tells you                                                                                                                      |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| First seen in catalog  | The catalog found this ID on this provider for the first time. An older model can already be deprecated when first indexed.            |
-| Pricing                | Published rates, routes or billing rules changed.                                                                                      |
-| Scheduled rates        | The current rate changed under an existing schedule.                                                                                   |
-| Availability           | The status, [retirement date or replacement](./retirements.mdx) changed.                                                               |
-| Limits or Capabilities | A token limit, input or output modality, or supported capability changed.                                                              |
-| Sources                | A source changed or a price disagreement appeared, changed or cleared. A new source confirming a matching rate produces no feed entry. |
+| Filter                 | What it tells you                                                                                                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First seen in catalog  | The catalog found this ID on this provider for the first time. An older model can already be deprecated when first indexed.                                                   |
+| Pricing                | Published rates, routes or billing rules changed.                                                                                                                             |
+| Scheduled rates        | The current rate changed under an existing schedule.                                                                                                                          |
+| Availability           | The status, [retirement date or replacement](./retirements.mdx) changed.                                                                                                      |
+| Limits or Capabilities | A token limit, input or output modality, or supported capability changed.                                                                                                     |
+| Sources                | A source changed or a price disagreement appeared, changed or cleared. An additional source confirming the same rate produces no entry unless it becomes the selected source. |
 
 The first [refresh](./freshness.mdx) establishes a baseline. An empty feed can mean that no later changes match your filters. A listing disappearing from a source alone does not establish retirement.
 
@@ -40,7 +40,7 @@ When pricing moves between the default listing and a single route, **Rates uncha
 
 When the selected price source changes but the rates stay the same, the **Changes** feed records a **Sources** update (`kind=evidence`). Use `kind=price&include_price_sources=true` on `/v1/changes` to see these switches alongside price changes. The event keeps its original kind. Where known, `before_origin` and `after_origin` identify the [publisher of each source](./sources.mdx#trace-one-listing), even with `compact=true`.
 
-A source switch alone leaves `last_price_change` unchanged, including a switch for one route or a separately priced component. Reordering charges or independent discounts also leaves that date unchanged. NanoGPT history uses the same 15 significant digits as its current prices so a rounding correction alone produces no price change.
+The date in `last_price_change` stays the same when only the source changes, even for a single route or charge. Reordering independent discounts also leaves the date unchanged.
 
 For embeddings and rerankers that return only vectors or scores, the feed ignores a zero text-output column appearing or disappearing. The full observations still show what each source reported. For models that return text, a change between free and unknown output pricing remains visible.
 

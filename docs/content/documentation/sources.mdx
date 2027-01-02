@@ -92,96 +92,6 @@ The listing and its prices can come from different publishers. Use `price_source
 
 A pricing page can confirm a rate without establishing availability. The catalog reads supported tables and leaves unrecognized or ambiguous charges unpriced. The directory covers more providers than the direct feeds.
 
-For **Azure OpenAI** (`azure`), use the catalog model ID, not your deployment name. The default uses Global prices from East US 2. For [Data Zone deployments](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/deployment-types), use `region=us`, `eu` or `apac`. The catalog checks East US 2, Sweden Central and Australia East respectively. `region=eastus2` selects a Regional meter when available. Use `batch=true` for Batch or `service_tier=priority` for [Priority](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/concepts/priority-processing). A missing combination has no estimate. Retail token rates exclude negotiated discounts and provisioned throughput.
-
-For **Amazon Polly** (`amazon-polly`), use the [speech engine](https://docs.aws.amazon.com/polly/latest/APIReference/API_SynthesizeSpeech.html) as the model ID (`standard`, `neural`, `long-form` or `generative`). Select the AWS region under **Route**. For example, `/v1/estimate?provider=amazon-polly&upstream_id=neural&region=ap-south-1&input_characters=1000` estimates 1,000 billed characters in Mumbai. Use the `x-amzn-RequestCharacters` count. [Free tier allowances](https://aws.amazon.com/polly/pricing/) depend on your account and are excluded.
-
-For **OpenAI**, use the exact API ID in the [pricing table](https://developers.openai.com/api/docs/pricing). Specialized configurations such as `gpt-6.3-astra-healthcare` have their own rates and access requirements. The catalog pairs short and long prices within the same configuration and speed. It treats an explicit free moderation price as zero and leaves absent charges unpriced.
-
-For **Chutes** (`chutes`), keep the exact model ID, including the organization, capitalization and any `-TEE` suffix. These deployments can have different [token prices](https://chutes.ai/pricing/) and limits. Use the billed cache hits for `cache_read_tokens` and the remaining input for `input_tokens`.
-
-For **Fireworks** (`fireworks`), use the full API ID. For example, estimate `accounts/fireworks/models/kimi-k3p2-flash` with `service_tier=spot` or use `accounts/fireworks/routers/kimi-k3p2-flash-spot` with the default tier. The [Spot router](https://docs.fireworks.ai/guides/spot-serverless) already includes the discount. Keep the suffix on [Flex, Fast and Ultra-fast](https://docs.fireworks.ai/serverless/serverless-modes) and [US-only](https://docs.fireworks.ai/serverless/us-only-serverless) IDs. The [temporary free cache reads](https://docs.fireworks.ai/updates/changelog) apply only to Kimi K3.2 Flash Flex from December 31, 2026 through January 31, 2027. The catalog uses UTC dates.
-
-For **Kimi** (`moonshotai`), use the global API model ID. The China endpoint and Kimi Code plans have separate prices. Choose `cache_ttl=5m` or `1h` for cache writes and enter only uncached, unwritten tokens as input. Count executed Responses API `web_search_call` items under `searches`. Standalone search and URL fetch calls have [different prices](https://platform.kimi.ai/docs/pricing/websearch).
-
-For **Meta** (`meta`), use the Standard Model API ID. [Reasoning tokens](https://dev.meta.ai/docs/reasoning) cost the same as visible output. Count each token once. For `muse-ember-1.0`, more than 200,000 input tokens including cache hits moves the whole request to the higher rates. Count search queries in `searches`. Muse Image includes built-in search in the price per returned image.
-
-For **Muse Video**, enter input and generated seconds separately. For [Muse Voice Transcribe](https://dev.meta.ai/docs/speech-to-text), round processed audio down to whole seconds before entering `audio_input_seconds`. For [Muse Realtime Voice](https://dev.meta.ai/docs/muse-realtime-voice), enter the full connected time in `session_seconds`, including silence. Estimate calls delegated to another model separately.
-
-For **MiniMax**, set `region=us` for US hosting. For MiniMax-M3 the 512,000-token threshold includes cached input. Set `service_tier=priority` for Priority processing. Web searches are charged separately per request. The international API and China plans have separate prices.
-
-For **CoralBricks** (`coralbricks`), use the [published slug](https://www.coralbricks.ai/content/pricing.md). The catalog uses public pay-as-you-go prices. Older organizations may retain different Fast prices. Enter new prompt tokens as input and cache hits as reads. The engine’s cache writes are already included in input. Select `service_tier=flex` for [asynchronous Responses](https://www.coralbricks.ai/docs.md) billed at the family’s Flex rate. For speech use `input_characters`, and for transcription use `audio_input_seconds`.
-
-For **Morph**, keep `?prices=list` on the source URL. Omitting it returns OpenRouter channel prices. Enter uncached tokens and [cache hits](https://docs.morphllm.com/sdk/components/caching) separately. Automatic writes have no surcharge. On [eligible models](https://docs.morphllm.com/sdk/components/standby), either `batch=true` or `service_tier=standby` halves input, cached input and output rates. The discounts do not stack.
-
-For **Morph transcription**, pass the recording’s `usage.input_tokens` as `audio_input_tokens`. To estimate before a request, multiply seconds by 12.5 and round up for each recording. One minute is 750 audio tokens. The catalog checks both the per-minute and hourly prices against the speech guide’s token rate before replacing a directory price.
-
-For **OVHcloud**, the catalog uses the USD token price returned by the router. Where the provider lists a lowercase alias, the catalog accepts that spelling and looks up the published router ID. Enter transcription in `audio_input_seconds`, speech synthesis in `input_characters` and image generation in `images`. The unit prices for these operations come from the provider catalog. A zero in an unused router field does not establish a free rate.
-
-For **Perplexity Agent** (`perplexity-agent`), keep the entire model ID, such as `openai/gpt-6.3-astra`. Use the tier that served each step, including [batch steps](https://docs.perplexity.ai/docs/agent-api/batch#billing). `searches` counts standard Agent web searches. The estimate excludes Fast Search and other Agent tools. For [Decisions](https://docs.perplexity.ai/docs/getting-started/pricing#decisions-api-pricing), use the reported input token total, count completed grounding searches in `searches` and successful URL fetches in `tool_calls`.
-
-For **Perplexity Orchestrator** (`perplexity-orchestrator`), use the requested model ID and the tier that served the request. Enter reasoning separately from other output tokens. For Anthropic cache writes, specify `cache_ttl=5m` or `cache_ttl=1h`. An expired promotion without a replacement rate has no current estimate.
-
-For [Orchestrator images](https://docs.perplexity.ai/docs/orchestrator/image-generation), enter GPT Image and Nano Banana output in `image_output_tokens`. Enter Nano Banana reasoning separately in `reasoning_tokens`. Seedream charges per image. For [Seedance video](https://docs.perplexity.ai/docs/orchestrator/video-generation), enter `video_seconds` and choose `resolution=720p` or `resolution=1080p`.
-
-For **LLM Gateway** (`llmgateway-providers`), keep the provider prefix from the [mapped model list](https://docs.llmgateway.io/v1_models). For example, `openai/gpt-5.4` and `azure/gpt-5.4` are separate routes. [DevPass](https://docs.llmgateway.io/devpass) subscriptions use a different catalog entry (`llmgateway`).
-
-An explicit gateway deactivation closes only that provider route. A directory may still list it, but its earlier price cannot supply a current estimate. Check the listing summary for the exact UTC cutoff. The `retirement` date field is reserved for midnight cutoffs.
-
-Use the [tier that served the request](https://docs.llmgateway.io/features/service-tiers) and the UTC execution time. Flex and Priority scale token charges, including cache hits. [Web searches](https://docs.llmgateway.io/features/web-search) use the native provider or the gateway’s default search engine. A different engine or account discount can change your bill. Estimates cover successful calls and exclude policy rejection fees.
-
-For [transcription](https://docs.llmgateway.io/features/transcription), enter `audio_input_seconds` for hourly prices or `audio_input_tokens` for token prices. For reranking, enter `search_units` when the price is per search unit and `input_tokens` when it is per token.
-
-For [speech generation](https://docs.llmgateway.io/features/speech-generation), use `input_characters` or the pair `input_tokens` and `audio_output_tokens`, depending on the model. For [realtime voice](https://docs.llmgateway.io/features/realtime), enter the metered session seconds and any separately billed client messages, or the individual token counts. Enter active and standby time separately. If the provider gives no standby rate, the estimate cannot include standby time.
-
-For [OCR](https://docs.llmgateway.io/features/ocr), count the pages processed. For [image generation](https://docs.llmgateway.io/features/image-generation) billed by tokens, enter the text and image token counts separately. Count each cache hit only once, under the corresponding input type.
-
-For **Lyceum** (`lyceum`), match the full serverless ID. Only IDs with an [off-peak price](https://lyceum.technology/off-peak/) receive the automatic discount. The published 22:00–06:00 CET window starts at 21:00 UTC and ends at 05:00 UTC. The estimator discounts input, cache reads and output. Subtract cached and [reasoning tokens](https://docs.lyceum.technology/docs/inference/serverless) from their respective totals if you enter them separately. Use the billed input count for embeddings and [Clef decisions](https://docs.lyceum.technology/docs/inference/decision-models). Routing aliases depend on the selected model.
-
-For **NEAR AI Cloud** (`nearai`), use the full model ID, including the organization. Enter [cached tokens](https://docs.near.ai/cloud/guides/prompt-caching) separately from uncached input. The [native price list](https://cloud-api.near.ai/v1/model/list?limit=1000) can specify different prices for long prompts within each service tier. If a tier has no published long-prompt rate, the estimate is unavailable. The catalog uses the [per-image price](https://docs.near.ai/cloud/guides/specialized-endpoints) for FLUX and skips audio-only rows without a verified billing unit.
-
-For **Nebius Token Factory** (`nebius`), use the full model ID. A `-fast` suffix can change the price. Subtract [cached tokens](https://docs.tokenfactory.nebius.com/cached-tokens) from the prompt count and enter them as `cache_read_tokens`. If you enter [reasoning tokens](https://dev.nebius.com/cookbook/opencode-nebius-token-factory) separately, subtract them from the reported output count. These prices apply to public endpoints. Dedicated endpoints use separate GPU rates.
-
-For **OpenInfer** (`openinfer`), use the [full slug](https://console.openinfer.ai/docs/getting-started/overview), including `@oi/` where shown. Use `images` for `z-image`. The worker reads the public prices with a fixed GraphQL POST to `https://api.openinfer.ai/api/graphql`. It sends no prompts or API keys.
-
-For **Abliteration** (`abliteration-ai`), use prepaid rates. Monthly allowances and plan discounts vary by account. Count image tokens with your input and reasoning tokens separately from the visible answer. Cache creation costs the same as input, so count each new token once. Put billable web searches in `searches` and [web fetches](https://docs.abliteration.ai/capabilities/web-fetch) in `tool_calls`. Exclude calls to your own tools.
-
-For **AI/ML API** (`aimlapi`), use the exact ID for the endpoint you call. The [same ID can appear under several endpoints](https://docs.aimlapi.com/api-references/service-endpoints/complete-model-list). The catalog uses the Chat Completions price for chat. Pass `batch=true` to use the separate Batch table where available. Use [execution time](./prices.mdx) to check prices before and after a promotion. For DeepSeek, weekday peak rates exclude Chinese public holidays. Quotes cover 2027, the year the catalog can verify against the provider’s calendar.
-
-When the provider reports the bill after the request, the listing shows [variable pricing](./prices.mdx). The catalog withholds a total even if another source lists a fixed token price.
-
-For **Inference APIs** (`inferenceapis`), use the `canonical` ID from the [model list](https://inferenceapis.com/docs), such as `openai/gpt-oss-120b`. The catalog lists each canonical ID once and omits the provider’s aliases. Deduct cached tokens from the prompt when entering cache reads separately. [Reasoning counts as output](https://inferenceapis.com/docs/faq/), so include each token only once. Use `input_characters` for speech and `audio_input_seconds` for transcription. The estimate converts seconds to billed minutes.
-
-For **Neuralwatt** (`neuralwatt`), check the [metered energy charge](https://neuralwatt.com/pricing) on the request. The listed prices cap standard and Flex charges. Speed lanes can cost more. A [Flex alias](https://docs.neuralwatt.com/guides/flex-tier) already includes the discount.
-
-For **SubQ** (`subq`), the [pay-as-you-go table](https://subq.ai/pricing) supplies the promotion deadline. Set `at` to compare a quote on either side of it. Count Savant reasoning tokens once, either within output or separately. For Snap, enter text and image tokens separately. The pay-as-you-go table omits Savant image and web search charges.
-
-For **AssemblyAI** (`assemblyai`), use `audio_input_seconds` for recorded speech. Count each transcribed channel separately. For streaming models such as `assemblyai-stt-3-7-realtime`, use `session_seconds` for the entire time the WebSocket stayed open, including silence. Use `input_characters` for speech synthesis. These [base prices](https://www.assemblyai.com/docs/billing-and-pricing) exclude add-ons and volume discounts.
-
-For **AssemblyAI LLM Gateway** (`assemblyai-llm-gateway`), the default estimate uses the US endpoint. Choose `route=eu` for EU processing or `route=global` for [global routing](https://www.assemblyai.com/docs/llm-gateway/cloud-endpoints-and-data-residency#global-routing) when listed. Use the [tier that served the request](https://www.assemblyai.com/docs/llm-gateway/service-tiers), with `standard` for the default tier and `fast` for priority. Subtract reasoning tokens from the output count if you enter them separately. Only chat completions through the model’s default provider are priced.
-
-For **Prime Inference** (`prime`), use the exact [Models API ID](https://docs.primeintellect.ai/api-reference/inference-models), including suffixes such as `-free`. Both [hosted and gateway models](https://docs.primeintellect.ai/inference/overview#hosted-and-gateway-models) use Prime’s prices. For [reranking](https://docs.primeintellect.ai/api-reference/inference-rerank), use `usage.total_tokens` as `input_tokens`. For [transcription](https://docs.primeintellect.ai/api-reference/inference-transcriptions), use `usage.seconds` as `audio_input_seconds`.
-
-For **SambaNova** (`sambanova`), enter `usage.prompt_tokens_details.cached_tokens` as cache reads and subtract that count from the total prompt tokens to get uncached input. A cache miss costs the ordinary input rate. The zero write surcharge does not make those tokens free. The [SambaCloud pricing table](https://cloud.sambanova.ai/plans/pricing) shows the same charges per million tokens.
-
-For **Voyage AI** (`voyage`), use the billed token count. For reranking, add the tokens in all documents and count the query once per document. For multimodal embeddings, count each image or video frame as at least 0.05 and at most 2 megapixels, then put their sum in `input_megapixels`. Use `batch=true` only for [Batch models](https://docs.voyageai.com/docs/batch-inference#model-availability). Estimates exclude free account credits and file storage.
-
-For **Xiaomi MiMo** (`xiaomi`), enter cache misses as `input_tokens` and hits as `cache_read_tokens`. The overseas API currently waives the separate cache write fee. Count each web search in `searches`. For transcription, supply `audio_input_seconds`. The price sheet lists speech synthesis as free for a limited time. Estimates exclude Token Plan allowances.
-
-For **Z.ai**, report cache hits as `cache_read_tokens` and new input as `input_tokens`. [Z.ai caches repeated input automatically](https://docs.z.ai/guides/capabilities/cache). A temporary storage waiver covers stored token-hours. The pricing table does not quote a separate cache write. The `zhipuai` and coding plan listings have separate terms.
-
-For **NanoGPT**, keep the full ID, including any `:thinking` suffix. On models with an off-peak schedule, set **Execution time (UTC)** or pass `at` to the estimate endpoint. The catalog uses the recurring windows for input, output and cache reads, so a sync during a discount also gives you the regular rate for peak hours. Each prompt-size threshold applies to the entire request once you exceed it. The catalog converts cache and long-context rates from USD per thousand tokens to USD per million. It keeps 15 significant digits to remove rounding noise before comparing sources. The automatic selector has variable pricing. Capped and modality-dependent plans without a complete rate table stay unpriced.
-
-Bedrock routes cover `us-east-1`, `us-west-2`, `eu-west-1`, `eu-central-1`, `ap-south-1` and `ap-southeast-1`. They require an existing listing with the same upstream ID. Keep the route ID when estimating a request. Other endpoints and provisioned throughput can have different prices.
-
-Check the endpoint and ID on the [AWS model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html). For [GPT-OSS 120B](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-oss-120b.html), Runtime uses `openai.gpt-oss-120b-1:0` and Mantle uses `openai.gpt-oss-120b`. Both endpoints use `deepseek.v3.2`. When both serve the same ID in one region, pass `route=bedrock-runtime/us-east-1` or `route=bedrock-mantle/us-east-1` to get a total. Runtime estimates use only the tiers supported in that region, including [Batch where available](https://docs.aws.amazon.com/bedrock/latest/userguide/batch-inference-supported.html).
-
-Choose the route that matches the AWS API you call, such as `bedrock-runtime/us-east-1` for Titan embeddings or Nova Sonic. Use the billed text and speech token counts separately for Sonic. For Nova multimodal embeddings, enter standard images and document images in separate estimates. Set **Input resolution** (`input_resolution`) to the [request’s `detailLevel`](https://docs.aws.amazon.com/nova/latest/userguide/embeddings-schema.html), either `STANDARD_IMAGE` or `DOCUMENT_IMAGE`. Batch rates can differ by input type.
-
-For **Nova Micro, Lite, Pro and 2 Lite**, keep the complete model ID, including any profile prefix. Set `region` to the [region you call](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles.html). For example, `us.amazon.nova-2-lite-v1:0` and `global.amazon.nova-2-lite-v1:0` have different price lists even when called from `us-east-1`. Use `batch=true` for Batch or `service_tier` for Flex, Priority or [latency-optimized inference](https://docs.aws.amazon.com/bedrock/latest/userguide/latency-optimized-inference.html) where available.
-
-Count only reported [cache reads and writes](https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html). Implicit reuse stays in the ordinary input count. For five-minute cache writes, set `cache_ttl=5m`. When splitting out [Nova 2 reasoning tokens](https://docs.aws.amazon.com/nova/latest/nova2-userguide/reasoning-capabilities.html), subtract them from the reported output count to avoid charging twice.
-
 ## Match a provider and model
 
 <ServerCode
@@ -195,14 +105,14 @@ The catalog joins records on **provider ID and exact upstream model ID**. It kee
 
 Anthropic publishes [Claude Haiku 4.5](https://platform.claude.com/docs/en/models/haiku-4-5/overview) and [Claude Opus 4.5](https://platform.claude.com/docs/en/models/opus-4-5/overview) under both a dated ID and a shorter alias. Each ID has its own listing and uses the same Claude API rates. A retirement date applies to the alias when [Anthropic’s announcement](https://platform.claude.com/docs/en/about-claude/model-deprecations) explicitly includes it.
 
-Check [fast mode availability](https://platform.claude.com/docs/en/build-with-claude/fast-mode#feature-availability) for your host. For example, Anthropic lists fast mode for Claude Opus 5.6 on Google Cloud. A request for that tier on the direct Claude API returns no estimate.
+Check [fast mode availability](https://platform.claude.com/docs/en/build-with-claude/fast-mode#feature-availability) for your host. A tier available through a hosting partner may be unavailable on the direct Claude API.
 
 ## Resolve conflicting data
 
 1. **Start with the direct listing.** Its name, status and declared support flags take priority. An explicit `false` survives even if the directory says `true`.
 2. **Fill gaps from an exact directory match.** The catalog can add missing limits, request formats, protocols and metadata. Directory listings without a direct match remain separate offerings.
-3. **Choose a rate table.** A complete direct text price takes priority as a pair. If a directory confirms a basic official pair and adds a missing cache rate or pricing rule, the catalog can keep that table intact. A matching cache read alone leaves the provider as the price source. A separately priced modality keeps its own source and applicable rules. The catalog never fills one side of a token pair from a competing table.
-   The catalog checks Mistral and OpenRouter video price sheets independently. A sheet can fill a missing tariff for a known API offering. Mistral’s index must link the exact API ID to the priced model page. OpenRouter’s video record must match the full upstream ID.
+3. **Choose a rate table.** The catalog keeps text input and output prices together. It prefers the provider’s rates. If a directory matches both amounts and adds a missing cache rate or billing rule, the catalog can use the directory’s entire table. A separately priced component, such as audio input, keeps its own source.
+   The catalog checks Mistral’s pricing pages and OpenRouter’s video price sheet separately. A sheet can fill a missing tariff for a known API offering. Mistral’s index must link the exact API ID to the priced model page. OpenRouter’s video record must match the full upstream ID.
 
 4. **Apply a matching notice.** A provider announcement can replace the listing’s status, retirement date and suggested replacements.
 5. **Apply a reviewed correction** when its exact ID, mode and date window allow it. [Read the correction rules](./corrections.mdx).
@@ -214,3 +124,225 @@ Use **Sources** on the model page to check disagreements. The catalog compares i
 OpenRouter can report variable prices or separate request fees. When the model is chosen at request time and no fixed tariff applies, the catalog reports `pricing_status=variable`. A missing cache write or reasoning price in a tier leaves that charge unknown. Verified input, output and separate request charges remain usable. A comparable token pair requires both sides. The catalog also leaves a route unpriced when its host supplies no rate.
 
 A subscription can provide model access without a per-token API tariff. These listings use `access=oauth_plan` and [require an explicit selection](./find-and-compare.mdx#subscription-listings).
+
+## Provider billing details
+
+Use the [estimate endpoint](/api-reference/models/estimate-cost/) with the provider and upstream ID from the listing. Enter quantities for one request. Set `requests` to repeat it.
+
+### Abliteration
+
+`provider=abliteration-ai`
+
+Use prepaid rates. Monthly allowances and plan discounts vary by account. Count image tokens with your input and reasoning tokens separately from the visible answer. Cache creation costs the same as input, so count each new token once. Put billable web searches in `searches` and [web fetches](https://docs.abliteration.ai/capabilities/web-fetch) in `tool_calls`. Exclude calls to your own tools.
+
+### AI/ML API
+
+`provider=aimlapi`
+
+Use the exact ID for the endpoint you call. The [same ID can appear under several endpoints](https://docs.aimlapi.com/api-references/service-endpoints/complete-model-list). The catalog uses the Chat Completions price for chat. Pass `batch=true` to use the separate Batch table where available. Use [execution time](./prices.mdx) to check prices before and after a promotion. For DeepSeek, weekday peak rates exclude Chinese public holidays. The catalog can quote these scheduled rates only for dates covered by the verified holiday calendar.
+
+When the provider reports the bill after the request, the listing shows [variable pricing](./prices.mdx). The catalog withholds a total even if another source lists a fixed token price.
+
+### Amazon Bedrock
+
+`provider=amazon-bedrock`
+
+Routes cover `us-east-1`, `us-west-2`, `eu-west-1`, `eu-central-1`, `ap-south-1` and `ap-southeast-1`. They require an existing listing with the same upstream ID. Keep the route ID when estimating a request. Other endpoints and provisioned throughput can have different prices.
+
+Check the endpoint and ID on the [AWS model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html). For [GPT-OSS 120B](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-oss-120b.html), Runtime uses `openai.gpt-oss-120b-1:0` and Mantle uses `openai.gpt-oss-120b`. Both endpoints use `deepseek.v3.2`. When both serve the same ID in one region, pass `route=bedrock-runtime/us-east-1` or `route=bedrock-mantle/us-east-1` to get a total. Runtime estimates use only the tiers supported in that region, including [Batch where available](https://docs.aws.amazon.com/bedrock/latest/userguide/batch-inference-supported.html).
+
+Choose the route that matches the AWS API you call, such as `bedrock-runtime/us-east-1` for Titan embeddings or Nova Sonic. Use the billed text and speech token counts separately for Sonic. For Nova multimodal embeddings, enter standard images and document images in separate estimates. Set **Input resolution** (`input_resolution`) to the [request’s `detailLevel`](https://docs.aws.amazon.com/nova/latest/userguide/embeddings-schema.html), either `STANDARD_IMAGE` or `DOCUMENT_IMAGE`. Batch rates can differ by input type.
+
+For Nova Micro, Lite, Pro and 2 Lite, keep the complete model ID, including any profile prefix. Set `region` to the [region you call](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles.html). For example, `us.amazon.nova-2-lite-v1:0` and `global.amazon.nova-2-lite-v1:0` have different price lists even when called from `us-east-1`. Use `batch=true` for Batch or `service_tier` for Flex, Priority or [latency-optimized inference](https://docs.aws.amazon.com/bedrock/latest/userguide/latency-optimized-inference.html) where available.
+
+Count only reported [cache reads and writes](https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html). Implicit reuse stays in the ordinary input count. For five-minute cache writes, set `cache_ttl=5m`. When splitting out [Nova 2 reasoning tokens](https://docs.aws.amazon.com/nova/latest/nova2-userguide/reasoning-capabilities.html), subtract them from the reported output count to avoid charging twice.
+
+### Amazon Polly
+
+`provider=amazon-polly`
+
+Use the [speech engine](https://docs.aws.amazon.com/polly/latest/APIReference/API_SynthesizeSpeech.html) as the model ID (`standard`, `neural`, `long-form` or `generative`). Select the AWS region under **Route**. For example, `/v1/estimate?provider=amazon-polly&upstream_id=neural&region=ap-south-1&input_characters=1000` estimates 1,000 billed characters in Mumbai. Use the `x-amzn-RequestCharacters` count. [Free tier allowances](https://aws.amazon.com/polly/pricing/) depend on your account and are excluded.
+
+### AssemblyAI
+
+`provider=assemblyai`
+
+Use `audio_input_seconds` for recorded speech. Count each transcribed channel separately. For streaming models such as `assemblyai-stt-3-7-realtime`, use `session_seconds` for the entire time the WebSocket stayed open, including silence. Use `input_characters` for speech synthesis. These [base prices](https://www.assemblyai.com/docs/billing-and-pricing) exclude add-ons and volume discounts.
+
+### AssemblyAI LLM Gateway
+
+`provider=assemblyai-llm-gateway`
+
+The default estimate uses the US endpoint. Choose `route=eu` for EU processing or `route=global` for [global routing](https://www.assemblyai.com/docs/llm-gateway/cloud-endpoints-and-data-residency#global-routing) when listed. Use the [tier that served the request](https://www.assemblyai.com/docs/llm-gateway/service-tiers), with `standard` for the default tier and `fast` for priority. Subtract reasoning tokens from the output count if you enter them separately. Only chat completions through the model’s default provider are priced.
+
+### Azure OpenAI
+
+`provider=azure`
+
+Use the catalog model ID, not your deployment name. The default uses Global prices from East US 2. For [Data Zone deployments](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/deployment-types), use `region=us`, `eu` or `apac`. The catalog checks East US 2, Sweden Central and Australia East respectively. `region=eastus2` selects a Regional meter when available. Use `batch=true` for Batch or `service_tier=priority` for [Priority](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/concepts/priority-processing). A missing combination has no estimate. Retail token rates exclude negotiated discounts and provisioned throughput.
+
+### Chutes
+
+`provider=chutes`
+
+Keep the exact model ID, including the organization, capitalization and any `-TEE` suffix. These deployments can have different [token prices](https://chutes.ai/pricing/) and limits. Use the billed cache hits for `cache_read_tokens` and the remaining input for `input_tokens`.
+
+### CoralBricks
+
+`provider=coralbricks`
+
+Use the [published slug](https://www.coralbricks.ai/content/pricing.md). The catalog uses public pay-as-you-go prices. Older organizations may retain different Fast prices. Enter new prompt tokens as input and cache hits as reads. The engine’s cache writes are already included in input. Select `service_tier=flex` for [asynchronous Responses](https://www.coralbricks.ai/docs.md) billed at the family’s Flex rate. For speech use `input_characters`, and for transcription use `audio_input_seconds`.
+
+### Fireworks
+
+`provider=fireworks`
+
+Use the full API ID. For example, estimate `accounts/fireworks/models/kimi-k3p2-flash` with `service_tier=spot` or use `accounts/fireworks/routers/kimi-k3p2-flash-spot` with the default tier. The [Spot router](https://docs.fireworks.ai/guides/spot-serverless) already includes the discount. Keep the suffix on [Flex, Fast and Ultra-fast](https://docs.fireworks.ai/serverless/serverless-modes) and [US-only](https://docs.fireworks.ai/serverless/us-only-serverless) IDs. For time-limited cache discounts, pass the execution time in `at`.
+
+### Inference APIs
+
+`provider=inferenceapis`
+
+Use the `canonical` ID from the [model list](https://inferenceapis.com/docs), such as `openai/gpt-oss-120b`. The catalog lists each canonical ID once and omits the provider’s aliases. Deduct cached tokens from the prompt when entering cache reads separately. [Reasoning counts as output](https://inferenceapis.com/docs/faq/), so include each token only once. Use `input_characters` for speech and `audio_input_seconds` for transcription. The estimate converts seconds to billed minutes.
+
+### Kimi
+
+`provider=moonshotai`
+
+Use the global API model ID. The China endpoint and Kimi Code plans have separate prices. Choose `cache_ttl=5m` or `1h` for cache writes and enter only uncached, unwritten tokens as input. Count executed Responses API `web_search_call` items under `searches`. Standalone search and URL fetch calls have [different prices](https://platform.kimi.ai/docs/pricing/websearch).
+
+### LLM Gateway
+
+`provider=llmgateway-providers`
+
+Keep the provider prefix from the [mapped model list](https://docs.llmgateway.io/v1_models). For example, `openai/gpt-5.4` and `azure/gpt-5.4` are separate routes. [DevPass](https://docs.llmgateway.io/devpass) subscriptions use a different catalog entry (`llmgateway`).
+
+An explicit gateway deactivation closes only that provider route. A directory may still list it, but its earlier price cannot supply a current estimate. Check the listing summary for the exact UTC cutoff. The `retirement` date field is reserved for midnight cutoffs.
+
+Use the [tier that served the request](https://docs.llmgateway.io/features/service-tiers) and the UTC execution time. Flex and Priority scale token charges, including cache hits. [Web searches](https://docs.llmgateway.io/features/web-search) use the native provider or the gateway’s default search engine. A different engine or account discount can change your bill. Estimates cover successful calls and exclude policy rejection fees.
+
+For [transcription](https://docs.llmgateway.io/features/transcription), enter `audio_input_seconds` for hourly prices or `audio_input_tokens` for token prices. For reranking, enter `search_units` when the price is per search unit and `input_tokens` when it is per token.
+
+For [speech generation](https://docs.llmgateway.io/features/speech-generation), use `input_characters` or the pair `input_tokens` and `audio_output_tokens`, depending on the model. For [realtime voice](https://docs.llmgateway.io/features/realtime), enter the metered session seconds and any separately billed client messages, or the individual token counts. Enter active and standby time separately. If the provider gives no standby rate, the estimate cannot include standby time.
+
+For [OCR](https://docs.llmgateway.io/features/ocr), count the pages processed. For [image generation](https://docs.llmgateway.io/features/image-generation) billed by tokens, enter the text and image token counts separately. Count each cache hit only once, under the corresponding input type.
+
+### Lyceum
+
+`provider=lyceum`
+
+Match the full serverless ID. Only IDs with an [off-peak price](https://lyceum.technology/off-peak/) receive the automatic discount. The published 22:00–06:00 CET window starts at 21:00 UTC and ends at 05:00 UTC. The estimator discounts input, cache reads and output. Subtract cached and [reasoning tokens](https://docs.lyceum.technology/docs/inference/serverless) from their respective totals if you enter them separately. Use the billed input count for embeddings and [Clef decisions](https://docs.lyceum.technology/docs/inference/decision-models). Routing aliases depend on the selected model.
+
+### Meta
+
+`provider=meta`
+
+Use the Standard Model API ID. [Reasoning tokens](https://dev.meta.ai/docs/reasoning) cost the same as visible output. Count each token once. For `muse-ember-1.0`, more than 200,000 input tokens including cache hits moves the whole request to the higher rates. Count search queries in `searches`. Muse Image includes built-in search in the price per returned image.
+
+For Muse Video, enter input and generated seconds separately. For [Muse Voice Transcribe](https://dev.meta.ai/docs/speech-to-text), round processed audio down to whole seconds before entering `audio_input_seconds`. For [Muse Realtime Voice](https://dev.meta.ai/docs/muse-realtime-voice), enter the full connected time in `session_seconds`, including silence. Estimate calls delegated to another model separately.
+
+### MiniMax
+
+`provider=minimax`
+
+Set `region=us` for US hosting. For MiniMax-M3 the 512,000-token threshold includes cached input. Set `service_tier=priority` for Priority processing. Web searches are charged separately per request. The international API and China plans have separate prices.
+
+### Morph
+
+`provider=morph`
+
+Keep `?prices=list` on the source URL. Omitting it returns OpenRouter channel prices. Enter uncached tokens and [cache hits](https://docs.morphllm.com/sdk/components/caching) separately. Automatic writes have no surcharge. On [eligible models](https://docs.morphllm.com/sdk/components/standby), either `batch=true` or `service_tier=standby` halves input, cached input and output rates. The discounts do not stack.
+
+For Morph transcription, pass the recording’s `usage.input_tokens` as `audio_input_tokens`. To estimate before a request, multiply seconds by 12.5 and round up for each recording. One minute is 750 audio tokens. The catalog checks both the per-minute and hourly prices against the speech guide’s token rate before replacing a directory price.
+
+### NanoGPT
+
+`provider=nano-gpt`
+
+Keep the full ID, including any `:thinking` suffix. On models with an off-peak schedule, set **Execution time (UTC)** or pass `at` to the estimate endpoint. The catalog uses the recurring windows for input, output and cache reads, so a sync during a discount also gives you the regular rate for peak hours. Each prompt-size threshold applies to the entire request once you exceed it. The catalog displays cache and long-context rates in USD per million tokens. The automatic selector has variable pricing. Capped and modality-dependent plans without a complete rate table stay unpriced.
+
+### NEAR AI Cloud
+
+`provider=nearai`
+
+Use the full model ID, including the organization. Enter [cached tokens](https://docs.near.ai/cloud/guides/prompt-caching) separately from uncached input. The [native price list](https://cloud-api.near.ai/v1/model/list?limit=1000) can specify different prices for long prompts within each service tier. If a tier has no published long-prompt rate, the estimate is unavailable. The catalog uses the [per-image price](https://docs.near.ai/cloud/guides/specialized-endpoints) for FLUX and skips audio-only rows without a verified billing unit.
+
+### Nebius Token Factory
+
+`provider=nebius`
+
+Use the full model ID. A `-fast` suffix can change the price. Subtract [cached tokens](https://docs.tokenfactory.nebius.com/cached-tokens) from the prompt count and enter them as `cache_read_tokens`. If you enter [reasoning tokens](https://dev.nebius.com/cookbook/opencode-nebius-token-factory) separately, subtract them from the reported output count. These prices apply to public endpoints. Dedicated endpoints use separate GPU rates.
+
+### Neuralwatt
+
+`provider=neuralwatt`
+
+Check the [metered energy charge](https://neuralwatt.com/pricing) on the request. The listed prices cap standard and Flex charges. Speed lanes can cost more. A [Flex alias](https://docs.neuralwatt.com/guides/flex-tier) already includes the discount.
+
+### OpenAI
+
+`provider=openai`
+
+Use the exact API ID in the [pricing table](https://developers.openai.com/api/docs/pricing). Specialized configurations such as `gpt-6.3-astra-healthcare` have their own rates and access requirements. The catalog pairs short and long prices within the same configuration and speed. It treats an explicit free moderation price as zero and leaves absent charges unpriced.
+
+### OpenInfer
+
+`provider=openinfer`
+
+Use the [full slug](https://console.openinfer.ai/docs/getting-started/overview), including `@oi/` where shown. Use `images` for `z-image`. The worker reads the public prices with a fixed GraphQL POST to `https://api.openinfer.ai/api/graphql`. It sends no prompts or API keys.
+
+### OVHcloud
+
+`provider=ovhcloud`
+
+The catalog uses the USD token price returned by the router. Where the provider lists a lowercase alias, the catalog accepts that spelling and looks up the published router ID. Enter transcription in `audio_input_seconds`, speech synthesis in `input_characters` and image generation in `images`. The unit prices for these operations come from the provider catalog. A zero in an unused router field does not establish a free rate.
+
+### Perplexity Agent
+
+`provider=perplexity-agent`
+
+Keep the entire model ID, such as `openai/gpt-6.3-astra`. Use the tier that served each step, including [batch steps](https://docs.perplexity.ai/docs/agent-api/batch#billing). `searches` counts standard Agent web searches. The estimate excludes Fast Search and other Agent tools. For [Decisions](https://docs.perplexity.ai/docs/getting-started/pricing#decisions-api-pricing), use the reported input token total, count completed grounding searches in `searches` and successful URL fetches in `tool_calls`.
+
+### Perplexity Orchestrator
+
+`provider=perplexity-orchestrator`
+
+Use the requested model ID and the tier that served the request. Enter reasoning separately from other output tokens. For Anthropic cache writes, specify `cache_ttl=5m` or `cache_ttl=1h`. An expired promotion without a replacement rate has no current estimate.
+
+For [Orchestrator images](https://docs.perplexity.ai/docs/orchestrator/image-generation), enter GPT Image and Nano Banana output in `image_output_tokens`. Enter Nano Banana reasoning separately in `reasoning_tokens`. Seedream charges per image. For [Seedance video](https://docs.perplexity.ai/docs/orchestrator/video-generation), enter `video_seconds` and choose `resolution=720p` or `resolution=1080p`.
+
+### Prime Inference
+
+`provider=prime`
+
+Use the exact [Models API ID](https://docs.primeintellect.ai/api-reference/inference-models), including suffixes such as `-free`. Both [hosted and gateway models](https://docs.primeintellect.ai/inference/overview#hosted-and-gateway-models) use Prime’s prices. For [reranking](https://docs.primeintellect.ai/api-reference/inference-rerank), use `usage.total_tokens` as `input_tokens`. For [transcription](https://docs.primeintellect.ai/api-reference/inference-transcriptions), use `usage.seconds` as `audio_input_seconds`.
+
+### SambaNova
+
+`provider=sambanova`
+
+Enter `usage.prompt_tokens_details.cached_tokens` as cache reads and subtract that count from the total prompt tokens to get uncached input. A cache miss costs the ordinary input rate. The zero write surcharge does not make those tokens free. The [SambaCloud pricing table](https://cloud.sambanova.ai/plans/pricing) shows the same charges per million tokens.
+
+### SubQ
+
+`provider=subq`
+
+The [pay-as-you-go table](https://subq.ai/pricing) supplies the promotion deadline. Set `at` to compare a quote on either side of it. Count Savant reasoning tokens once, either within output or separately. For Snap, enter text and image tokens separately. The pay-as-you-go table omits Savant image and web search charges.
+
+### Voyage AI
+
+`provider=voyage`
+
+Use the billed token count. For reranking, add the tokens in all documents and count the query once per document. For multimodal embeddings, count each image or video frame as at least 0.05 and at most 2 megapixels, then put their sum in `input_megapixels`. Use `batch=true` only for [Batch models](https://docs.voyageai.com/docs/batch-inference#model-availability). Estimates exclude free account credits and file storage.
+
+### Xiaomi MiMo
+
+`provider=xiaomi`
+
+Enter cache misses as `input_tokens` and hits as `cache_read_tokens`. Count each web search in `searches`. For transcription, supply `audio_input_seconds`. Check the effective dates before relying on a promotional speech synthesis rate. Estimates exclude Token Plan allowances.
+
+### Z.ai
+
+`provider=zai`
+
+Report cache hits as `cache_read_tokens` and new input as `input_tokens`. [Z.ai caches repeated input automatically](https://docs.z.ai/guides/capabilities/cache). Check the published storage terms before estimating token-hours. The pricing table does not quote a separate cache write. The `zhipuai` and coding plan listings have separate terms.

@@ -24,7 +24,7 @@ A provider can publish late, a directory can lag behind a provider and a failed 
 
 Each source has its own `checked_at` time. A model or provider page uses that provider’s check for a shared feed. A comparison uses the oldest check among the providers that contributed data from that feed. The full catalog and index use the oldest check across the feed. A single-model sync cannot advance the time for unchecked listings on the same provider.
 
-If one provider’s data fails validation, its last successful time stays in place and its source is marked stale. The catalog can still record changes for other providers that passed validation. When a feed reports a publication date, `published_on` tells you when the upstream data changed. A successful check today can confirm a price list published several days ago.
+If one provider’s data fails validation, its last successful time stays in place and its source is marked stale. The catalog can still record changes for other providers that passed validation. When a feed reports a publication date, `published_on` gives the date the publisher assigned to the feed. A successful check today can confirm a price list published several days ago.
 
 ### When a provider omits a price
 
@@ -32,7 +32,7 @@ If a provider omits a model or a price from an otherwise valid feed, the catalog
 
 The model page marks retained prices as stale. The listing’s `retained_prices` maps each affected source URL to its last verification time. Estimates that use those rates show a subtotal and a warning with no confirmed total. Other models and regions can still receive fresh prices. Repeated omissions do not restart the clock. On the first sync after the grace period, the catalog can use a directory price for the same ID.
 
-Set `CATALOG_PRICE_GRACE_HOURS` on the scheduler, workers and manual sync process to adjust the grace period. In Compose, set it in `.env` and restart Watch. Use `0` for immediate directory fallback.
+Set `CATALOG_PRICE_GRACE_HOURS` on the scheduler, workers and manual sync process to adjust the grace period. In Compose, set it in `.env` and restart Watch. Set it to `0` to skip retention. A directory can supply a fallback only if it has a compatible price for the same provider and model ID. Otherwise the price may be unknown.
 
 ## Follow changes
 
@@ -66,6 +66,6 @@ The collector validates a source snapshot before replacing the previous copy in 
 
 ## Decide whether to accept an update
 
-For an automated importer, set a maximum age appropriate to your workload. Check both `stale` and `checked_at`. For example, an old timestamp with `stale: false` can mean your saved index is out of date. If a source fails your policy, keep the last accepted revision and alert on its age.
+For an automated importer, set a maximum age appropriate to your workload. Check `stale` and `checked_at` on the source and `retained_prices` on the listing. A successful feed check can still omit a price. For example, an old timestamp with `stale: false` can mean your saved index is out of date. If a source fails your policy, keep the last accepted revision and alert on its age.
 
 Use [source matching](./sources.mdx#trace-one-listing) to identify which checks matter. A new check time alone does not require downloading every provider again. See [how updates are validated](./validation.mdx) and [how to sync a gateway](./gateway.mdx).

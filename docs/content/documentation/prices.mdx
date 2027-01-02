@@ -10,7 +10,7 @@ import Screenshot from "@theme/MDXComponents/Img";
 import rates from "./images/rates.png";
 import { CatalogLink } from "@site/src/server";
 
-The page URL keeps the selected pricing panel, route and rate options. When you share a link, provide the quantities and execution time separately. Those inputs stay in the form.
+Share the model URL to preserve the pricing panel, route and rate options. Send the quantities and execution time separately.
 
 ## Estimate a text request
 
@@ -82,7 +82,9 @@ Start with the unit shown under **Pricing** or **Additional rates**. For a video
 | Web search          | Use `searches` for searches or `grounded_prompts` for prompts that use search results. Enter only the quantity for the listed unit.                                                                                                                                                                         |
 | Maps search         | Use `maps_searches` or `maps_grounded_prompts` for the corresponding Maps charge.                                                                                                                                                                                                                           |
 
-For [FLUX.2 Klein on Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/#image-model-pricing), one megapixel (MP) is 1024 × 1024 pixels. Each request has a minimum of one output MP. When a rate includes `additional_unit_price`, `price` covers the first output MP and the additional rate applies to the fraction above it. Input MP have a separate rate and no minimum.
+#### Workers AI image estimates
+
+For [FLUX.2 Klein on Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/#image-model-pricing), one megapixel (MP) is 1024 × 1024 pixels. Each request has a minimum of one output MP. When a rate includes `additional_unit_price`, `price` covers the first output MP and the additional rate applies to the fraction above it. Input images have a separate per-MP rate with no minimum.
 
 For example, use `provider=cloudflare-workers-ai` and `upstream_id=@cf/black-forest-labs/flux-2-klein-9b` with `input_megapixels=0.5&megapixels=2.5&requests=2`. At $0.015 for the first output MP and $0.002 per additional or input MP, each request costs $0.019. The two requests cost $0.038 before any account credits.
 
@@ -91,11 +93,15 @@ For [Workers AI models billed by tile](https://developers.cloudflare.com/workers
 - On FLUX.1 Schnell, Lucid Origin and Phoenix 1.0, add the output tile charge and the step charge. With `output_tiles=4&diffusion_steps=4`, `@cf/black-forest-labs/flux-1-schnell` costs $0.0006336 at $0.0000528 per tile and $0.0001056 per step.
 - On FLUX.2 Dev, multiply each tile charge by the number of steps. For `@cf/black-forest-labs/flux-2-dev`, use `output_tiles=4&input_tiles=2&diffusion_steps=4`. At $0.00041 per output tile per step and $0.00021 per input tile per step, one request costs $0.00824.
 
+#### Audio and video inputs
+
 For [Nova-3 on Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/nova-3/), use `provider=cloudflare-workers-ai` and `upstream_id=@cf/deepgram/nova-3`. Set `audio_input_seconds` to the recording length and choose `websocket=false` for HTTP or `websocket=true` for a WebSocket stream. The estimate uses the [published usage rate](https://developers.cloudflare.com/workers-ai/platform/pricing/) before account credits and free allowances.
 
 For OpenAI’s [GPT-Transcribe](https://developers.openai.com/api/docs/models/gpt-transcribe), [GPT-Live-Transcribe](https://developers.openai.com/api/docs/models/gpt-live-transcribe), [GPT-Realtime-Whisper](https://developers.openai.com/api/docs/models/gpt-realtime-whisper) and [Whisper](https://developers.openai.com/api/docs/models/whisper-1), enter the audio duration in seconds. For example, `audio_input_seconds=90` uses 1.5 minutes. GPT-4o transcription models use token counts instead.
 
 Some NanoGPT models charge a different rate for the entire request when it contains video. Enter `video_input_tokens` separately from text tokens. On a later turn that retains the video, set `input_video=true` even if you send no new video tokens.
+
+#### Usage allowances
 
 When the tariff includes a daily or monthly allowance, open **Cache and usage** and enter the prior usage once for the whole period. For example, if 100 daily prompts are included and you already used 95, a further 10 prompts leave five to bill. Use `grounded_prompts_used` for prior daily web prompts or `searches_used` for prior monthly searches.
 
@@ -144,7 +150,7 @@ Select **Sources** below the prices to compare published base prices. The table 
 
 Select **Price history** to compare **Previous** and **New** rates in the same billing unit. When only the unit changes for a single fee, **Billing unit** shows both amounts with their units. Times show when the catalog observed a change. The **Change** column shows the percentage relative to the previous price. A move from zero has no percentage, and **Unpriced** means the catalog had no rate for that charge.
 
-A change of publisher shows the previous and new sources side by side. **Rates unchanged** means only the source changed. If a source confirms that reasoning tokens cost the same as output tokens, **Reasoning tokens** shows the new billing rule. **Unknown** means the earlier source gave no rate.
+Compare the previous and new sources side by side. **Rates unchanged** means the amounts stayed the same, even if the publisher or route changed. If a source confirms that reasoning tokens cost the same as output tokens, **Reasoning tokens** shows the new billing rule. **Unknown** means the earlier source gave no rate.
 
 For a route update, check the route name above the changed rates. A newly added route shows its first observed prices. A removed route shows its last observed prices. Changes to limits, capabilities or sources from the same refresh appear below the rates.
 

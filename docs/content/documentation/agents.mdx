@@ -26,7 +26,7 @@ Choose **Streamable HTTP** in your client and enter <ServerUrl path="/mcp" />. N
 | `list_changes`      | Optional `provider`, `upstream_id`, `q`, `kind`, time and cursor filters                                       |
 | `find_replacements` | The provider and upstream ID of a model you may need to migrate                                                |
 
-For a [model’s price history](./changes.mdx#read-a-models-price-history), call `list_changes` with `kind=price` and `include_price_sources=true`. Check the event’s `kinds` to distinguish a change in publisher from a change in price.
+For a [model’s price history](./changes.mdx#read-a-models-price-history), pass the listing’s `provider` and `upstream_id` to `list_changes`. Set `kind=price` and `include_price_sources=true` to include changes of source. Check `kinds` for `price` before reporting a rate change.
 
 The `catalog://providers` resource lists provider IDs. The `evaluate_model` prompt takes a provider and upstream ID. Clients can discover the service through the <CatalogLink path="/.well-known/ard.json">Agentic Resource Discovery manifest</CatalogLink>. The page links to it with `rel="ard"`. Its `displayName` is `AI Model Catalog` and its entry points to the <CatalogLink path="/mcp/server-card">MCP server card</CatalogLink>. The <CatalogLink path="/.well-known/ai-catalog.json">legacy address</CatalogLink> serves the same manifest.
 

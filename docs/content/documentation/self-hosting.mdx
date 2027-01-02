@@ -113,7 +113,7 @@ docker compose exec backend .venv/bin/python -m catalog schedule list --provider
 docker compose exec -T backend .venv/bin/python -m catalog schedule list --output json
 ```
 
-Use `--output table` to read the result or `--output json` to pipe it to another command. Both `sync` and `schedule` default to `--output none`, which leaves stdout empty. The existing `schedule` option `--json` still works. Use `docker compose exec -T` or `docker exec` without a TTY to keep diagnostics on stderr.
+Use `--output table` to read the result or `--output json` to pipe it to another command. Both `sync` and `schedule` default to `--output none`, which leaves stdout empty. `schedule` also accepts `--json`. Use `docker compose exec -T` or `docker exec` without a TTY to keep diagnostics on stderr.
 
 Times are in UTC. The result shows whether the last run completed, used partial data or failed. An inherited provider follows the directory. To give it a separate schedule, set its interval. Use minutes, hours or days from `1m` through `30d`. Repeat `--provider` to change several providers together.
 
@@ -137,13 +137,13 @@ docker compose exec backend .venv/bin/python -m catalog sync --provider cerebras
 docker compose exec backend .venv/bin/python -m catalog sync --all
 ```
 
-For a container named `ai-model-catalog-backend-1`, run this from any directory to see each source check and save the result.
+To save the result as JSON and see debug logs in the terminal, run this in the Compose project directory.
 
 ```bash
-docker exec ai-model-catalog-backend-1 /app/.venv/bin/python -m catalog sync --provider anthropic --log-level debug --output json > sync.json
+docker compose exec -T backend .venv/bin/python -m catalog sync --provider anthropic --log-level debug --output json > sync.json
 ```
 
-The result reports the total published listings, stale sources across the catalog and whether history was recorded. A nonzero exit means the command failed. If `history_available` is false, the catalog was published and the scheduler will retry the history write.
+The counts in `listings` and `stale_sources` cover the entire catalog. If `history_available` is `false`, the command exits with an error **after publishing the catalog**. Check the logs for `history.failed` and verify history after the next sync.
 
 A provider can supply several listings in a single response. A model sync applies only the selected listings and leaves the next full provider check in place. Manual checks include paused targets when you select them, including with `--all`. A manual check leaves a pause in effect. If another sync holds the lock, wait for it to finish before retrying.
 

@@ -21,10 +21,10 @@ If the provider already publishes the right price in a machine-readable feed, fi
 
 ## Choose a correction
 
-| Mode           | When it applies                                                                                                                                                         |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fill_missing` | The exact API listing has no supplied rates. Variable billing is already known, so this mode leaves it in place. Once the feed supplies rates, it takes priority again. |
-| `replace`      | The reviewed tariff replaces the complete default table for the review window. Include every applicable charge, override and multiplier.                                |
+| Mode           | When it applies                                                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `fill_missing` | Fill a gap on an API listing. A feed with rates or variable billing takes precedence.                                                    |
+| `replace`      | The reviewed tariff replaces the complete default table for the review window. Include every applicable charge, override and multiplier. |
 
 A correction cannot create a new model or attach an API tariff to a subscription. One model can have at most one active rule at a time.
 
@@ -39,7 +39,7 @@ INSERT INTO corrections
 VALUES (
   'cerebras', 'inkling-2-small', 'fill_missing',
   'https://api.cerebras.ai/public/v1/models',
-  DATE '2027-01-01', DATE '2027-01-30',
+  (now() AT TIME ZONE 'UTC')::date, (now() AT TIME ZONE 'UTC')::date + 29,
   'Use the reviewed public token prices if the feed omits the table.',
   jsonb_build_object(
     'currency', 'USD',
@@ -55,9 +55,9 @@ RETURNING id, provider, upstream_id, reviewed, expires, tariff;
 ROLLBACK;
 ```
 
-For an approved correction, verify the evidence, dates and full tariff first. Use `COMMIT` in place of `ROLLBACK` to publish the row. Record the returned ID for future reviews.
+For an approved correction, verify the evidence, dates and full tariff first. Use `COMMIT` in place of `ROLLBACK` to save the rule. Repeat the lookup to check whether the rule applies. Record the returned ID for future reviews.
 
-Use one public HTTPS source without credentials for the entire correction. Supply `tariff` in place of the former `prices` object. Leave per-rate source URLs out of the correction. Verify the rates and choose review dates for the actual change. UTC dates include the review day and exclude the expiry day. In this example January 29 is the last eligible day.
+Use one public HTTPS source without credentials for the entire correction. Put all charges in `tariff`. Leave per-rate source URLs out of the correction. Verify the rates and choose review dates for the actual change. UTC dates include the review day and exclude the expiry day. The example starts today and lasts 29 days.
 
 ## Verify the result
 

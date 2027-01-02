@@ -12,6 +12,7 @@ from catalog.services.publication import Publication
 from catalog.sources import openrouter
 from catalog.sources.documents import mistral
 from catalog.sources.registry import DEFAULT_SOURCES, SourceRegistry
+from catalog.sources.selection import Selection
 from tests.notice_fixtures import MISTRAL
 from tests.rate_fixtures import PRICES, SKUS
 from tests.test_estimates import quote
@@ -30,7 +31,9 @@ MODEL_INDEX = MISTRAL + VECTORS
 def load(prices: str = PRICES, videos: object = SKUS) -> Catalog:
     registry = SourceRegistry(
         providers=(mistral.feed, openrouter.feed),
-        supplements=DEFAULT_SOURCES.supplements,
+        supplements=DEFAULT_SOURCES.selected(
+            Selection(providers=frozenset({"mistral", "openrouter"}))
+        ).supplements,
     )
     catalog = read(
         registry,

@@ -11,7 +11,7 @@ from ..schemas.snapshots import (
     ReferenceBook,
     Snapshot,
 )
-from ..sources.registry import SourceRegistry
+from ..sources.registry import SourceRegistry, source_origin
 from .evidence import compare, richer
 from .tariffs import token_prices
 
@@ -164,15 +164,20 @@ def fill_tariffs(
             if (
                 row.provider != feed.provider
                 or row.access != "api"
-                or row.has_rates
                 or row.pricing_status == "variable"
-                or row.tariff
-                or row.prices
                 or row.routes
             ):
                 continue
             key = row.upstream_id if keys is None else keys.get(row.upstream_id)
             if key is None or key not in sheet.tariffs:
+                continue
+            # A dedicated price sheet may supersede a directory fallback only
+            # when the provider's inventory independently verifies this ID.
+            if (row.has_rates or row.tariff or row.prices) and not (
+                feed.prefer_over_directory
+                and source_origin(row.source, row.provider) == "official"
+                and source_origin(row.price_source, row.provider) == "third_party"
+            ):
                 continue
             # The price depends on both the inventory's alias and the rate
             # sheet. A stale inventory must invalidate the estimate too.

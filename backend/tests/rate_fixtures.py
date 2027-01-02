@@ -428,3 +428,14 @@ MORPH = """{"data": [
     "output_modalities": [{"type": "transcription"}]
   }
 ]}"""
+
+MORPH_SPEECH = r"""
+## Usage and billing
+
+Audio bills as input tokens at 12.5 tokens per second of audio, rounded up: 45,000 per audio hour, metered every 80 ms with no minimum. Output tokens are free.
+
+| Model | Per 1M input tokens | Per audio hour | Per audio minute |
+| :- | :- | :- | :- |
+| `morph-transcribe` | \$4.00 | \$0.18 | \$0.003 |
+| `morph-transcribe-live` | \$4.40 | \$0.198 | \$0.0033 |
+"""

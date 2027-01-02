@@ -62,13 +62,25 @@ def charges(modality: Object, allowed: set[str]) -> dict[str, Decimal]:
     return amounts
 
 
-def model(row: Object) -> Offering | None:
+def model(row: Object) -> Offering:
     key = text(row["id"])
     inputs = indexed(row["input_modalities"])
     outputs = indexed(row["output_modalities"])
+    name = text(row["name"]).removeprefix("Morph: ")
     if inputs.keys() == {"audio"} and outputs.keys() == {"transcription"}:
-        # The reported amounts are per second but labelled per token.
-        return None
+        # Verify the ID here. The list labels per-second charges as tokens,
+        # so only the separately checked speech sheet can set direct rates.
+        return listing(
+            "morph",
+            "Morph",
+            URL,
+            key,
+            [],
+            name=name,
+            kind="transcription",
+            inputs=["audio"],
+            outputs=["text"],
+        )
     if inputs.keys() - {"text", "image", "video"} or any(
         item.get("pricing") for name, item in inputs.items() if name != "text"
     ):
@@ -105,7 +117,7 @@ def model(row: Object) -> Offering | None:
         URL,
         key,
         tokens(prices["prompt"], completion, cache),
-        name=text(row["name"]).removeprefix("Morph: "),
+        name=name,
         kind=kind,
         inputs=list(inputs),
         outputs=[output],
@@ -123,9 +135,9 @@ def parse(body: bytes) -> list[Offering]:
         ready = row.get("is_ready", True)
         if row["schema_version"] != "2.4" or not isinstance(ready, bool):
             raise ValueError("Unrecognized Morph model schema")
-        if ready and (item := model(row)):
-            result.append(item)
+        if ready:
+            result.append(model(row))
     return result
 
 
-feed = ProviderFeed("morph", "Morph list prices", URL, parse)
+feed = ProviderFeed("morph", "Morph list prices", URL, parse, revision=2)

@@ -15,7 +15,14 @@ URL = "https://www.morphllm.com/api/models/json?prices=list"
 
 def test_morph_uses_exact_direct_ids_and_scaled_token_charges() -> None:
     models = {m.upstream_id: m for m in parse("morph", MORPH)}
-    assert set(models) == {"morph-v3-fast", "morph-glm53-744b", "reflex"}
+    assert set(models) == {
+        "morph-v3-fast",
+        "morph-glm53-744b",
+        "reflex",
+        "morph-transcribe",
+    }
+    assert models["morph-transcribe"].tariff is None
+    assert models["morph-transcribe"].price_source is None
     assert source_origin(URL, "morph") == "official"
     assert source_origin(URL, "openrouter") is None
     assert source_origin(URL.split("?")[0], "morph") is None
@@ -45,7 +52,8 @@ def test_morph_preserves_fractional_list_prices_and_skips_unready_models() -> No
     body = MORPH.replace("0.00000168", "0.000000141953125").replace(
         '"id": "reflex"', '"id": "reflex", "is_ready": false'
     )
-    chat, apply = parse("morph", body)
+    chat, apply, speech = parse("morph", body)
+    assert speech.model_type == "transcription"
     assert chat.prices and chat.prices.input == Decimal("0.141953125")
     assert apply.context is None and apply.output_limit is None
     assert quote(chat, input_tokens=1000, batch=True).total == Decimal(

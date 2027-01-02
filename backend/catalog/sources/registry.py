@@ -29,6 +29,7 @@ from .documents import (
     minimax,
     mistral,
     mistral_prices,
+    morph_speech,
     openai as openai_prices,
     orchestrator,
     perplexity,
@@ -167,7 +168,7 @@ DEFAULT_SOURCES = SourceRegistry(
         zai.feed,
     ),
     directories=(models_dev.fetch,),
-    supplements=(mistral_prices.feed, openrouter_video.feed),
+    supplements=(mistral_prices.feed, morph_speech.feed, openrouter_video.feed),
     comparisons=(litellm.feed, genai_prices.feed, llm_prices.feed, *portkey.feeds),
     regions=bedrock.feeds,
     notices=(

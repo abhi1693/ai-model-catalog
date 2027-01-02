@@ -111,6 +111,7 @@ class RateFeed:
     name: str
     url: str
     parse: Callable[[bytes], dict[str, Tariff]]
+    prefer_over_directory: bool = False
 
     async def fetch(self, client: httpx.AsyncClient) -> tuple[Source, RateSheet | None]:
         def parse(body: bytes) -> RateSheet:

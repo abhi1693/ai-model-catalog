@@ -62,6 +62,16 @@ export function rateLabel(rate: BaseRate, field: string = rate.direction) {
   return label(rate.modality) + " " + charge;
 }
 
+export function steppedPrice(rate: BaseRate) {
+  if (rate.additional_unit_price == null) return;
+  return (
+    price(rate.price) +
+    " per first output megapixel and " +
+    price(rate.additional_unit_price) +
+    " per additional output megapixel"
+  );
+}
+
 export function missingRates(model: Offering) {
   if (model.pricing_status === "variable")
     return "Pricing depends on which models handle the request.";
@@ -107,8 +117,12 @@ export function describe(model: Offering) {
     );
   else if (model.tariff?.rates?.length) {
     const rates = model.tariff.rates;
-    const sameUnit = new Set(rates.map(rateUnit)).size === 1;
+    const sameUnit =
+      rates.every((rate) => rate.additional_unit_price == null) &&
+      new Set(rates.map(rateUnit)).size === 1;
     const fees = rates.map((rate) => {
+      const stepped = steppedPrice(rate);
+      if (stepped) return stepped;
       const amount = (rate.require_match ? "From " : "") + price(rate.price);
       const charge =
         rate.modality === "request" ? "" : " " + rateLabel(rate).toLowerCase();

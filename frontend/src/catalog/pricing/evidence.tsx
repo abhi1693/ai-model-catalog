@@ -31,6 +31,7 @@ import {
   price,
   rateLabel,
   rateUnit,
+  steppedPrice,
 } from "../format";
 import { ruleLabel, weeklySchedule } from "./condition-labels";
 import { charges } from "../rules";
@@ -78,7 +79,7 @@ function SourceLink({
           {rate.direction === "request" && rate.modality !== "request"
             ? label(rate.modality)
             : rateLabel(rate)}{" "}
-          · {price(rate.price)} per {rateUnit(rate)}
+          · {steppedPrice(rate) ?? price(rate.price) + " per " + rateUnit(rate)}
         </span>
       ))}
     </div>
@@ -144,7 +145,15 @@ export function RateNotes({
       : []),
     ...rates.flatMap((r) => [
       ...(r.minimum
-        ? [label(r.modality) + " minimum " + r.minimum + " " + minimumUnit(r)]
+        ? [
+            r.unit === "megapixel"
+              ? `Minimum ${r.minimum} ${r.direction} ${minimumUnit(r)} per request`
+              : label(r.modality) +
+                " minimum " +
+                r.minimum +
+                " " +
+                minimumUnit(r),
+          ]
         : []),
       ...(r.require_match
         ? ["Select a " + r.modality + " variant to confirm the rate"]

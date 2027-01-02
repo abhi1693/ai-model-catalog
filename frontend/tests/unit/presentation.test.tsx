@@ -788,3 +788,37 @@ void test("capabilities without dedicated artwork keep a decorative icon", () =>
   assert.match(markup, /aria-hidden="true"/);
   assert.notEqual(markup, render(<CapabilityIcon name="vision" />));
 });
+
+void test("the first output megapixel and later megapixels have distinct rates everywhere", () => {
+  const row = model({
+    model_type: "image",
+    has_rates: true,
+    tariff: {
+      rates: [
+        rate({
+          modality: "image",
+          direction: "output",
+          unit: "megapixel",
+          price: "0.015",
+          quantity: 1,
+          minimum: "1",
+          additional_unit_price: "0.002",
+        }),
+      ],
+    },
+  });
+  const table = render(<ModelPricing model={row} compact={false} />);
+  assert.match(table, /First output MP/);
+  assert.match(table, /Additional output MP/);
+  assert.match(
+    render(<RateNotes model={row} compact={false} />),
+    /Minimum 1 output megapixel per request/,
+  );
+  const cell = render(<RateCell model={row} direction="output" />);
+  for (const value of [cell, describe(row), modelText(site, row)]) {
+    assert.match(value, /first (?:output )?megapixel/i);
+    assert.match(value, /additional (?:output )?megapixel/i);
+    assert.match(value, /\$0\.015/);
+    assert.match(value, /\$0\.002/);
+  }
+});

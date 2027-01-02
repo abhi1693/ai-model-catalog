@@ -215,6 +215,8 @@ def test_public_snapshots_and_provider_isolation(
             ],
             "together": ["lab/Case-Sensitive"],
             "cloudflare-workers-ai": [
+                "@cf/black-forest-labs/flux-2-klein-4b",
+                "@cf/black-forest-labs/flux-2-klein-9b",
                 "@cf/lab/Pro",
                 "@cf/lab/embed",
                 "@cf/lab/speak",

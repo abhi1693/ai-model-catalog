@@ -148,3 +148,27 @@ WORKERS = (
         "$0.0052 per audio minute, $0.0092 per audio minute (websocket)",
     )
 )
+
+
+def image_card(model: str) -> str:
+    return worker_card("Text-to-Image", model, "See pricing").replace(
+        "Unit Pricing", "More information"
+    )
+
+
+KLEIN_4 = "@cf/black-forest-labs/flux-2-klein-4b"
+KLEIN_9 = "@cf/black-forest-labs/flux-2-klein-9b"
+KLEIN_CARDS = image_card(KLEIN_4) + image_card(KLEIN_9)
+WORKERS_IMAGES = f"""{KLEIN_CARDS}
+---
+
+## Image model pricing
+
+| Model | Price in Tokens | Price in Neurons |
+| --- | --- | --- |
+| @cf/lab/tiles | $0.25 per step | 5 neurons per step |
+| {KLEIN_4} | $0.001146 per first MP (1024x1024) <br> $0.001146 per subsequent MP <br> $0.000236 per input image MP | other units |
+| {KLEIN_9} | $0.015 per first MP (1024x1024) <br> $0.002 per subsequent MP <br> $0.002 per input image MP | other units |
+
+For `{KLEIN_4}` and `{KLEIN_9}`, output has a 1 MP minimum. Output above 1 MP and input images are billed proportionally per MP.
+"""

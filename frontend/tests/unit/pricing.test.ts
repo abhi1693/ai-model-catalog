@@ -517,3 +517,17 @@ void test("the calculator and rate table order resolutions by size without rewri
     ["up to 720", "up to 1080p", "up to 4K"],
   );
 });
+
+void test("text-to-image quotes start with one output and no optional input image", () => {
+  const input = rate({
+    modality: "image",
+    unit: "megapixel",
+    quantity: 1,
+    direction: "input",
+  });
+  const output = rate({ ...input, direction: "output", minimum: "1" });
+  const { defaults } = usageFields([
+    model({ tariff: { rates: [input, output] } }),
+  ]);
+  assert.deepEqual(defaults, { requests: 1, megapixels: 1 });
+});

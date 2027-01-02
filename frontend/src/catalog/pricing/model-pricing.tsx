@@ -126,6 +126,11 @@ function TextPricing({ rates, input }: { rates: Prices; input?: Rate }) {
 
 function rateFees(rate: Rate) {
   const fees = new Map<string, string>();
+  if (rate.additional_unit_price != null) {
+    fees.set("First output MP", price(rate.price));
+    fees.set("Additional output MP", price(rate.additional_unit_price));
+    return fees;
+  }
   fees.set(
     label(rate.direction),
     (rate.require_match ? "From " : "") + price(rate.price),
@@ -217,7 +222,7 @@ function MediaPricing({
     const unit = rateUnit(rate);
     groups.set(unit, [...(groups.get(unit) ?? []), rate]);
     return Array.from(rateFees(rate), ([name, value]) => ({
-      name: rateLabel(rate, name),
+      name: rate.additional_unit_price == null ? rateLabel(rate, name) : name,
       value,
     }));
   });

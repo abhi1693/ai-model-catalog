@@ -451,3 +451,28 @@ test("separate image and search prices leave chat token charges unresolved", asy
     page.getByRole("region", { name: "Cost breakdown" }),
   ).toContainText("$0.04");
 });
+
+test("image estimates split the minimum and extra output for each request", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(
+    "/models/cloudflare-workers-ai/%40cf/black-forest-labs/flux-2-klein-9b?panel=estimate",
+  );
+  const table = page.getByRole("table", { name: "Pricing", exact: true });
+  await expect(table).toContainText("First output MP");
+  await expect(table).toContainText("Additional output MP");
+  const form = page.getByRole("form", { name: "Usage per request" });
+  await form.getByLabel("Input megapixels").fill("0.5");
+  await form.getByLabel("Output megapixels", { exact: true }).fill("2.5");
+  await form.getByLabel("Requests", { exact: true }).fill("2");
+  await form.getByRole("button", { name: "Calculate" }).click();
+  const result = page.getByRole("region", { name: "Cost breakdown" });
+  await expect(result).toContainText("$0.038");
+  await expect(result).toContainText("First megapixel");
+  await expect(result).toContainText("Additional megapixels");
+  await expect(result).toContainText("Input megapixels");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});

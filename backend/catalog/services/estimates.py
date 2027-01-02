@@ -154,6 +154,21 @@ def component_price(component: str, rate: Rate, work: Workload) -> Decimal | Non
     return rate.price
 
 
+def billable_parts(
+    component: str, units: Decimal, price: Decimal, rate: Rate, requests: int
+) -> list[tuple[str, Decimal, Decimal]]:
+    """Split the per-request minimum from the proportional remainder."""
+    if rate.additional_unit_price is None:
+        return [(component, units, price)]
+    first = Decimal(requests)
+    parts = [("first_megapixel", first, price)]
+    if units > first:
+        parts.append(
+            ("additional_megapixels", units - first, rate.additional_unit_price)
+        )
+    return parts
+
+
 def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate:
     instant = (work.at or datetime.now(UTC)).astimezone(UTC)
     retirement = model.retirement
@@ -254,6 +269,9 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     by_key: dict[tuple[str, str, str], Rate] = {
         (r.modality, r.direction, r.unit): r for r in rates
     }
+    image = by_key.get(("image", "output", "megapixel"))
+    if image and image.minimum and not work.megapixels:
+        warnings.append("Provide the output megapixels per request.")
     # Token-metered video may also be retained in a later turn without new tokens.
     if ("video", "input", "token") in by_key:
         attrs["input_video"] = bool(work.video_input_tokens or work.input_video)
@@ -330,15 +348,18 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
             units = max(Decimal(0), units - max(0, allowance - prior))
         quantity = rate.quantity * {"minute": 60, "hour": 3600}.get(rate.unit, 1)
         source = rate.source or model.price_source or model.source
-        lines.append(
+        lines.extend(
             Charge(
-                component=component,
+                component=part,
                 unit="token-hour" if component == "storage_token_hours" else unit,
-                units=units,
+                units=count,
                 quantity=quantity,
-                price=price,
-                cost=units * price / quantity,
+                price=amount,
+                cost=count * amount / quantity,
                 source=source,
+            )
+            for part, count, amount in billable_parts(
+                component, units, price, rate, work.requests
             )
         )
     for key, default in [

@@ -5,8 +5,18 @@ from decimal import Decimal
 import httpx
 import pytest
 
+from catalog.schemas.pricing import Tariff
+from catalog.services.change_details import rate_changes
+from catalog.services.history import state
 from catalog.sources.registry import DEFAULT_SOURCES, source_origin
-from tests.rate_fixtures import WORKERS, worker_card
+from tests.rate_fixtures import (
+    KLEIN_4,
+    KLEIN_9,
+    WORKERS,
+    WORKERS_IMAGES,
+    image_card,
+    worker_card,
+)
 from tests.test_documents import parse
 from tests.test_estimates import quote
 
@@ -148,3 +158,91 @@ async def test_incomplete_workers_feed_retains_previous_prices_and_check_time() 
             stale, retained = await feed.fetch(client)
             assert stale.stale and stale.checked_at == fresh.checked_at
             assert retained == records
+
+
+def test_workers_image_minimum_and_increment_are_per_request() -> None:
+    *_, small, large = parse(PROVIDER, WORKERS + WORKERS_IMAGES)
+    assert [small.upstream_id, large.upstream_id] == [KLEIN_4, KLEIN_9]
+    assert small.model_type == "image" and small.price_source == URL
+    assert quote(small, megapixels=0.25, requests=2).total == Decimal("0.002292")
+    assert quote(small, megapixels=2.5, input_megapixels=0.5).total == Decimal(
+        "0.002983"
+    )
+    assert quote(large, megapixels=0.5).total == Decimal("0.015")
+    assert quote(large, megapixels=1).total == Decimal("0.015")
+    assert quote(large, input_megapixels=3).total is None
+    result = quote(large, megapixels=2.5, input_megapixels=0.5, requests=2)
+    assert result.total == Decimal("0.038")
+    assert {line.component: (line.units, line.price) for line in result.lines} == {
+        "first_megapixel": (Decimal(2), Decimal("0.015")),
+        "additional_megapixels": (Decimal(3), Decimal("0.002")),
+        "input_megapixels": (Decimal(1), Decimal("0.002")),
+    }
+    assert all(line.source == URL for line in result.lines)
+
+
+def test_workers_table_never_revives_a_model_missing_from_the_inventory() -> None:
+    models = parse(PROVIDER, WORKERS + WORKERS_IMAGES.replace(image_card(KLEIN_9), ""))
+    assert len(models) == 5 and models[-1].upstream_id == KLEIN_4
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("$0.015", "$-0.015"),
+        ("| " + KLEIN_9, "| @cf/lab/renamed"),
+        ("| " + KLEIN_9, "| " + KLEIN_4),
+        ("Price in Tokens", "Price in Credits"),
+        ("1 MP minimum", "2 MP minimum"),
+        ("1 MP minimum", "11 MP minimum"),
+        (image_card(KLEIN_4), image_card(KLEIN_4) * 2),
+        ("per subsequent MP", "per step"),
+        ("input images are billed proportionally", "input images are rounded"),
+    ],
+)
+def test_workers_rejects_changed_image_units_or_minimums(old: str, new: str) -> None:
+    with pytest.raises(ValueError):
+        parse(PROVIDER, WORKERS + WORKERS_IMAGES.replace(old, new))
+
+
+def test_first_and_additional_image_prices_have_distinct_history() -> None:
+    cards = WORKERS + WORKERS_IMAGES
+    old = parse(PROVIDER, cards)[-1]
+    new = parse(PROVIDER, cards.replace("$0.002 per subsequent", "$0 per subsequent"))[
+        -1
+    ]
+    assert quote(new, megapixels=5).total == Decimal("0.015")
+    (change,) = rate_changes(state(old), state(new), "price")
+    assert (change.label, change.before, change.after, change.unit) == (
+        "Image output",
+        "$0.002",
+        "$0.00",
+        "per additional megapixel",
+    )
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        {"direction": "input"},
+        {"unit": "token"},
+        {"minimum": 2},
+        {"quantity": 10},
+        {"included_daily": 1},
+        {"overrides": [{"when": {"batch": {"equals": True}}, "price": 1}]},
+    ],
+)
+def test_incremental_image_pricing_rejects_unsupported_charges(
+    field: dict[str, object],
+) -> None:
+    rate = {
+        "direction": "output",
+        "modality": "image",
+        "unit": "megapixel",
+        "quantity": 1,
+        "price": "0.015",
+        "additional_unit_price": "0.002",
+        "minimum": 1,
+    }
+    with pytest.raises(ValueError, match="additional unit"):
+        Tariff.model_validate({"rates": [{**rate, **field}]})

@@ -71,6 +71,8 @@ export const BaseRateUnit = {
  * USD per stated quantity. Modalities may differ between input and output.
  */
 export interface BaseRate {
+  /** When present, price covers the first output megapixel per request. Each additional megapixel is billed proportionally at this USD rate. */
+  additional_unit_price?: string | null;
   direction: BaseRateDirection;
   modality: BaseRateModality;
   price: string;
@@ -292,6 +294,8 @@ export const RateUnit = {
  * Base rate with cache costs and ordered conditional changes.
  */
 export interface Rate {
+  /** When present, price covers the first output megapixel per request. Each additional megapixel is billed proportionally at this USD rate. */
+  additional_unit_price?: string | null;
   cache?: CacheCost | null;
   direction: RateDirection;
   included_daily?: number | null;

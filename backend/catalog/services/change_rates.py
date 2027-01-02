@@ -158,6 +158,11 @@ def amounts(table: Tariff | None) -> Amounts:
         unit = unit_label(rate)
         prefix, charge = charge_name(rate)
         billing_terms(result, rate, charge)
+        if rate.additional_unit_price is not None:
+            unit = "per first megapixel"
+            result[charge, "per additional megapixel"] = money(
+                rate.additional_unit_price
+            )
         components: list[Rate | RateOverride] = [rate, *rate.overrides]
         for item in components:
             if isinstance(item, Rate):

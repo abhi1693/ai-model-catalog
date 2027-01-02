@@ -239,6 +239,14 @@ class BaseRate(Record):
     unit: Unit = "token"
     quantity: PositiveInt
     price: Amount
+    additional_unit_price: Amount | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description=(
+            "When present, price covers the first output megapixel per request. "
+            "Each additional megapixel is billed proportionally at this USD rate."
+        ),
+    )
     require_match: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
@@ -294,6 +302,22 @@ class Tariff(Record):
             self.rates
         ):
             raise ValueError("Duplicate charge")
+        for rate in self.rates:
+            if rate.additional_unit_price is not None and (
+                (rate.modality, rate.direction, rate.unit)
+                != ("image", "output", "megapixel")
+                or rate.quantity != 1
+                or rate.minimum != 1
+                or rate.require_match
+                or rate.overrides
+                or rate.multipliers
+                or self.multipliers
+                or rate.included_daily is not None
+                or rate.included_monthly is not None
+                or rate.cache is not None
+                or rate.reasoning is not None
+            ):
+                raise ValueError("Unsupported additional unit price")
         if (
             self.effective_from
             and self.effective_until

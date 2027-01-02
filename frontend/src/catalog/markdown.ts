@@ -25,6 +25,7 @@ import {
   modelPath,
   rateLabel,
   rateUnit,
+  steppedPrice,
 } from "./format";
 import { docsUrl } from "./site";
 
@@ -185,9 +186,7 @@ function tariffText(tariff: Tariff, full: boolean, summary: boolean) {
       "- " +
         rateLabel(rate) +
         " · " +
-        inline(charges(rate)) +
-        " per " +
-        rateUnit(rate) +
+        inline(steppedPrice(rate) ?? charges(rate) + " per " + rateUnit(rate)) +
         (rate.require_match ? " · Variant required" : "") +
         (rate.source ? " · [Rate source](" + rate.source + ")" : ""),
     );

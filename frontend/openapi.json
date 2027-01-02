@@ -5,6 +5,18 @@
         "additionalProperties": false,
         "description": "USD per stated quantity. Modalities may differ between input and output.",
         "properties": {
+          "additional_unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When present, price covers the first output megapixel per request. Each additional megapixel is billed proportionally at this USD rate.",
+            "title": "Additional Unit Price"
+          },
           "direction": {
             "enum": [
               "input",
@@ -2738,6 +2750,18 @@
         "additionalProperties": false,
         "description": "Base rate with cache costs and ordered conditional changes.",
         "properties": {
+          "additional_unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When present, price covers the first output megapixel per request. Each additional megapixel is billed proportionally at this USD rate.",
+            "title": "Additional Unit Price"
+          },
           "cache": {
             "anyOf": [
               {

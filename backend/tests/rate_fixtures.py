@@ -63,3 +63,54 @@ LYRIA_SHARED = """## Lyria 3 {#lyria-3}
 <tr><td>Other feature</td><td>Free</td><td>$9 per song</td></tr>
 </table>
 """
+
+GROK_TEXT = """# Pricing
+All prices are in USD.
+
+### Text API Pricing
+
+| Model | Context | Input / 1M tokens | Cached input / 1M tokens | Output / 1M tokens |
+| --- | --- | --- | --- | --- |
+| grok-a (< 200k prompt tokens) | 500k | $2 | $0.50 | $6 |
+| grok-b (Beta) (≥ 256k prompt tokens) | 1M | $2 (list price $4) | $0.2 (list price $0.4) | $6 (list price $12) |
+| grok-a (≥ 200k prompt tokens) | 500k | $4 | $1 | $12 |
+| grok-b (Beta) (< 256k prompt tokens) | 1M | $1 (list price $2) | $0.1 (list price $0.2) | $3 (list price $6) |
+
+Requests reaching the threshold use higher rates for all tokens in the request.
+
+*Example Beta (`grok-b`): Promotional pricing: 50% off list price during the beta; discounted rates shown.*
+
+### Tool invocation costs
+
+| Tool | Tool Name | Description | Cost / 1k Calls |
+| --- | --- | --- | --- |
+| Web Search | `web_search` | Browse the web | $5 |
+| X Search | `x_search` | Search posts | $5 / 1k posts |
+
+## Batch API pricing
+
+**20% off standard rates**
+
+- grok-a
+
+## Priority processing pricing
+
+| | Standard | Priority |
+| --- | --- | --- |
+| Token pricing | Standard rates | **2x** standard rates |
+
+## Other Fast pricing
+| Prompt tokens | Input | Cached input | Output |
+| --- | --- | --- | --- |
+| ≥ 200k | $6.00 / 1M | $1.50 / 1M | $18.00 / 1M |
+
+## US regional endpoint pricing
+
+| | Global endpoint | US regional endpoint |
+| --- | --- | --- |
+| Token pricing | Standard rates | **1.1x** standard rates |
+| Models | All models available to your team | Currently `grok-a` only |
+"""
+
+GROK_STT = "| Speech to Text | $0.10 / hr (REST), $0.20 / hr (Streaming) |\n"
+GROK = GROK_TEXT + VOICE + GROK_STT

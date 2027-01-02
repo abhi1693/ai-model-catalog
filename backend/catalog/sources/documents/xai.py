@@ -1,13 +1,14 @@
-"""Grok Voice separates metered session time from client text inputs."""
+"""Grok API prices for text, transcription and voice sessions."""
 
 import re
 from decimal import Decimal
 
 from ...schemas.catalog import Offering
-from ...schemas.pricing import Rate
+from ...schemas.pricing import Rate, RateOverride
 from ..feeds import ProviderFeed
 from ..listings import listing
-from .tables import tables
+from .tables import tables, usd
+from .xai_text import text_models
 
 URL = "https://docs.grok.com/developers/pricing.md"
 CHARGES = re.compile(
@@ -15,12 +16,48 @@ CHARGES = re.compile(
 )
 
 
+def transcription(cost: str) -> Offering:
+    # https://docs.grok.com/developers/model-capabilities/audio/speech-to-text
+    match = re.fullmatch(
+        r"(\$[\d.]+) / hr \(REST\), (\$[\d.]+) / hr \(Streaming\)", cost
+    )
+    if not match:
+        raise ValueError("Unknown Grok transcription price")
+    rate = Rate(
+        modality="audio",
+        direction="input",
+        unit="hour",
+        quantity=1,
+        price=usd(match[1]),
+        overrides=[
+            RateOverride(when={"streaming": {"equals": True}}, price=usd(match[2]))
+        ],
+    )
+    return listing(
+        "xai",
+        "xAI",
+        URL,
+        "grok-voice-transcribe-2.0",
+        [rate],
+        kind="transcription",
+        inputs=["audio"],
+        outputs=["text"],
+    )
+
+
 def parse(body: bytes) -> list[Offering]:
     result = []
-    for heading, header, rows in tables(body.decode()):
+    text = body.decode()
+    for heading, header, rows in tables(text):
+        if heading == "Text API Pricing":
+            result.extend(text_models(text, URL, header, rows))
+            continue
         if heading != "Voice Pricing" or header != ["Mode", "Cost"]:
             continue
         for mode, cost in rows:
+            if mode == "Speech to Text":
+                result.append(transcription(cost))
+                continue
             key = re.fullmatch(r"Speech to Speech \(([a-z0-9.-]+)\)", mode)
             if not key:
                 continue
@@ -55,7 +92,9 @@ def parse(body: bytes) -> list[Offering]:
                     outputs=["audio"],
                 )
             )
+    if not {"chat", "realtime", "transcription"} <= {m.model_type for m in result}:
+        raise ValueError("Incomplete Grok pricing document")
     return result
 
 
-feed = ProviderFeed("xai", "xAI voice pricing", URL, parse, pricing_only=True)
+feed = ProviderFeed("xai", "xAI pricing", URL, parse, pricing_only=True, revision=2)

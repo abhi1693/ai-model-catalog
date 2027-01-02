@@ -117,6 +117,16 @@ def update_sources(
         for url in evidence(model):
             owners[url].add(model.provider)
     updated.provider_checks.update(prior.provider_checks)
+    # Listings refer to feed URLs. A new label for the same official feed
+    # must not leave a second, older freshness record on a scoped refresh.
+    labels = {feed.url: feed.name for feed in registry.official_feeds}
+    for old in prior.sources:
+        current = labels.get(old.url)
+        if current and old.name != current and old.name not in labels.values():
+            sources.pop(old.name)
+            sources.setdefault(current, old.model_copy(update={"name": current}))
+            if checks := updated.provider_checks.pop(old.name, None):
+                updated.provider_checks.setdefault(current, checks)
     for source in [*fresh.sources, *updated.sources]:
         name = source.name
         original = sources.get(name)
@@ -133,7 +143,7 @@ def update_sources(
             and name not in references
             and (unchanged := untouched.get(source.url))
         ):
-            existing = prior.provider_checks.get(name, {})
+            existing = updated.provider_checks.get(name, {})
             receipts = {}
             for owner in owners[source.url]:
                 previous = existing.get(owner, (original.checked_at, original.stale))

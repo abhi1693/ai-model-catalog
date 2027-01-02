@@ -16,7 +16,7 @@ from catalog.sources import openrouter
 from catalog.sources.documents import gemini, mistral
 from catalog.sources.listings import listing
 from catalog.sources.registry import SourceRegistry
-from tests.rate_fixtures import LYRIA_SHARED, VOICE
+from tests.rate_fixtures import GROK, LYRIA_SHARED
 from tests.test_documents import parse
 from tests.test_estimates import quote
 from tests.test_sources import read
@@ -242,7 +242,7 @@ def test_flat_voice_session_covers_both_directions_without_duplicate_audio_charg
 ):
     from catalog.schemas.pricing import Rate
 
-    (grok,) = parse("xai", VOICE)
+    _, _, grok, _ = parse("xai", GROK)
     (translation,) = parse("openai", TRANSLATE)
     for item in (grok, translation):
         old = listing(
@@ -297,9 +297,10 @@ def test_no_directory_charge_leaks_onto_a_routed_listing() -> None:
 def test_no_session_price_inferred_from_unrelated_or_contradictory_voice_tables() -> (
     None
 ):
-    assert not parse("xai", VOICE.replace("Voice Pricing", "Other Pricing"))
+    with pytest.raises(ValueError, match="Incomplete Grok"):
+        parse("xai", GROK.replace("Voice Pricing", "Other Pricing"))
     with pytest.raises(ValueError, match="voice session"):
-        parse("xai", VOICE.replace("4.80", "5.80"))
+        parse("xai", GROK.replace("4.80", "5.80"))
     assert not parse("gemini", LYRIA.split("<table>")[0])
 
 

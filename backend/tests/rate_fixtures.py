@@ -304,3 +304,42 @@ Peak is 01:00–04:00 and 06:00–10:00 UTC Monday through Friday (excluding Chi
 | other_tool | Example | $0.40 / request |
 | **web\_search** | Search | $0.01 / request |
 """
+
+VOYAGE = r"""
+# Text Embeddings
+
+| Model | Price per thousand tokens | Price per million tokens | Number of free tokens |
+| --- | --- | --- | --- |
+| `voyage-4` | $0.00006 | $0.06 | 200 million |
+| `voyage-law-2`<br />`voyage-finance-2` | $0.00012 | $0.12 | 50 million |
+
+# Multimodal Embeddings
+
+| Model | Price per million tokens | Price per billion pixels | Number of free tokens and pixels |
+| --- | --- | --- | --- |
+| `voyage-multimodal-3.5` | $0.12 | $0.60 | 200M and 150B |
+
+Images with fewer than 50,000 pixels are charged as a 50,000-pixel image.
+Images containing over 2 million pixels are charged as 2 million-pixel images.
+
+| Image resolution | Number of pixels | Price per image | Price per thousand images |
+| --- | --- | --- | --- |
+| 200px x 200px | 40,000 | $0.00003 | $0.03 |
+
+# Rerankers
+
+| Model | Price per thousand tokens | Price per million tokens | Estimated price per request\* | Number of free tokens |
+| --- | --- | --- | --- | --- |
+| `rerank-3` | $0.00005 | $0.05 | $0.0025 | 200 million |
+
+# Batch and Files API
+
+The Batch API offers a **33% discount** compared to our standard endpoints.
+
+## Older models
+
+| Model | Price per thousand tokens | Price per million tokens |
+| --- | --- | --- |
+| `voyage-3-lite`<br />`rerank-2.5-lite` | $0.00002 | $0.02 |
+| `voyage-01`<br />`voyage-2` | $0.0001 | $0.1 |
+"""

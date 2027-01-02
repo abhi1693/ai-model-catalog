@@ -85,6 +85,7 @@
 }
 .unit-table :is(th, td) {
   text-align: right;
+  overflow-wrap: normal;
 }
 .unit-table th,
 .unit-table .allowance {
@@ -97,11 +98,10 @@
 .unit-table td {
   font-variant-numeric: tabular-nums;
   font-size: 13px;
-  overflow-wrap: normal;
 }
 @container (max-width:520px) {
   .unit-table :is(th, td) {
-    padding-inline: 7px;
+    padding-inline: clamp(4px, 1.5cqi, 7px);
     font-size: 12px;
   }
   .unit-table thead th {

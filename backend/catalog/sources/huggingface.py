@@ -1,7 +1,5 @@
 """Prices belong to a particular live route on the Hugging Face router."""
 
-import os
-from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import NotRequired, TypedDict
 
@@ -76,17 +74,7 @@ def parse(data: ModelList[Model]) -> list[Offering]:
     return result
 
 
-def now() -> datetime:
-    return datetime.now(UTC)
-
-
-def cutoff() -> datetime:
-    hours = int(os.getenv("CATALOG_HF_PRICE_GRACE_HOURS", "24"))
-    return now() - timedelta(hours=max(0, hours))
-
-
 feed = ProviderFeed(
-    retention_cutoff=cutoff,
     revision=2,
     provider="huggingface",
     name="Hugging Face",

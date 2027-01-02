@@ -42,8 +42,15 @@ class Downloaded(Checked):
 class RateSheet(Downloaded):
     tariffs: dict[str, Tariff] = Field(min_length=1)
 
+    last_seen: dict[str, AwareDatetime] = Field(
+        default_factory=dict, exclude_if=lambda value: not value
+    )
+
 
 class Snapshot(Downloaded):
+    retained: list[Offering] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     price_keys: dict[str, str] = Field(
         default_factory=dict, exclude_if=lambda value: not value
     )

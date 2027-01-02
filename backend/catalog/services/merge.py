@@ -98,6 +98,7 @@ def enrich(
         # A rate sheet conveys no lifecycle status, modalities or access rights.
         return extra.model_copy(
             update={
+                "retained_prices": primary.retained_prices,
                 "prices": primary.prices,
                 "price_source": primary.price_source,
                 "summary": primary.summary or extra.summary,
@@ -163,6 +164,14 @@ def fill_tariffs(
         for feed, (source, snapshot) in zip(registry.providers, direct, strict=True)
         if feed.price_keys
     }
+    retained_aliases = {
+        (item.provider, item.upstream_id): item.retained_prices[source.url]
+        for source, snapshot in direct
+        if snapshot and snapshot.price_keys
+        for item in snapshot.retained
+        if item.upstream_id in snapshot.price_keys
+        and source.url in item.retained_prices
+    }
     for feed, (source, sheet) in zip(registry.supplements, supplements, strict=True):
         catalog.sources.append(source)
         if not sheet:
@@ -193,6 +202,14 @@ def fill_tariffs(
                 row.metadata_source, row.source = row.source, inventory
             row.tariff = sheet.tariffs[key]
             row.price_source = source.url
+            alias_seen = retained_aliases.get((row.provider, row.upstream_id))
+            if alias_seen:
+                row.retained_prices = {
+                    row.source: alias_seen,
+                    source.url: min(alias_seen, sheet.last_seen.get(key, alias_seen)),
+                }
+            elif key in sheet.last_seen:
+                row.retained_prices = {source.url: sheet.last_seen[key]}
             row.prices = token_prices(row.tariff.rates)
             row.has_rates = True
 
@@ -248,10 +265,15 @@ def assemble(
 
     # Pricing SKUs supply routes only for already established API identities.
     regional: dict[tuple[str, str], list[Route]] = {}
+    retained: dict[tuple[str, str], dict[str, datetime]] = {}
     for source, snapshot in regions:
         catalog.sources.append(source)
         if snapshot:
             for item in snapshot.models:
+                if item.retained_prices:
+                    retained.setdefault((item.provider, item.upstream_id), {}).update(
+                        item.retained_prices
+                    )
                 regional.setdefault((item.provider, item.upstream_id), []).extend(
                     item.routes
                 )
@@ -259,7 +281,12 @@ def assemble(
         routes = regional.get((model.provider, model.upstream_id))
         if routes and model.access == "api":
             catalog.models[index] = model.model_copy(
-                update={"routes": [*model.routes, *routes], "has_rates": True}
+                update={
+                    "routes": [*model.routes, *routes],
+                    "has_rates": True,
+                    "retained_prices": model.retained_prices
+                    | retained.get((model.provider, model.upstream_id), {}),
+                }
             )
 
     fill_tariffs(catalog, registry, direct, supplements)
@@ -290,6 +317,7 @@ def withdraw(model: Offering, instant: datetime) -> None:
         f"The provider disabled this route on {end:%b} {end.day}, "
         f"{end:%Y at %H:%M} UTC."
     )
+    model.retained_prices = {}
     model.prices = None
     model.price_source = None
     model.tariff = None

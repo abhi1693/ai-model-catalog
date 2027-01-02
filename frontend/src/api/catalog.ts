@@ -484,6 +484,11 @@ export type OfferingCapabilities = { [key: string]: boolean };
 
 export type OfferingParameters = { [key: string]: boolean };
 
+/**
+ * Last verification time by source URL for retained stale pricing.
+ */
+export type OfferingRetainedPrices = { [key: string]: string };
+
 export interface Offering {
   access?: OfferingAccess;
   applied_rules?: OfferingAppliedRulesItem[];
@@ -524,8 +529,6 @@ export interface Offering {
   /** @items.minLength 1 */
   outputs?: string[];
   parameters?: OfferingParameters;
-  /** Last verified time for retained prices absent from the latest provider listing. These prices are stale. */
-  price_last_seen?: string | null;
   price_review?: PriceReview | null;
   price_source?: string | null;
   /**
@@ -545,6 +548,8 @@ export interface Offering {
   reasoning_efforts?: string[];
   /** @items.minLength 1 */
   replacements?: string[];
+  /** Last verification time by source URL for retained stale pricing. */
+  retained_prices?: OfferingRetainedPrices;
   retirement?: string | null;
   routes?: Route[];
   /** @minLength 1 */

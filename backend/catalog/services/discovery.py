@@ -87,8 +87,8 @@ def select(catalog: Catalog, models: list[Offering]) -> Catalog:
     metadata: dict[str, ModelMetadata] = {}
     retained: dict[str, datetime] = {}
     for model in models:
-        if seen := model.price_last_seen:
-            retained[model.source] = min(retained.get(model.source, seen), seen)
+        for price_url, seen in model.retained_prices.items():
+            retained[price_url] = min(retained.get(price_url, seen), seen)
         for url in evidence(model):
             owners[url].add(model.provider)
         key = model.canonical_id

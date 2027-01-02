@@ -7,7 +7,7 @@ import pytest
 from catalog.schemas.catalog import Catalog, Offering
 from catalog.services.discovery import select
 from catalog.services.history import state
-from catalog.sources import huggingface
+from catalog.sources import huggingface, retention
 from catalog.sources.registry import SourceRegistry
 from tests.test_estimates import quote
 from tests.test_sources import model, read
@@ -62,7 +62,7 @@ def test_router_omission_preserves_price_and_check_until_recovery() -> None:
         held = shared(catalog)
         assert held.source == URL
         assert state(held) == state(shared(original))
-        assert held.price_last_seen == checked
+        assert held.retained_prices[URL] == checked
         receipt = select(catalog, [held]).sources[0]
         assert receipt.stale and receipt.checked_at == checked
         stale = quote(held, route="cohere", input_tokens=1000)
@@ -72,7 +72,7 @@ def test_router_omission_preserves_price_and_check_until_recovery() -> None:
             live = next(m for m in catalog.models if m.upstream_id == "another/shared")
             assert not select(catalog, [live]).sources[0].stale
     recovered = shared(sync(route("org/shared", 3), other))
-    assert recovered.price_last_seen is None
+    assert not recovered.retained_prices
     assert quote(recovered, route="cohere", input_tokens=1000).total == Decimal("0.003")
 
 
@@ -83,19 +83,19 @@ def test_router_expiration_and_explicit_offline(
     original = sync(route("org/shared"), other)
     checked = original.sources[0].checked_at
     assert checked
-    monkeypatch.setenv("CATALOG_HF_PRICE_GRACE_HOURS", "2")
-    monkeypatch.setattr(huggingface, "now", lambda: checked + timedelta(minutes=119))
+    monkeypatch.setenv("CATALOG_PRICE_GRACE_HOURS", "2")
+    monkeypatch.setattr(retention, "now", lambda: checked + timedelta(minutes=119))
     assert shared(sync(other)).source == URL
-    monkeypatch.setattr(huggingface, "now", lambda: checked + timedelta(hours=2))
+    monkeypatch.setattr(retention, "now", lambda: checked + timedelta(hours=2))
     assert shared(sync(status=304)).source == DIRECTORY
     assert shared(sync(other)).source == DIRECTORY
-    monkeypatch.setattr(huggingface, "now", lambda: datetime.now(UTC))
+    monkeypatch.setattr(retention, "now", lambda: datetime.now(UTC))
     sync(route("org/shared"), other)
     offline = shared(sync(route("org/shared", status="offline"), other))
     assert not offline.routes and not offline.has_rates and not offline.prices
     assert shared(sync(other)).source == DIRECTORY
     sync(route("org/shared"), other)
-    monkeypatch.setenv("CATALOG_HF_PRICE_GRACE_HOURS", "0")
+    monkeypatch.setenv("CATALOG_PRICE_GRACE_HOURS", "0")
     assert shared(sync(other)).source == DIRECTORY
 
 
@@ -126,10 +126,10 @@ def test_published_omission_is_stale_without_price_or_source_events() -> None:
             assert item["routes"][0]["id"] == "cohere"
             assert source["stale"] == (index == 1)
             if index == 1:
-                assert datetime.fromisoformat(item["price_last_seen"]) == checked
-                assert source["checked_at"] == item["price_last_seen"]
+                assert datetime.fromisoformat(item["retained_prices"][URL]) == checked
+                assert source["checked_at"] == item["retained_prices"][URL]
             else:
-                assert "price_last_seen" not in item
+                assert "retained_prices" not in item
             estimate = client.get(
                 "/v1/estimate",
                 params={**params, "input_tokens": "1000", "route": "cohere"},

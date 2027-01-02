@@ -20,6 +20,7 @@ from ..schemas.snapshots import (
     ReferencePrice,
     Snapshot,
 )
+from . import retention
 from .cache import REVISION, PublicQuery, download
 from .lifecycle import NOTICE_REVISION, retain_notices
 
@@ -51,15 +52,6 @@ def retirement_notices(
     }
 
 
-def retain_missing(current: Snapshot, previous: Snapshot, cutoff: datetime) -> None:
-    """An explicit listing, including one without usable rates, always wins."""
-    reported = {item.upstream_id for item in current.models}
-    for item in previous.models:
-        seen = item.price_last_seen or previous.checked_at
-        if item.has_rates and item.upstream_id not in reported and seen > cutoff:
-            current.models.append(item.model_copy(update={"price_last_seen": seen}))
-
-
 @dataclass(frozen=True)
 class ProviderFeed:
     provider: str
@@ -72,7 +64,6 @@ class ProviderFeed:
     inventory_only: bool = False
     requires_listing: bool = False
     revision: int = REVISION
-    retention_cutoff: Callable[[], datetime] | None = None
     normalize_history: Callable[[ChangeState], None] | None = None
     price_keys: Callable[[bytes], dict[str, str]] | None = None
     notices: Callable[[bytes, list[Offering]], Mapping[str, Notice | None]] | None = (
@@ -92,8 +83,6 @@ class ProviderFeed:
         async def reconcile(
             current: Snapshot, previous: Snapshot | None, body: bytes
         ) -> None:
-            if self.retention_cutoff and previous:
-                retain_missing(current, previous, self.retention_cutoff())
             if self.notices:
                 current.notices = await retain_notices(
                     self.provider,
@@ -102,8 +91,11 @@ class ProviderFeed:
                     self.notices(body, current.models),
                 )
 
+            if previous:
+                retention.retain(current, previous, self.allow_directory_prices)
+
         def validate(snapshot: Snapshot) -> None:
-            for item in snapshot.models:
+            for item in [*snapshot.models, *snapshot.retained]:
                 if item.provider != self.provider:
                     raise ValueError("Feed returned another provider's offering")
                 if item.model_type is None and item.outputs == ["text"]:
@@ -124,19 +116,13 @@ class ProviderFeed:
             query=self.query,
             document_url=self.document_url,
             validate=validate,
-            reconcile=reconcile if self.notices or self.retention_cutoff else None,
+            reconcile=reconcile,
             revision=(
                 max(self.revision, NOTICE_REVISION) if self.notices else self.revision
             ),
         )
-        if self.retention_cutoff and snapshot:
-            # A 304 rechecks the feed, never the listings missing from it.
-            cutoff = self.retention_cutoff()
-            snapshot.models = [
-                item
-                for item in snapshot.models
-                if item.price_last_seen is None or item.price_last_seen > cutoff
-            ]
+        if snapshot:
+            retention.restore(snapshot)
         return source, snapshot
 
 
@@ -154,14 +140,21 @@ class RateFeed:
         def parse(body: bytes) -> RateSheet:
             return RateSheet(checked_at=datetime.now(UTC), tariffs=self.parse(body))
 
-        return await download(
+        source, sheet = await download(
             client,
             "sheets",
             self.name,
             self.url,
             parse,
             RateSheet,
+            reconcile=retention.retain_sheet,
         )
+        if sheet and sheet.last_seen:
+            threshold = retention.cutoff()
+            for key, seen in sheet.last_seen.items():
+                if seen <= threshold:
+                    sheet.tariffs.pop(key, None)
+        return source, sheet
 
 
 @dataclass(frozen=True)

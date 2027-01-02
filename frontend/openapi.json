@@ -2185,19 +2185,6 @@
             "title": "Parameters",
             "type": "object"
           },
-          "price_last_seen": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Last verified time for retained prices absent from the latest provider listing. These prices are stale.",
-            "title": "Price Last Seen"
-          },
           "price_review": {
             "anyOf": [
               {
@@ -2289,6 +2276,18 @@
             },
             "title": "Replacements",
             "type": "array"
+          },
+          "retained_prices": {
+            "additionalProperties": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "description": "Last verification time by source URL for retained stale pricing.",
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Retained Prices",
+            "type": "object"
           },
           "retirement": {
             "anyOf": [

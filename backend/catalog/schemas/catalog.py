@@ -157,10 +157,10 @@ class NoticeEvidence(Record):
 
 
 class Offering(NoticeEvidence, PricingInfo):
-    price_last_seen: AwareDatetime | None = Field(
-        default=None,
-        exclude_if=lambda value: value is None,
-        description="Last verified time for retained prices absent from the latest provider listing. These prices are stale.",
+    retained_prices: dict[str, AwareDatetime] = Field(
+        default_factory=dict,
+        exclude_if=lambda value: not value,
+        description="Last verification time by source URL for retained stale pricing.",
     )
     listed_prices: ListedPrices | None = Field(
         default=None, exclude_if=lambda value: value is None

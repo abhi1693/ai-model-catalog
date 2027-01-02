@@ -77,7 +77,7 @@ The catalog joins records on **provider ID and exact upstream model ID**. It kee
 
 1. **Start with the direct listing.** Its name, status and declared support flags take priority. An explicit `false` survives even if the directory says `true`.
 2. **Fill gaps from an exact directory match.** The catalog can add missing limits, request formats, protocols and metadata. Directory listings without a direct match remain separate offerings.
-3. **Choose a rate table.** A complete direct text price takes priority as a pair. When a basic official price sheet confirms the same base rates, the catalog can keep a more detailed directory table intact. A separately priced modality keeps its own source and applicable rules. The catalog never fills one side of a token pair from a competing table.
+3. **Choose a rate table.** A complete direct text price takes priority as a pair. If a directory confirms a basic official pair and adds a missing cache rate or pricing rule, the catalog can keep that table intact. A matching cache read alone leaves the provider as the price source. A separately priced modality keeps its own source and applicable rules. The catalog never fills one side of a token pair from a competing table.
    The catalog checks Mistral and OpenRouter video price sheets independently. A sheet can fill a missing tariff for a known API offering. Mistral’s index must link the exact API ID to the priced model page. OpenRouter’s video record must match the full upstream ID.
 
 4. **Apply a matching notice.** A provider announcement can replace the listing’s status, retirement date and suggested replacements.

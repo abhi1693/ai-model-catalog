@@ -20,6 +20,7 @@ from ..console import elapsed_ms, log
 from ..database import EVENT_LABEL, Baseline, Event, HistoryRevision, database
 from ..schemas.catalog import Catalog, Offering, modalities
 from ..schemas.changes import Change, ChangePage, ChangeQuery, ChangeState, Kind
+from ..schemas.pricing import Tariff
 from ..schemas.snapshots import Notice
 from . import change_cache
 from .change_details import comparison_changes, describe
@@ -57,9 +58,17 @@ def observed_state(data: dict[str, object]) -> ChangeState:
     return item
 
 
+def ordered_tariff(table: Tariff | None) -> Tariff | None:
+    """Charge keys are unique. Keep the order of overrides and multipliers intact."""
+    if table is None or len(table.rates) == 1:
+        return table
+    rates = sorted(table.rates, key=lambda r: (r.modality, r.direction, r.unit))
+    return table.model_copy(update={"rates": rates})
+
+
 def price_change(old: ChangeState, new: ChangeState) -> Kind | None:
     if (
-        old.tariff != new.tariff
+        ordered_tariff(old.tariff) != ordered_tariff(new.tariff)
         or old.routes != new.routes
         or (not new.tariff and old.prices != new.prices)
     ):

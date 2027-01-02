@@ -20,6 +20,7 @@ from . import (
     openrouter_video,
     ovhcloud,
     portkey,
+    sambanova,
     vercel,
 )
 from .documents import (
@@ -148,6 +149,7 @@ DEFAULT_SOURCES = SourceRegistry(
         cerebras.feed,
         openrouter.feed,
         deepinfra.feed,
+        sambanova.feed,
         vercel.feed,
         huggingface.feed,
         morph.feed,

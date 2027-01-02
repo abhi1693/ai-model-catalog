@@ -439,3 +439,15 @@ Audio bills as input tokens at 12.5 tokens per second of audio, rounded up: 45,0
 | `morph-transcribe` | \$4.00 | \$0.18 | \$0.003 |
 | `morph-transcribe-live` | \$4.40 | \$0.198 | \$0.0033 |
 """
+
+SAMBANOVA = """{
+    "object": "list",
+    "data": [
+        {"object": "model", "id": "GLM-5.3", "context_length": 131072,
+         "max_completion_tokens": 131072,
+         "pricing": {"prompt": "0.00000280", "completion": "0.00000880",
+                     "input_cache_read": "0.00000014", "input_cache_write": "0.00000000"}},
+        {"object": "model", "id": "gemma-4-31B-it",
+         "pricing": {"prompt": "0.00000038", "completion": "0.00000115"}}
+    ]
+}"""

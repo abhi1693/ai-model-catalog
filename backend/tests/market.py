@@ -11,6 +11,7 @@ from catalog.sources import (
     nanogpt,
     openrouter_video,
     ovhcloud,
+    sambanova,
     vercel,
 )
 from catalog.sources.documents import (
@@ -45,6 +46,7 @@ from tests.references import reference
 
 # The exact identities the synthetic feeds below must contribute to a refresh.
 _MARKET_IDS = {
+    "sambanova": ["GLM-5.3", "gemma-4-31B-it"],
     "ovhcloud": [
         "qwen3.6-27b",
         "Qwen3Guard-Gen-8B",
@@ -182,6 +184,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
             return httpx.Response(200, json=pricelist(region))
     docs = {
         ovhcloud.CATALOG: ovhcloud_fixtures.CATALOG,
+        sambanova.URL: rate_fixtures.SAMBANOVA,
         morph.URL: rate_fixtures.MORPH,
         morph_speech.URL: rate_fixtures.MORPH_SPEECH,
         anthropic.URL: documents.CLAUDE,

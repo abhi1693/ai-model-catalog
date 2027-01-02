@@ -200,6 +200,7 @@ def test_public_snapshots_and_provider_isolation(
                 "ovhcloud",
                 "perplexity-agent",
                 "perplexity-orchestrator",
+                "sambanova",
                 "voyage",
                 "xiaomi",
                 "zai",

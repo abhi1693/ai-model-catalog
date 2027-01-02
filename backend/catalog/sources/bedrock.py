@@ -1,14 +1,10 @@
-"""In-region Amazon Bedrock Mantle On-Demand SKUs, scoped to exact catalog IDs.
-
-A product's display label is never an identifier. Regional usage types encode
-the Mantle model ID and charge. Ignore global routing, custom models, runtime
-and provisioned throughput rather than transferring their rates to this API.
-"""
+"""Regional Bedrock On-Demand rates for separate Mantle and Runtime routes."""
 
 from functools import partial
 
 from ..schemas.catalog import Offering, Route
 from ..schemas.pricing import CacheCost, Rate, Tariff
+from . import bedrock_runtime
 from .aws import RegionalOffer, on_demand
 from .documents.tables import tier, variant
 from .feeds import ProviderFeed, json_models
@@ -96,6 +92,7 @@ def parse(region: str, data: RegionalOffer) -> list[Offering]:
                     "amazon-bedrock", "Amazon Bedrock", url, key, [], routes=[route]
                 )
             )
+    result.extend(bedrock_runtime.routes(region, url, data))
     return result
 
 
@@ -106,6 +103,7 @@ feeds = tuple(
         BASE + region + "/index.json",
         json_models(partial(parse, region)),
         pricing_only=True,
+        revision=2,
     )
     for region in REGIONS
 )

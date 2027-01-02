@@ -22,7 +22,9 @@ An open tab normally checks the catalog every 30 minutes. Visible prices and est
 
 A provider can publish late, a directory can lag behind a provider and a failed check can leave the previous data in use. There is no fixed maximum age.
 
-Each source has its own `checked_at` time. For a feed shared by several providers, the timestamp covers the oldest contributing check. Checking one model does not advance the time for every other listing. If it also reports a publication date, `published_on` tells you when the upstream data changed. A successful check today can confirm a price list published several days ago.
+Each source has its own `checked_at` time. A model or provider page uses that provider’s check for a shared feed. A comparison uses the oldest check among the providers that contributed data from that feed. The full catalog and index use the oldest check across the feed. A single-model sync cannot advance the time for unchecked listings on the same provider.
+
+If one provider’s data fails validation, its last successful time stays in place and its source is marked stale. The catalog can still record changes for other providers that passed validation. When a feed reports a publication date, `published_on` tells you when the upstream data changed. A successful check today can confirm a price list published several days ago.
 
 ## Follow changes
 

@@ -24,6 +24,7 @@ from ..schemas.pricing import Tariff
 from ..schemas.snapshots import Notice
 from . import change_cache
 from .change_details import comparison_changes, describe, price_sources
+from .verification import evidence
 
 EVENT_KINDS = TypeAdapter(list[Kind])
 PRICE_KINDS: frozenset[Kind] = frozenset({"price", "schedule"})
@@ -191,24 +192,28 @@ type Update = tuple[bytes, dict[str, object]]
 def changed_states(
     catalog: Catalog, fingerprints: dict[Key, bytes]
 ) -> dict[Key, Update]:
-    stale = {s.url for s in catalog.sources if s.stale}
+    # A failed shard must not suppress verified changes to other providers.
+    # Without a provider receipt the feed's stale flag still applies.
+    verified = {
+        source.url: {
+            owner
+            for owner, (_, stale) in catalog.provider_checks.get(
+                source.name, {}
+            ).items()
+            if not stale
+        }
+        for source in catalog.sources
+        if source.stale
+    }
     updates: dict[Key, Update] = {}
     for model in catalog.models:
         if model.access != "api" or model.status == "missing":
             continue
-        evidence = {
-            model.source,
-            model.metadata_source,
-            model.price_source,
-            model.notice_source,
-            *(r.source for r in model.routes),
-            *(
-                r.source
-                for r in (model.tariff.rates if model.tariff else [])
-                if r.source
-            ),
-        }
-        if stale.intersection(evidence):
+        if verified and any(
+            url in verified and model.provider not in verified[url]
+            for url in evidence(model, comparisons=False)
+            if url
+        ):
             continue
         key = model.provider, model.upstream_id
         current = state(model)

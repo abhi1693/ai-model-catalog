@@ -8,22 +8,7 @@ from ..sources.registry import SourceRegistry
 from ..sources.selection import Selection
 from .merge import apply_references
 from .sync import OperatorError, Run
-
-
-def evidence(row: Offering) -> set[str | None]:
-    return {
-        row.source,
-        row.metadata_source,
-        row.price_source,
-        row.notice_source,
-        *(route.source for route in row.routes),
-        *(comparison.source for comparison in row.comparisons),
-        *(
-            rate.source
-            for rate in (row.tariff.rates if row.tariff else [])
-            if rate.source
-        ),
-    }
+from .verification import checked_source, evidence
 
 
 def combine(
@@ -161,15 +146,7 @@ def update_sources(
                 else:
                     receipts[owner] = (source.checked_at, source.stale)
             updated.provider_checks[name] = receipts
-            dates = [date for date, _ in receipts.values() if date]
-            sources[name] = original.model_copy(
-                update={
-                    "checked_at": (
-                        min(dates) if dates and len(dates) == len(receipts) else None
-                    ),
-                    "stale": any(stale for _, stale in receipts.values()),
-                }
-            )
+            sources[name] = checked_source(original, receipts)
         else:
             updated.provider_checks.pop(name, None)
             sources[name] = source

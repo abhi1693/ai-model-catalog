@@ -414,6 +414,7 @@ def test_unavailable_comparison_keeps_previous_evidence_and_check_time() -> None
 async def test_corrupt_scheduled_shard_does_not_block_a_healthy_provider(
     remote: Remote,
 ) -> None:
+    from catalog.services.history import changed_states
     from catalog.services.sync import Run
     from catalog.sources.models_dev.endpoints import CATALOG
     from catalog.sources.selection import Selection
@@ -446,6 +447,27 @@ async def test_corrupt_scheduled_shard_does_not_block_a_healthy_provider(
     source = next(s for s in updated.sources if s.url == CATALOG)
     assert source.stale and source.checked_at == original.checked_at
     await publish(updated)
+    _, persisted, _ = await read_catalog(None)
+    assert persisted
+    verified = changed_states(persisted, {})
+    assert ("alpha", "org/model") in verified
+    assert ("special", "org/model") not in verified
+    # The same persisted receipt drives model and provider reads after a restart.
+    async with api.lifespan(api.app):
+        good = await api.model("alpha", "org/model")
+        bad = await api.get_provider("special")
+        directory = next(s for s in good.sources if s.url == CATALOG)
+        assert directory.origin == "third_party" and not directory.stale
+        assert directory.checked_at and original.checked_at
+        assert directory.checked_at > original.checked_at
+        failed = next(s for s in bad.sources if s.url == CATALOG)
+        assert failed.stale and failed.checked_at == original.checked_at
+        assert "provider_checks" not in good.model_dump_json()
+        mixed = await (await api.publication()).compare(
+            ["alpha/org/model", "special/org/model"]
+        )
+        combined = next(s for s in mixed.sources if s.url == CATALOG)
+        assert combined.stale and combined.checked_at == original.checked_at
     repaired = await refresh(
         startup.transport, selection=Selection(providers=frozenset({"special"}))
     )
@@ -668,3 +690,34 @@ async def test_failed_search_build_rolls_back_listings_and_schedule(
     assert revision == previous.revision
     assert await prepare() == (previous, None)
     assert await view({"alpha"}) == deadlines
+
+
+def test_shared_freshness_includes_only_contributing_providers_and_preserves_unknowns() -> (
+    None
+):
+    from catalog.schemas.catalog import ProviderChecks
+    from catalog.services.discovery import select
+    from tests.test_changes import START, book, sample
+
+    alpha = sample()
+    beta = alpha.model_copy(update={"provider": "beta"})
+    other = alpha.model_copy(update={"provider": "other"})
+    catalog = book(alpha, beta, other, stale=True)
+    source = catalog.sources[0]
+    later = START + timedelta(hours=1)
+    checks: ProviderChecks = {
+        "alpha": (later, False),
+        "beta": (later + timedelta(hours=1), False),
+        "other": (START, True),
+    }
+    catalog.provider_checks[source.name] = checks
+    [single] = select(catalog, [beta]).sources
+    assert single.checked_at == checks["beta"][0] and not single.stale
+    [pair] = select(catalog, [alpha, beta]).sources
+    assert pair.checked_at == later and not pair.stale
+    assert source.checked_at == START and source.stale
+    catalog.provider_checks[source.name]["beta"] = (None, True)
+    [unknown] = select(catalog, [alpha, beta]).sources
+    assert unknown.checked_at is None and unknown.stale
+    catalog.provider_checks[source.name].pop("other")
+    assert select(catalog, [other]).sources == [source]

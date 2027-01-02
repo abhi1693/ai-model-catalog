@@ -3,6 +3,7 @@
 import httpx
 
 from catalog.sources import (
+    aimlapi,
     azure,
     bedrock,
     deepinfra,
@@ -45,6 +46,7 @@ from tests import (
     perplexity_fixtures,
     rate_fixtures,
 )
+from tests.aimlapi import PRICES as AIML
 from tests.azure import page as azure_prices
 from tests.bedrock import pricelist
 from tests.nebius import PRICING as NEBIUS
@@ -53,6 +55,11 @@ from tests.references import reference
 
 # The exact identities the synthetic feeds below must contribute to a refresh.
 _MARKET_IDS = {
+    "aimlapi": [
+        "openai/gpt-4o",
+        "moonshotai/kimi-k3.2-flash",
+        "openai/text-embedding-3-small",
+    ],
     "amazon-polly": ["standard", "neural", "long-form", "generative"],
     "inferenceapis": [
         "openai/gpt-oss-120b",
@@ -206,6 +213,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
     docs = {
         ovhcloud.CATALOG: ovhcloud_fixtures.CATALOG,
         inferenceapis.URL: rate_fixtures.INFERENCE_APIS,
+        aimlapi.URL: AIML,
         sambanova.URL: rate_fixtures.SAMBANOVA,
         nebius.URL: NEBIUS,
         morph.URL: rate_fixtures.MORPH,

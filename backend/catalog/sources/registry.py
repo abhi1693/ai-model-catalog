@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 from ..schemas.catalog import Source, SourceOrigin
 from . import (
+    aimlapi,
     azure,
     bedrock,
     cerebras,
@@ -150,6 +151,7 @@ class SourceRegistry:
 
 DEFAULT_SOURCES = SourceRegistry(
     providers=(
+        aimlapi.feed,
         azure.feed,
         cerebras.feed,
         openrouter.feed,

@@ -390,3 +390,41 @@ Free for a limited time: `mimo-v2.5-tts`, `mimo-v2.5-tts-voiceclone`
 </tbody>
 </table>
 """
+
+MORPH = """{"data": [
+  {
+    "schema_version": "2.4", "id": "morph-glm53-744b", "name": "Morph: GLM",
+    "openrouter": {"slug": "z-ai/glm-5.3"}, "is_ready": true,
+    "input_modalities": [
+      {"type": "text", "supported_inputs": {"max_context_length": {"value": 1048576, "unit": "token"}},
+       "pricing": [
+         {"type": "cached_prompt", "unit": "token", "cost_usd": "0.000000312", "implicit": true},
+         {"type": "prompt", "unit": "token", "cost_usd": "0.00000168"},
+         {"type": "cache_write", "unit": "token", "cost_usd": "0", "implicit": true}
+       ]}
+    ],
+    "output_modalities": [
+      {"type": "text", "max_length": {"value": 131072, "unit": "token"},
+       "pricing": [{"type": "completion", "unit": "token", "cost_usd": "0.00000528"}]}
+    ]
+  },
+  {
+    "schema_version": "2.4", "id": "morph-v3-fast", "name": "Morph: v3 Fast",
+    "input_modalities": [{"type": "text", "pricing": [
+      {"type": "prompt", "unit": "token", "cost_usd": "0.0000008"}]}],
+    "output_modalities": [{"type": "text", "pricing": [
+      {"type": "completion", "unit": "token", "cost_usd": "0.0000012"}]}]
+  },
+  {
+    "schema_version": "2.4", "id": "reflex", "name": "Morph: Reflex",
+    "input_modalities": [{"type": "text", "pricing": [
+      {"type": "prompt", "unit": "token", "cost_usd": "0.000000042"}]}, {"type": "image"}],
+    "output_modalities": [{"type": "decisions"}]
+  },
+  {
+    "schema_version": "2.4", "id": "morph-transcribe", "name": "Morph: Transcribe",
+    "input_modalities": [{"type": "audio", "pricing": [
+      {"type": "prompt", "unit": "token", "cost_usd": "0.00005"}]}],
+    "output_modalities": [{"type": "transcription"}]
+  }
+]}"""

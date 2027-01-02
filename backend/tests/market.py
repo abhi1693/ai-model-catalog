@@ -7,6 +7,7 @@ from catalog.sources import (
     deepinfra,
     huggingface,
     litellm,
+    morph,
     nanogpt,
     openrouter_video,
     vercel,
@@ -36,6 +37,7 @@ from tests.references import reference
 
 # The exact identities the synthetic feeds below must contribute to a refresh.
 _MARKET_IDS = {
+    "morph": ["morph-glm53-744b", "morph-v3-fast", "reflex"],
     "openai": ["example-a", "gpt-6.2-astra"],
     "deepinfra": [
         "Bria/remove_background_guided",
@@ -161,6 +163,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         if url == bedrock.BASE + region + "/index.json":
             return httpx.Response(200, json=pricelist(region))
     docs = {
+        morph.URL: rate_fixtures.MORPH,
         anthropic.URL: documents.CLAUDE,
         deepseek.URL: documents.DEEPSEEK,
         gemini.URL: documents.GEMINI

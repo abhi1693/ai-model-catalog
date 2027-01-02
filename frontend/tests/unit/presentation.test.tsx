@@ -30,11 +30,45 @@ import { PricingConditions } from "../../src/catalog/pricing/conditions";
 import { PriceSources, RateNotes } from "../../src/catalog/pricing/evidence";
 import { RateCell } from "../../src/catalog/pricing/rate-cell";
 import { ModelPricing } from "../../src/catalog/pricing/model-pricing";
+import { PriceAttribution } from "../../src/catalog/pricing/price-attribution";
 import { model, provider, rate } from "./models";
 
 const site = "https://example.org";
 const api = "https://api.example.org";
 const stale = { ...provider, stale: true };
+
+void test("an estimate distinguishes reviewed prices from independently sourced route charges", () => {
+  const item = model({
+    price_source: provider.url,
+    price_review: {
+      reason: "Temporary correction",
+      reviewed: "2027-01-01",
+      expires: "2027-01-10",
+    },
+  });
+  const source = {
+    ...provider,
+    origin: "official",
+    provider: item.provider,
+  } satisfies Source;
+  const route = { ...source, name: "Regional rates", url: site + "/regional" };
+  const credit = (chargeSource: string) =>
+    render(
+      <PriceAttribution
+        model={item}
+        sources={[source, route]}
+        chargeSource={chargeSource}
+      />,
+    );
+  const correction = credit(provider.url);
+  assert.match(correction, /Reviewed price/);
+  assert.doesNotMatch(correction, /Third party|Official|Checked/);
+  assert.match(credit(route.url), /Official.*Regional rates.*Checked/);
+  assert.doesNotMatch(
+    credit(site + "/unknown"),
+    /Third party|Official|Reviewed price|Checked/,
+  );
+});
 
 void test("a listing without publisher metadata links to the host without claiming verification", () => {
   const url = "https://router.huggingface.co/v1/models";

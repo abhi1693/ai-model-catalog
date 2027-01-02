@@ -39,6 +39,8 @@ At these example rates, one request costs **$0.0049**. The amount can change whe
 | Input     | 10,000 × $0.19 ÷ 1,000,000 | $0.0019 |
 | Output    | 2,000 × $1.50 ÷ 1,000,000  | $0.0030 |
 
+Check the source below the cost breakdown. A regional route can use an **Official** price even when the default listing uses a **Third party** price. Select a line amount to open the source for that charge. **Checked** shows when the catalog last verified that source.
+
 Read `total` and `warnings` together. A **null total** means the catalog could not verify a complete estimate. The `subtotal` covers only the priced lines. Check each line’s source, the rules in `applied` and the execution time in `at`. An explicit zero is a valid price. Keep decimal precision when calculating a bill.
 
 The estimator checks the requested time in UTC. At 00:00 UTC on the [retirement date](./retirements.mdx), estimates stop. You’ll get a warning, no charge lines and a null total. An earlier `at` can still use the published tariff if it covers that time. This evaluates the current rules for that date. It cannot recover a tariff the source has since removed.

@@ -523,3 +523,35 @@ test("billed tiles and diffusion steps use the model's own billing formula", asy
     ).toBeLessThanOrEqual(320);
   }
 });
+
+test("the estimate credits only sources that supplied its charges", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  const result = page.getByRole("region", { name: "Cost breakdown" });
+  const source = result.getByRole("group", { name: "Estimate price source" });
+  for (const [id, origin, domain] of [
+    ["huggingface/sample/rapid", "Official", "router.huggingface.co"],
+    ["openai/gpt-6.2-sol", "Third party", "models.dev"],
+    ["cerebras/gpt-oss-120b", "Official", "api.cerebras.ai"],
+  ]) {
+    await page.goto("/models/" + id + "?panel=estimate");
+    if (id.startsWith("huggingface/"))
+      await chooseOption(page, "Route", "cloud");
+    await page.getByRole("button", { name: "Calculate" }).press("Enter");
+    await expect(result).toContainText("Estimated cost");
+    await expect(source).toHaveCount(1);
+    await expect(source.getByText(origin, { exact: true })).toBeVisible();
+    const link = source.getByRole("link");
+    const href = await link.getAttribute("href");
+    expect(new URL(href ?? "").origin).toBe("https://" + domain);
+    await expect(result.getByTitle(/Rate source for/).first()).toHaveAttribute(
+      "href",
+      href ?? "",
+    );
+    await expect(source.locator("time")).toHaveAttribute("datetime", /T/);
+    expect(
+      await result.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  }
+});

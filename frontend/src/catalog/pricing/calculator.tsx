@@ -4,6 +4,7 @@ import { lazy, Suspense, useId, useRef, useState } from "react";
 import { useWorkloadOptions } from "./use-workload-options";
 import { useToggle } from "../use-page-options";
 import { nextPriceCheck } from "./expiry";
+import { PriceAttribution } from "./price-attribution";
 import { useHydrated } from "../../ui/atoms/use-hydrated";
 import { Calculator, ChevronDown } from "lucide-react";
 import {
@@ -121,6 +122,14 @@ function Breakdown({
             <p>Applied {data.applied.map(condition).join(" · ")}</p>
           )}
           <small>Rates at {data.at.slice(0, 16).replace("T", " ")} UTC</small>
+          {Array.from(new Set(data.lines.map((line) => line.source)), (url) => (
+            <PriceAttribution
+              key={url}
+              model={model}
+              sources={data.sources}
+              chargeSource={url}
+            />
+          ))}
         </>
       )}
     </div>

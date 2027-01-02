@@ -17,9 +17,32 @@ from catalog.services.catalog_store import publish, read_catalog
 from catalog.services.refresh import refresh
 from catalog.sources.cache import load, save
 from catalog.sources.models_dev import endpoints
-from tests.browser import upstreams
+from tests.browser import directory, upstreams
+from tests.market import MARKET_LISTINGS
 from tests.test_console import events
 from tests.test_sources import PROVIDER, URL, model
+
+
+def browser_listings() -> frozenset[tuple[str, str]]:
+    aliases = {"fireworks-ai": "fireworks", "google": "gemini"}
+    return (
+        MARKET_LISTINGS
+        | {
+            (aliases.get(provider, provider), key)
+            for provider, row in directory().items()
+            for key in row["models"]
+        }
+        | {
+            ("cerebras", "inkling-2-small"),
+            ("cerebras", "gpt-oss-120b"),
+            ("openrouter", "lab/scale"),
+            ("openrouter", "lab/partial"),
+            ("openrouter", "lab/auto"),
+            ("openrouter", "test/model:batch"),
+            ("openrouter", "test/model%3Abatch"),
+            *(("openrouter", f"test/model-{i}") for i in range(18)),
+        }
+    )
 
 
 @pytest.mark.anyio
@@ -27,7 +50,7 @@ async def test_two_cold_publishers_and_overlapping_warm_refreshes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     fixtures = upstreams()
-    expected_listings = 84
+    expected = sorted(browser_listings())
     barriers: dict[httpx.URL, asyncio.Barrier] = {}
     conditional: set[str] = set()
 
@@ -61,8 +84,10 @@ async def test_two_cold_publishers_and_overlapping_warm_refreshes(
                 _, stored, _ = await read_catalog(None)
                 assert stored is not None
                 for catalog in first.result(), second.result(), stored:
-                    assert len(catalog.models) == expected_listings, phase
-                    assert any(m.provider == "nano-gpt" for m in catalog.models)
+                    assert (
+                        sorted((m.provider, m.upstream_id) for m in catalog.models)
+                        == expected
+                    ), phase
                     assert not [s.name for s in catalog.sources if s.stale]
     assert endpoints.INDEX + endpoints.INCLUDE in conditional
     assert endpoints.LABS in conditional
@@ -70,7 +95,7 @@ async def test_two_cold_publishers_and_overlapping_warm_refreshes(
     assert not [row for row in records if row["event"] == "source.failed"]
     assert [
         row["listings"] for row in records if row["event"] == "catalog.published"
-    ] == [expected_listings] * 6
+    ] == [len(expected)] * 6
 
 
 @pytest.mark.anyio

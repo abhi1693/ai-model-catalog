@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from catalog.api import app
 from tests import startup
-from tests.market import market
+from tests.market import MARKET_LISTINGS, market
 from tests.postgres import corrections
 from tests.test_rich import Remote
 
@@ -174,71 +174,35 @@ def test_public_snapshots_and_provider_isolation(
         assert response.status_code == 200
         payload = response.json()
         assert payload["schema_version"] == 1
-        expected = {
-            "openai": ["shared", "example-a", "gpt-6.2-astra"],
-            "cerebras": ["shared"],
-            "openrouter": ["shared"],
-            "deepinfra": [
-                "Bria/remove_background_guided",
-                "sample/variable",
-                "sample/rapid",
-            ],
-            "huggingface": ["sample/rapid"],
-            "nano-gpt": ["sample/rapid"],
-            "vercel": [
-                "sample/voice",
-                "sample/live",
-                "sample/tokens",
-                "sample/video",
-                "sample/render",
-            ],
-            "anthropic": ["claude-haiku-5-5"],
-            "deepseek": ["sample-flash"],
-            "gemini": [
-                "gemini-4-carbon",
-                "gemini-example",
-                "gemini-2.5-flash-lite",
-                "lyria-3-clip-preview",
-                "lyria-3-pro-preview",
-            ],
-            "groq": ["lab/t", "voice"],
-            "mistral": [
-                "current",
-                "current-latest",
-                "mistral-ocr-test",
-                "mistral-medium-3-5",
-                "older-latest",
-                "voxtral-mini-transcribe-3",
-                "voxtral-mini-tts-3",
-                "voxtral-mini-2602",
-                "voxtral-mini-tts-2603",
-            ],
-            "together": ["lab/Case-Sensitive"],
-            "cloudflare-workers-ai": [
-                "@cf/black-forest-labs/flux-1-schnell",
-                "@cf/black-forest-labs/flux-2-dev",
-                "@cf/leonardo/lucid-origin",
-                "@cf/leonardo/phoenix-1.0",
-                "@cf/black-forest-labs/flux-2-klein-4b",
-                "@cf/black-forest-labs/flux-2-klein-9b",
-                "@cf/lab/Pro",
-                "@cf/lab/embed",
-                "@cf/lab/speak",
-                "@cf/lab/hear",
-            ],
-            "xai": ["grok-a", "grok-b", "grok-voice-3.0", "grok-voice-transcribe-2.0"],
+        expected = MARKET_LISTINGS | {
+            ("openai", "shared"),
+            ("cerebras", "shared"),
+            ("openrouter", "shared"),
         }
         assert sorted(
             (m["provider"], m["upstream_id"]) for m in payload["models"]
-        ) == sorted(
-            (provider, key) for provider, keys in expected.items() for key in keys
-        )
+        ) == sorted(expected)
         assert all(not source["stale"] for source in payload["sources"])
         origins = {s["name"]: s["origin"] for s in payload["sources"]}
         assert origins["Models.dev"] == "third_party"
         assert origins["NanoGPT pricing"] == "official"
         assert origins["Anthropic notices"] == "official"
         assert origins["LiteLLM"] == "third_party"
+        official = {
+            (s["provider"], s["url"])
+            for s in payload["sources"]
+            if s["origin"] == "official"
+        }
+        for row in payload["models"]:
+            if row["provider"] in {
+                "minimax",
+                "perplexity-agent",
+                "perplexity-orchestrator",
+                "voyage",
+                "xiaomi",
+                "zai",
+            }:
+                assert (row["provider"], row["price_source"]) in official
         for path in ["/v1/index.json", "/v1/browse"]:
             sources = client.get(path).json()["sources"]
             assert {s["name"]: s["origin"] for s in sources} == origins
@@ -253,12 +217,20 @@ def test_public_snapshots_and_provider_isolation(
         assert primary["origin"] == "official"
         assert primary["provider"] == "nano-gpt"
         assert primary["checked_at"] and not primary["stale"]
-        active = client.get("/v1/browse?status=active&limit=50").json()
+        url = "/v1/browse?status=active&limit=50"
+        active = client.get(url).json()
         assert "active" in active["statuses"] and "listed" not in active["statuses"]
-        assert {m["status"] for m in active["models"]} == {"active"}
-        assert {"cerebras", "openrouter", "vercel"} <= {
-            m["provider"] for m in active["models"]
-        }
+        rows = active["models"]
+        for offset in range(50, active["total"], 50):
+            rows.extend(client.get(f"{url}&offset={offset}").json()["models"])
+        assert len(rows) == active["total"]
+        assert {m["status"] for m in rows} == {"active"}
+        assert {"cerebras", "openrouter", "vercel"} <= {m["provider"] for m in rows}
+        assert sorted((m["provider"], m["upstream_id"]) for m in rows) == sorted(
+            (m["provider"], m["upstream_id"])
+            for m in payload["models"]
+            if m["status"] == "active"
+        )
         assert client.get("/v1/browse?status=listed").status_code == 422
         assert client.get("/v1/search?status=listed").status_code == 422
         models = client.get("/v1/providers/cerebras.json").json()["models"]
@@ -266,7 +238,13 @@ def test_public_snapshots_and_provider_isolation(
         assert Decimal(models[0]["prices"]["input"]) == Decimal("0.19")
         assert client.get("/v1/providers/missing.json").status_code == 404
         deprecated = client.get("/v1/deprecations.json").json()["models"]
-        assert {m["provider"] for m in deprecated} == {"openai", "mistral"}
+        assert {m["provider"] for m in deprecated} == {
+            "openai",
+            "mistral",
+            "voyage",
+            "perplexity-agent",
+            "perplexity-orchestrator",
+        }
         assert {m["upstream_id"] for m in deprecated if m["provider"] == "mistral"} == {
             "mistral-medium-3-5",
             "older-latest",

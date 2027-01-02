@@ -195,6 +195,7 @@ def test_public_snapshots_and_provider_isolation(
         }
         for row in payload["models"]:
             if row["provider"] in {
+                "abliteration-ai",
                 "aimlapi",
                 "amazon-polly",
                 "inferenceapis",
@@ -256,6 +257,7 @@ def test_public_snapshots_and_provider_isolation(
         assert client.get("/v1/providers/missing.json").status_code == 404
         deprecated = client.get("/v1/deprecations.json").json()["models"]
         assert {m["provider"] for m in deprecated} == {
+            "abliteration-ai",
             "lyceum",
             "ovhcloud",
             "openai",

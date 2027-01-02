@@ -30,6 +30,7 @@ from . import (
     vercel,
 )
 from .documents import (
+    abliteration,
     anthropic as claude_prices,
     deepseek,
     gemini as gemini_prices,
@@ -153,6 +154,7 @@ class SourceRegistry:
 
 DEFAULT_SOURCES = SourceRegistry(
     providers=(
+        abliteration.feed,
         aimlapi.feed,
         azure.feed,
         cerebras.feed,

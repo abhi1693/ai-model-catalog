@@ -21,6 +21,7 @@ from catalog.sources import (
     vercel,
 )
 from catalog.sources.documents import (
+    abliteration,
     anthropic,
     deepseek,
     gemini,
@@ -61,6 +62,11 @@ from tests.references import reference
 
 # The exact identities the synthetic feeds below must contribute to a refresh.
 _MARKET_IDS = {
+    "abliteration-ai": [
+        "arlen-1",
+        "abliterated-model-large-flash-v2",
+        "abliterated-model-large",
+    ],
     "aimlapi": [
         "openai/gpt-4o",
         "moonshotai/kimi-k3.2-flash",
@@ -227,6 +233,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         if url == bedrock.BASE + region + "/index.json":
             return httpx.Response(200, json=pricelist(region))
     docs = {
+        abliteration.URL: rate_fixtures.ABLITERATION,
         ovhcloud.CATALOG: ovhcloud_fixtures.CATALOG,
         inferenceapis.URL: rate_fixtures.INFERENCE_APIS,
         aimlapi.URL: AIML,

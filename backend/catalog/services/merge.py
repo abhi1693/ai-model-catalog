@@ -99,6 +99,7 @@ def enrich(
             update={
                 "prices": primary.prices,
                 "price_source": primary.price_source,
+                "summary": primary.summary or extra.summary,
                 "pricing_status": primary.pricing_status,
                 "variable_reason": primary.variable_reason,
                 "tariff": tariff,

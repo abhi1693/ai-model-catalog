@@ -481,3 +481,33 @@ INFERENCE_APIS = """{
      "pricing":{"price":0.001,"unit":"USD per audio minute"}}
   ]
 }"""
+
+ABLITERATION = r"""
+## Per-token rates
+
+Rates are per 1M tokens in USD.
+
+| Model | Input / 1M | Cached input / 1M | Output / 1M |
+| - | - | - | - |
+| **Display label**arlen-1 | \$3.00 | \$0.30 | \$10.00 |
+| **Display label**abliterated-model-large-flash-v2 | \$1.00 | \$0.10 | \$2.00 |
+| **Older**!abliterated-model-large | \$3.00 | \$0.30 | \$5.00 |
+
+**Deprecated**
+
+The `arlen-1` model is available only in the Global region.
+
+## Web search and web fetch
+
+Each billable [web search](https://docs.abliteration.ai/search.md) or [web fetch](https://docs.abliteration.ai/fetch.md) call costs \$0.008 in addition to token charges.
+
+## Prompt caching
+
+Reused tokens cost **10% of the model's standard input rate**. **Cache creation** (new prefix) is charged at the standard input rate — there's no cache-write premium. Output tokens are always billed at the standard rate.
+
+## Monthly plans
+
+| Plan | Monthly price |
+| - | - |
+| Developer | \$20 |
+"""

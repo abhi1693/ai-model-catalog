@@ -15,6 +15,7 @@ import { CapabilityIcon } from "../../src/catalog/browse/capability-icon";
 import { ProviderIcon } from "../../src/catalog/providers/provider-icon";
 import { Activity, timestamp } from "../../src/catalog/changes/activity";
 import { Changes } from "../../src/catalog/changes/changes";
+import { ListingSource } from "../../src/catalog/details/listing-source";
 import { ModelArticle } from "../../src/catalog/details/model-article";
 import { ModelSupport } from "../../src/catalog/details/model-support";
 import { Specifications } from "../../src/catalog/details/specifications";
@@ -34,6 +35,33 @@ import { model, provider, rate } from "./models";
 const site = "https://example.org";
 const api = "https://api.example.org";
 const stale = { ...provider, stale: true };
+
+void test("a listing without publisher metadata links to the host without claiming verification", () => {
+  const url = "https://router.huggingface.co/v1/models";
+  for (const preview of [true, false]) {
+    const html = render(
+      <ListingSource
+        model={model({ source: url })}
+        sources={[provider]}
+        preview={preview}
+      />,
+    );
+    assert.ok(html.includes(`href="${url}"`));
+    assert.match(html, />Model listing on router\.huggingface\.co</);
+    assert.doesNotMatch(html, /Official|Third party|<time|>https:/);
+  }
+});
+
+void test("a missing or invalid listing URL does not create a broken link", () => {
+  for (const source of ["", "https://", "directory"]) {
+    const html = render(
+      <ListingSource model={model({ source })} sources={[]} preview />,
+    );
+    assert.match(html, /Full specs/);
+    assert.match(html, /Unavailable/);
+    assert.doesNotMatch(html, /target="_blank"/);
+  }
+});
 
 void test("show the official price even when a directory supplies the listing", () => {
   const url = "https://platform.claude.com/docs/en/about-claude/pricing.md";

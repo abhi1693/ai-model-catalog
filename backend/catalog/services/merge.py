@@ -117,7 +117,12 @@ def enrich(
             "comparisons": evidence,
             "details": extra.details,
             "tariff": tariff,
-            "model_type": extra.model_type or direct.model_type,
+            # Use a dedicated operation when the other source only says chat.
+            "model_type": (
+                direct.model_type
+                if extra.model_type == "chat" and direct.model_type
+                else extra.model_type or direct.model_type
+            ),
             "inputs": direct.inputs or extra.inputs,
             "outputs": direct.outputs or extra.outputs,
             "family": extra.family,

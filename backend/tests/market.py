@@ -12,6 +12,7 @@ from catalog.sources import (
     huggingface,
     inferenceapis,
     litellm,
+    llmgateway,
     lyceum,
     morph,
     nanogpt,
@@ -55,6 +56,7 @@ from catalog.sources.notices import (
 )
 from tests import (
     documents,
+    llmgateway as gateway_fixtures,
     lyceum as lyceum_fixtures,
     notice_fixtures,
     ovhcloud_fixtures,
@@ -71,6 +73,11 @@ from tests.references import reference
 
 # The exact identities the synthetic feeds below must contribute to a refresh.
 _MARKET_IDS = {
+    "llmgateway-providers": [
+        "openai/gpt-5.4",
+        "deepseek/deepseek-v4.1-flash-1214",
+        "groq/whisper",
+    ],
     "prime": [
         "PrimeIntellect/INTELLECT-4",
         "PrimeIntellect/INTELLECT-4-free",
@@ -285,6 +292,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         coralbricks.URL: rate_fixtures.CORALBRICKS,
         inferenceapis.URL: rate_fixtures.INFERENCE_APIS,
         aimlapi.URL: AIML,
+        llmgateway.URL: gateway_fixtures.CATALOG,
         lyceum.URL: lyceum_fixtures.PRICES,
         lyceum_notices.URL + ".md": lyceum_fixtures.RETIREMENTS,
         prime.URL: rate_fixtures.PRIME,

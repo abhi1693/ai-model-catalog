@@ -94,6 +94,15 @@ def current_rate(
         if dimensions(change.when) <= DEFAULTS | {"context"}
     ]
     base = rate.model_copy(update={"overrides": timed})
+    # A required time window has no fallback price once it closes. Leave
+    # workload-specific choices (such as video resolution) for the quote.
+    if (
+        rate.require_match
+        and rate.overrides
+        and all(dimensions(change.when) <= CLOCK for change in rate.overrides)
+        and not any(matches(change.when, attrs) for change in rate.overrides)
+    ):
+        missing.add("date")
     current = resolve(base, rules, attrs, applied, missing)
     for change in timed:
         # Publish only the context breaks in the active standard table.

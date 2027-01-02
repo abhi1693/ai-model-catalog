@@ -201,6 +201,7 @@ def test_public_snapshots_and_provider_isolation(
                 "chutes",
                 "coralbricks",
                 "inferenceapis",
+                "llmgateway-providers",
                 "lyceum",
                 "meta",
                 "minimax",

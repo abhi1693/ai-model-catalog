@@ -8,7 +8,8 @@ import pytest
 
 from catalog.schemas.catalog import Offering
 from catalog.schemas.pricing import RateOverride
-from catalog.services.change_details import amounts, rate_changes
+from catalog.services.change_details import rate_changes
+from catalog.services.change_rates import amounts
 from catalog.services.history import state
 from catalog.services.merge import enrich
 from catalog.services.pricing_info import describe_prices

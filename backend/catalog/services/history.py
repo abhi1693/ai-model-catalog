@@ -18,12 +18,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from ..console import elapsed_ms, log
 from ..database import EVENT_LABEL, Baseline, Event, HistoryRevision, database
-from ..schemas.catalog import Catalog, Offering, Route, modalities
+from ..schemas.catalog import Catalog, Offering, modalities
 from ..schemas.changes import Change, ChangePage, ChangeQuery, ChangeState, Kind
-from ..schemas.pricing import Tariff
 from ..schemas.snapshots import Notice
 from . import change_cache
-from .change_details import comparison_changes, describe, price_sources
+from .change_details import comparison_changes, describe, price_sources, rate_changes
 from .verification import evidence
 
 EVENT_KINDS = TypeAdapter(list[Kind])
@@ -59,32 +58,16 @@ def observed_state(data: dict[str, object]) -> ChangeState:
     return item
 
 
-def ordered_tariff(table: Tariff | None) -> Tariff | None:
-    """Charge keys are unique. Keep the order of overrides and multipliers intact."""
-    if table is None:
-        return table
-    rates = sorted(table.rates, key=lambda r: (r.modality, r.direction, r.unit))
-    rates = [r.model_copy(update={"source": None}) if r.source else r for r in rates]
-    return table.model_copy(update={"rates": rates})
-
-
-def route_terms(route: Route) -> tuple[dict[str, object], Tariff | None]:
-    terms = route.model_dump(exclude={"source", "tariff"})
-    return terms, ordered_tariff(route.tariff)
-
-
 def price_change(old: ChangeState, new: ChangeState) -> Kind | None:
+    # Compare identifiable billing changes at both write time and read time.
+    # This also corrects saved events without modifying historical observations.
     if (
-        ordered_tariff(old.tariff) != ordered_tariff(new.tariff)
-        or len(old.routes) != len(new.routes)
-        or any(
-            left != right and route_terms(left) != route_terms(right)
-            for left, right in zip(old.routes, new.routes, strict=True)
-        )
+        old.tariff != new.tariff
+        or old.routes != new.routes
         or (not new.tariff and old.prices != new.prices)
-    ):
+    ) and rate_changes(old, new, "price"):
         return "price"
-    if old.prices != new.prices:
+    if old.prices != new.prices and rate_changes(old, new, "schedule"):
         return "schedule"
     return None
 
@@ -154,20 +137,17 @@ def recorded_change(
 ) -> Change | None:
     old = observed_state(event.previous) if event.previous else None
     new = observed_state(event.current)
-    kinds: list[Kind] = []
-    for kind in EVENT_KINDS.validate_python(event.kinds):
-        if kind in PRICE_KINDS and old and not price_change(old, new):
-            continue
-        if kind not in kinds:
-            kinds.append(kind)
+    kinds = list(dict.fromkeys(EVENT_KINDS.validate_python(event.kinds)))
     # Older events can record a component or route source change as a rate change.
     switched = old is not None and any(price_sources(old, new))
     if switched and "evidence" not in kinds:
         kinds.append("evidence")
     details = describe(kinds, old, new, sources, event.provider)
-    if "evidence" in kinds and not any(d.kind == "evidence" for d in details):
-        # Old confirmations share a cursor with real changes from the same refresh.
-        kinds.remove("evidence")
+    # A historical reorder or confirmation can share its cursor with a real change.
+    visible = {d.kind for d in details}
+    kinds = [
+        k for k in kinds if k in visible or k not in {"price", "schedule", "evidence"}
+    ]
     include_switch = query.kind == "price" and query.include_price_sources and switched
     if not kinds or (query.kind and query.kind not in kinds and not include_switch):
         return None

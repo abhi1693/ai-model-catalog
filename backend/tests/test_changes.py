@@ -710,7 +710,7 @@ async def test_history_preserves_nested_conditions_add_ons_and_cache_units() -> 
     assert amounts["Cache write"] == ("$1.00", "per 1M tokens")
     assert amounts["Except Batch · Input"] == ("2×", None)
     assert amounts["Output"] == (None, "per 1M tokens")
-    scope = "(Service tier flex, fast or No batch) · "
+    scope = "(Service tier fast, flex or No batch) · "
     assert amounts[scope + "Output add-on"][0] == "$1.00"
     assert amounts[scope + "Reasoning"][0] == "$3.00"
 
@@ -781,7 +781,7 @@ async def test_history_describes_routes_rule_updates_and_source_disagreements() 
     }
     assert row.tariff is not None
     row.tariff.notes.append("Additional limits apply.")
-    assert await refresh(4) == {"Pricing rules": "Updated"}
+    assert await refresh(4) == {"Notes": "Additional limits apply."}
 
 
 def test_history_explains_a_newly_confirmed_reasoning_price_at_the_output_rate() -> (
@@ -806,7 +806,7 @@ def test_history_explains_a_newly_confirmed_reasoning_price_at_the_output_rate()
 
 
 def test_reasoning_amounts_distinguish_free_from_missing_or_included() -> None:
-    from catalog.services.change_details import amounts
+    from catalog.services.change_rates import amounts
 
     tariff = sample().tariff
     assert tariff is not None

@@ -153,7 +153,7 @@ def test_separate_audio_input_and_text_output_on_the_same_sheet() -> None:
 
 
 def test_video_rate_changes_have_a_readable_billing_unit() -> None:
-    from catalog.services.change_details import unit_label
+    from catalog.services.change_rates import unit_label
 
     book = load()
     tariff = next(row.tariff for row in book.models if row.upstream_id == "lab/scale")

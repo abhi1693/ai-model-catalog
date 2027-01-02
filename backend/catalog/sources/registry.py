@@ -18,6 +18,7 @@ from . import (
     nanogpt,
     openrouter,
     openrouter_video,
+    ovhcloud,
     portkey,
     vercel,
 )
@@ -150,6 +151,7 @@ DEFAULT_SOURCES = SourceRegistry(
         vercel.feed,
         huggingface.feed,
         morph.feed,
+        ovhcloud.feed,
         nanogpt.feed,
         openai_prices.feed,
         deepseek.feed,
@@ -168,7 +170,12 @@ DEFAULT_SOURCES = SourceRegistry(
         zai.feed,
     ),
     directories=(models_dev.fetch,),
-    supplements=(mistral_prices.feed, morph_speech.feed, openrouter_video.feed),
+    supplements=(
+        mistral_prices.feed,
+        morph_speech.feed,
+        openrouter_video.feed,
+        ovhcloud.pricing,
+    ),
     comparisons=(litellm.feed, genai_prices.feed, llm_prices.feed, *portkey.feeds),
     regions=bedrock.feeds,
     notices=(

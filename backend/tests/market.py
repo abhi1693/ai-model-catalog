@@ -10,6 +10,7 @@ from catalog.sources import (
     morph,
     nanogpt,
     openrouter_video,
+    ovhcloud,
     vercel,
 )
 from catalog.sources.documents import (
@@ -32,12 +33,28 @@ from catalog.sources.documents import (
     zai,
 )
 from catalog.sources.notices import groq as groq_notices, together as together_notices
-from tests import documents, notice_fixtures, perplexity_fixtures, rate_fixtures
+from tests import (
+    documents,
+    notice_fixtures,
+    ovhcloud_fixtures,
+    perplexity_fixtures,
+    rate_fixtures,
+)
 from tests.bedrock import pricelist
 from tests.references import reference
 
 # The exact identities the synthetic feeds below must contribute to a refresh.
 _MARKET_IDS = {
+    "ovhcloud": [
+        "qwen3.6-27b",
+        "Qwen3Guard-Gen-8B",
+        "bge-m3",
+        "clef-flash",
+        "Olala-v1.0-translate",
+        "whisper-large-v3",
+        "nvr-tts-de-de",
+        "stable-diffusion-xl-base-v10",
+    ],
     "morph": ["morph-glm53-744b", "morph-v3-fast", "reflex", "morph-transcribe"],
     "openai": ["example-a", "gpt-6.2-astra"],
     "deepinfra": [
@@ -164,6 +181,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         if url == bedrock.BASE + region + "/index.json":
             return httpx.Response(200, json=pricelist(region))
     docs = {
+        ovhcloud.CATALOG: ovhcloud_fixtures.CATALOG,
         morph.URL: rate_fixtures.MORPH,
         morph_speech.URL: rate_fixtures.MORPH_SPEECH,
         anthropic.URL: documents.CLAUDE,
@@ -196,6 +214,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
     if url in docs:
         return httpx.Response(200, text=docs[url])
     records = {
+        ovhcloud.MODELS: ovhcloud_fixtures.MODELS,
         nanogpt.URL: {
             "data": [
                 {

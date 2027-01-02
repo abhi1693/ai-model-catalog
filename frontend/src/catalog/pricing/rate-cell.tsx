@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { Offering } from "../../api/catalog";
 import { label, price, rateLabel, rateUnit } from "../format";
 
@@ -26,15 +27,27 @@ export function RateCell({
   return (
     <span className="metric-rates">
       {rates.map((rate) => {
+        const key = rate.modality + rate.direction + rate.unit;
+        if (rate.additional_unit_price != null) {
+          return (
+            <Fragment key={key}>
+              <span>
+                {price(rate.price)}
+                <small>First megapixel</small>
+              </span>
+              <span>
+                {price(rate.additional_unit_price)}
+                <small>Additional megapixel</small>
+              </span>
+            </Fragment>
+          );
+        }
         const unit =
           rate.unit === "token" && rate.quantity === 1_000_000
             ? ""
             : " / " + rateUnit(rate);
         return (
-          <span
-            key={rate.modality + rate.direction + rate.unit}
-            title={rateLabel(rate) + " per " + rateUnit(rate)}
-          >
+          <span key={key} title={rateLabel(rate) + " per " + rateUnit(rate)}>
             {rate.require_match ? "From " : ""}
             {price(rate.price)}
             <small>

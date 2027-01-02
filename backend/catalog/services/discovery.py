@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Sequence
+from datetime import datetime
 from decimal import Decimal
 from functools import cached_property
 from typing import Literal
@@ -26,6 +27,7 @@ from ..schemas.discovery import (
     Summary,
 )
 from ..schemas.pricing import BaseRate, Rate
+from .verification import checked_source, evidence
 
 
 def protocols(models: list[Offering]) -> list[str]:
@@ -81,26 +83,18 @@ def model_types(models: list[Offering]) -> list[str]:
 
 
 def select(catalog: Catalog, models: list[Offering]) -> Catalog:
-    urls = {
-        u
-        for m in models
-        for u in (m.source, m.price_source, m.notice_source, m.metadata_source)
-    }
-    urls.update(item.source for m in models for item in m.comparisons)
-    urls.update(route.source for m in models for route in m.routes)
-    urls.update(
-        rate.source
-        for m in models
-        if m.tariff
-        for rate in m.tariff.rates
-        if rate.source
-    )
+    owners: dict[str | None, set[str]] = defaultdict(set)
     metadata: dict[str, ModelMetadata] = {}
+    retained: dict[str, datetime] = {}
     for model in models:
+        for price_url, seen in model.retained_prices.items():
+            retained[price_url] = min(retained.get(price_url, seen), seen)
+        for url in evidence(model):
+            owners[url].add(model.provider)
         key = model.canonical_id
         if key is not None and key in catalog.metadata:
             metadata[key] = catalog.metadata[key]
-    urls.update(item.source_url for item in metadata.values() if item.source_url)
+            owners[metadata[key].source_url].add(model.provider)
     info = {
         m.provider: catalog.provider_info[m.provider]
         for m in models
@@ -108,7 +102,16 @@ def select(catalog: Catalog, models: list[Offering]) -> Catalog:
     }
     return Catalog(
         models=models,
-        sources=[s for s in catalog.sources if s.url in urls],
+        sources=[
+            checked_source(
+                s,
+                catalog.provider_checks.get(s.name, {}),
+                owners[s.url],
+                retained.get(s.url),
+            )
+            for s in catalog.sources
+            if s.url in owners
+        ],
         metadata=metadata,
         provider_info=info,
     )
@@ -483,6 +486,7 @@ def summaries(
                 base_rates=base_rates(m),
                 valid_until=m.valid_until,
                 pricing_status=m.pricing_status,
+                variable_reason=m.variable_reason,
                 priced_components=m.priced_components,
                 missing_components=m.missing_components,
                 input_usd_per_million=str(m.prices.input) if m.prices else None,

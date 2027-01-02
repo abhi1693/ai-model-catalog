@@ -1,30 +1,28 @@
+import { rateFees, timeRates } from "./rate-fees";
 import { RateNotes } from "./evidence";
+import { PriceAttribution } from "./price-attribution";
 import { CostCalculator } from "./calculator";
 import { nextPriceCheck } from "./expiry";
 import { Skeleton } from "../../ui/atoms/skeleton";
 import { CatalogRetry } from "../catalog-retry";
 import {
-  type CacheRatesWrite,
   type Offering,
   type Prices,
   type Rate,
+  type Source,
   useGetModel,
 } from "../../api/catalog";
 import { label, missingRates, price, rateLabel, rateUnit } from "../format";
 import { contextThreshold } from "../rules";
 
-function timeRates(write?: CacheRatesWrite) {
-  return write && typeof write === "object" ? write : {};
-}
-
 function TextPricing({
   rates,
   input,
-  title: Section,
+  title = "Pricing",
 }: {
   rates: Prices;
   input?: Rate;
-  title: "h2" | "h3";
+  title?: string;
 }) {
   let writes = timeRates(input?.cache?.write);
   const rows = [rates, ...(rates.tiers ?? [])].map((row) => {
@@ -52,11 +50,8 @@ function TextPricing({
   const wide = columns.length + durations.length + Number(rows.length > 1) > 4;
   return (
     <>
-      <Section>
-        Pricing <small>USD per 1M tokens</small>
-      </Section>
       <div className={wide ? "pricing wide-pricing" : "pricing"}>
-        <table aria-label="Pricing">
+        <table aria-label={title}>
           <thead>
             <tr>
               {rows.length > 1 && <th scope="col">Context</th>}
@@ -95,7 +90,7 @@ function TextPricing({
       </div>
       {wide && (
         <div className="pricing narrow-pricing">
-          <table aria-label="Pricing">
+          <table aria-label={title}>
             <thead>
               <tr>
                 <th scope="col">Rate</th>
@@ -131,32 +126,6 @@ function TextPricing({
       )}
     </>
   );
-}
-
-function rateFees(rate: Rate) {
-  const fees = new Map<string, string>();
-  fees.set(
-    label(rate.direction),
-    (rate.require_match ? "From " : "") + price(rate.price),
-  );
-  const cache = rate.cache;
-  if (cache?.read != null) fees.set("Cache read", price(cache.read));
-  if (typeof cache?.write === "string")
-    fees.set("Cache write", price(cache.write));
-  for (const [ttl, amount] of Object.entries(timeRates(cache?.write)))
-    fees.set("Cache write · " + ttl, price(amount));
-  if (rate.reasoning != null) fees.set("Reasoning", price(rate.reasoning));
-  if (rate.included_daily != null)
-    fees.set(
-      "Included",
-      rate.included_daily.toLocaleString("en-US") + " per day",
-    );
-  if (rate.included_monthly != null)
-    fees.set(
-      "Included",
-      rate.included_monthly.toLocaleString("en-US") + " per month (shared)",
-    );
-  return fees;
 }
 
 function UnitTable({
@@ -222,22 +191,33 @@ function MediaPricing({
 }) {
   const title = additional ? "Additional rates" : "Pricing";
   const groups = new Map<string, Rate[]>();
+  const perTileAndStep =
+    rates.length === 2 &&
+    rates.some((r) => r.unit === "tile_512") &&
+    rates.some((r) => r.unit === "step");
   const cells = rates.flatMap((rate) => {
     const unit = rateUnit(rate);
     groups.set(unit, [...(groups.get(unit) ?? []), rate]);
     return Array.from(rateFees(rate), ([name, value]) => ({
-      name: rateLabel(rate, name),
+      name: perTileAndStep
+        ? "Per " + unit
+        : rate.additional_unit_price == null
+          ? rateLabel(rate, name)
+          : name,
       value,
     }));
   });
   const compact =
-    groups.size === 1 &&
+    (groups.size === 1 || perTileAndStep) &&
     cells.length <= 3 &&
     !rates.some((r) => r.included_daily != null || r.included_monthly != null);
   return (
     <>
       <Section>
-        {title} <small>USD{compact ? " per " + rateUnit(rates[0]) : ""}</small>
+        {title}{" "}
+        <small>
+          USD{compact && !perTileAndStep ? " per " + rateUnit(rates[0]) : ""}
+        </small>
       </Section>
       {compact ? (
         <div className="pricing media-pricing">
@@ -272,9 +252,11 @@ function MediaPricing({
 export function ModelPricing({
   model,
   compact,
+  sources = [],
 }: {
   model: Offering;
   compact: boolean;
+  sources?: Source[];
 }) {
   const Section = compact ? "h3" : "h2";
   const needed = compact && !!model.has_rates && !model.tariff;
@@ -288,6 +270,17 @@ export function ModelPricing({
     },
   );
   const item = needed && data ? data.models[0] : model;
+  const attribution = (
+    <PriceAttribution
+      model={item}
+      sources={needed && data ? data.sources : sources}
+    />
+  );
+  const heading = (
+    <Section>
+      Pricing <small>USD per 1M tokens</small>
+    </Section>
+  );
   const rates = item.current_rates ?? item.tariff?.rates ?? [];
   const others = rates.filter(
     (r) => !item.prices || r.modality !== "text" || r.unit !== "token",
@@ -322,25 +315,41 @@ export function ModelPricing({
     <>
       {!item.prices && !others.length && item.access !== "oauth_plan" && (
         <>
-          <Section>Pricing</Section>
+          {item.listed_prices ? heading : <Section>Pricing</Section>}
           <p className="listing-summary">
             {item.routes?.length
               ? "Select a route to estimate the price."
               : (missingRates(item) ??
                 "No verified rate is available for this listing.")}
           </p>
+          {item.listed_prices && (
+            <TextPricing
+              rates={item.listed_prices}
+              title="Listed token prices"
+            />
+          )}
         </>
       )}
       {item.prices && (
-        <TextPricing
-          title={Section}
-          rates={item.prices}
-          input={rates.find(
-            (r) => r.modality === "text" && r.direction === "input",
+        <>
+          {compact ? (
+            <div className="preview-price-heading">
+              {heading}
+              {attribution}
+            </div>
+          ) : (
+            heading
           )}
-        />
+          <TextPricing
+            rates={item.prices}
+            input={rates.find(
+              (r) => r.modality === "text" && r.direction === "input",
+            )}
+          />
+          {!compact && attribution}
+          <RateNotes model={item} compact={compact} />
+        </>
       )}
-      {item.prices && <RateNotes model={item} compact={compact} />}
       {!!others.length && (
         <MediaPricing
           heading={Section}
@@ -348,6 +357,7 @@ export function ModelPricing({
           additional={!!item.prices}
         />
       )}
+      {!item.prices && attribution}
       {!item.prices && <RateNotes model={item} compact={compact} />}
       {compact && <CostCalculator models={[item]} />}
     </>

@@ -7,6 +7,7 @@ import ai302 from "@lobehub/icons-static-svg/icons/ai302-color.svg";
 import aihubmix from "@lobehub/icons-static-svg/icons/aihubmix-color.svg";
 import alibaba from "@lobehub/icons-static-svg/icons/alibaba-color.svg";
 import arcee from "@lobehub/icons-static-svg/icons/arcee-color.svg";
+import aws from "@lobehub/icons-static-svg/icons/aws-color.svg";
 import azure from "@lobehub/icons-static-svg/icons/azure-color.svg";
 import bedrock from "@lobehub/icons-static-svg/icons/bedrock-color.svg";
 import cerebras from "@lobehub/icons-static-svg/icons/cerebras-color.svg";
@@ -49,6 +50,7 @@ import upstage from "@lobehub/icons-static-svg/icons/upstage-color.svg";
 import venice from "@lobehub/icons-static-svg/icons/venice-color.svg";
 import vertexai from "@lobehub/icons-static-svg/icons/vertexai-color.svg";
 import volcengine from "@lobehub/icons-static-svg/icons/volcengine-color.svg";
+import voyage from "@lobehub/icons-static-svg/icons/voyage-color.svg";
 import wandb from "@lobehub/icons-static-svg/icons/wandb-color.svg";
 import workersai from "@lobehub/icons-static-svg/icons/workersai-color.svg";
 import zhipu from "@lobehub/icons-static-svg/icons/zhipu-color.svg";
@@ -62,6 +64,7 @@ const colored: Record<string, StaticImageData> = {
   "alibaba-coding-plan-cn": alibaba,
   "alibaba-token-plan-cn": alibaba,
   "amazon-bedrock": bedrock,
+  "amazon-polly": aws,
   arcee,
   azure,
   cerebras,
@@ -96,6 +99,7 @@ const colored: Record<string, StaticImageData> = {
   "openai-codex": codex,
   openrouter,
   perplexity,
+  "perplexity-orchestrator": perplexity,
   phala,
   poe,
   poolside,
@@ -111,6 +115,7 @@ const colored: Record<string, StaticImageData> = {
   upstage,
   venice,
   volcengine,
+  voyage,
   wandb,
   zhipuai: zhipu,
   "zhipuai-coding-plan": zhipu,
@@ -154,7 +159,8 @@ export function ProviderIcon({
   iconKey?: Provider["icon_key"];
 }) {
   const [failed, setFailed] = useState<string>();
-  const key = iconKey && hasLogo(iconKey) ? iconKey : id;
+  const brandKey = id === "assemblyai-llm-gateway" ? "assemblyai" : id;
+  const key = iconKey && hasLogo(iconKey) ? iconKey : brandKey;
   if (!hasLogo(key) || failed === key)
     return <Building2 aria-hidden className="logo" />;
   const brand = Object.hasOwn(colored, key) ? colored[key] : undefined;

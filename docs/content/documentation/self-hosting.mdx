@@ -26,9 +26,11 @@ A successful request returns a `models` array and the associated `sources`. Open
 
 | Service       | Local address                                                               |
 | ------------- | --------------------------------------------------------------------------- |
-| Catalog       | [localhost:3000](http://localhost:3000/)                                    |
+| Catalog       | [localhost:3200](http://localhost:3200/)                                    |
 | JSON API      | [localhost:8100/v1/providers.json](http://localhost:8100/v1/providers.json) |
 | Documentation | [localhost:3100/models/](http://localhost:3100/models/)                     |
+
+To change the web app’s host port, set `CATALOG_DEV_SITE_PORT` in `.env`. For example, `CATALOG_DEV_SITE_PORT=3201` serves the app at `http://localhost:3201`. The container still listens on port 3000.
 
 Compose Watch syncs edits to the app, collectors, guides and assets. It restarts the affected service for configuration changes and rebuilds it for dependency changes. Restart the Compose Watch command after editing `compose.yaml` or `.env`.
 
@@ -45,6 +47,16 @@ The `postgres_data` volume holds validated source snapshots, published listings,
 Point the API, scheduler and workers at the same PostgreSQL database. API replicas read the shared search index, listing details and downloads by revision. Starting an API replica never triggers a provider sync.
 
 For a backend outside Compose, set `DATABASE_URL` to a PostgreSQL connection URL such as `postgresql://catalog@postgres:5432/catalog`. Supply the password through the backend secret environment. Use a dedicated database and a migration role that can create tables and indexes in its schema. History search uses PostgreSQL’s `pg_trgm` extension. The migration enables it automatically in Compose. On a managed server, have the database administrator enable it first if your migration role lacks permission. Run `uv run --locked alembic upgrade head` from `backend/` before starting any process. If migration fails in Compose, check `docker compose logs migrate`, fix the cause and restart the stack. The API needs PostgreSQL even on a warm worker. It returns HTTP `503` if it cannot verify the current revision. The Compose credentials are for local development. Set `POSTGRES_PASSWORD` before the first start to change the initial password.
+
+### Upgrade multiple replicas
+
+When a release adds billing units or rate fields, upgrade readers before publishing prices in the new format. For example, older readers can reject the image units `tile_512`, `tile_512_step` and `step` or a rate with `additional_unit_price`. Update any clients that validate the [catalog schema](/api-reference/downloads/get-catalog-schema/) strictly.
+
+1. Pause the scheduler and manual syncs. Let active jobs finish, then stop the workers. Take a recoverable PostgreSQL backup.
+2. Run the release’s database migrations. Move all API replicas and the web app to the new release. Check [readiness](#check-api-readiness) and open a known listing.
+3. Start workers from the same release if using Valkey, then restart the scheduler. [Sync one provider](#run-a-sync-now) to check its rates and source timestamps.
+
+If an older release cannot read the new rates, test the rollback against a separate database restored from the backup. Switch the old services to that database together. If using Valkey, give them a separate empty Valkey database so they cannot consume jobs from the newer release. Keep the newer database intact because the backup excludes observations and corrections made since it was taken.
 
 ### Start background syncs outside Compose
 
@@ -97,9 +109,11 @@ The key accepts letters, digits, periods, underscores and hyphens, starting with
 Check when a provider last ran and when it is due. Run these commands from the Compose project directory. Outside Compose, run `uv run --locked python -m catalog` with the same arguments from `backend/` against the migrated database.
 
 ```bash
-docker compose exec backend .venv/bin/python -m catalog schedule list --provider cerebras
-docker compose exec backend .venv/bin/python -m catalog schedule list --json
+docker compose exec backend .venv/bin/python -m catalog schedule list --provider cerebras --output table
+docker compose exec -T backend .venv/bin/python -m catalog schedule list --output json
 ```
+
+Use `--output table` to read the result or `--output json` to pipe it to another command. Both `sync` and `schedule` default to `--output none`, which leaves stdout empty. `schedule` also accepts `--json`. Use `docker compose exec -T` or `docker exec` without a TTY to keep diagnostics on stderr.
 
 Times are in UTC. The result shows whether the last run completed, used partial data or failed. An inherited provider follows the directory. To give it a separate schedule, set its interval. Use minutes, hours or days from `1m` through `30d`. Repeat `--provider` to change several providers together.
 
@@ -117,10 +131,19 @@ Use `--source directory` or `--source references` to control the shared director
 The command runs immediately and waits for publication. Choose all sources, one or more providers, exact listings or a combination. The first slash separates the provider from the upstream ID. Keep any remaining slashes in the ID.
 
 ```bash
+docker compose exec backend .venv/bin/python -m catalog sync --provider anthropic --output table
 docker compose exec backend .venv/bin/python -m catalog sync --model cerebras/inkling-2-small
 docker compose exec backend .venv/bin/python -m catalog sync --provider cerebras --model fireworks/accounts/fireworks/models/glm-5p3
 docker compose exec backend .venv/bin/python -m catalog sync --all
 ```
+
+To save the result as JSON and see debug logs in the terminal, run this in the Compose project directory.
+
+```bash
+docker compose exec -T backend .venv/bin/python -m catalog sync --provider anthropic --log-level debug --output json > sync.json
+```
+
+The counts in `listings` and `stale_sources` cover the entire catalog. If `history_available` is `false`, the command exits with an error **after publishing the catalog**. Check the logs for `history.failed` and verify history after the next sync.
 
 A provider can supply several listings in a single response. A model sync applies only the selected listings and leaves the next full provider check in place. Manual checks include paused targets when you select them, including with `--all`. A manual check leaves a pause in effect. If another sync holds the lock, wait for it to finish before retrying.
 
@@ -192,7 +215,7 @@ Keep connection limits, request size limits and DDoS protection at the edge. The
 
 ## Open the preview from another device
 
-Leave the public URL variables unset. Open `http://<host-ip>:3000` or `http://<host-ip>:3100/models/` using the development machine’s private IPv4 address. Both the app and **Try it** contact port 8100 directly on that machine.
+Leave the public URL variables unset. Open `http://<host-ip>:3200` or `http://<host-ip>:3100/models/` using the development machine’s private IPv4 address. Both the app and **Try it** contact port 8100 directly on that machine.
 
 Use the same host and scheme for the page and the API. Compose uses HTTP for the app, API and docs. If you serve the API over HTTPS on your LAN, open the app and docs over HTTPS too.
 
@@ -241,6 +264,15 @@ CATALOG_LOG_LEVEL=INFO
 
 Choose `plain` for readable lines or `json` for one JSON object per catalog event. Outside Compose the default is `json`. The settings apply to migrations, the API, scheduler, workers and web service. Reload any open browser tabs after restarting. Framework messages and Compose prefixes have their own formatting.
 
+To hide request and refresh IDs in catalog logs, set `CATALOG_LOG_OMIT_FIELDS=request_id,refresh_id`. The API still returns the `X-Request-ID` header. To keep a shorter list in a specific order, set `CATALOG_LOG_FIELDS=level,event,route,status,source,duration_ms`. Leave both unset for all fields.
+
+Override either list for one command with `--log-fields` or `--omit-log-fields`. Omission takes precedence. A field appears only on events that supply it. An event with no selected fields produces no line. Include `event` and `detail` to keep failure messages. These options apply to both plain text and JSON logs and leave the command result unchanged.
+
+```bash
+docker compose exec backend .venv/bin/python -m catalog sync --provider anthropic --omit-log-fields refresh_id
+docker compose exec -T backend .venv/bin/python -m catalog schedule list --log-fields level,event,action,targets,detail --output json
+```
+
 - **Trace a request.** For a browser request, copy the `X-Request-ID` response header from the Network panel. For a server-rendered page, find `request_id` in the web server’s `api.request` log. Match the ID to `http.request` on the API. Compare the route, status and `duration_ms`. Catalog events omit query strings, provider path values, credentials and request and response bodies.
 - **Find throttled requests.** Filter the backend console for `rate_limit.exceeded`. Each rejection produces one `http.request` warning with status `429`, the limiting `budget` (`client`, `global`, `download` or `global_download`), the decision `source` (`postgresql` or `valkey`) and `retry_after` in seconds. The log omits the client IP.
 - **Check a restart.** Look for `catalog.restored` followed by `service.ready` when the API can use the saved catalog immediately. A request log includes `error` only when an exception or cancellation occurred.
@@ -248,7 +280,7 @@ Choose `plain` for readable lines or `json` for one JSON object per catalog even
 - **Investigate slow reads.** Set `CATALOG_LOG_LEVEL=DEBUG` to see Valkey hits and misses, full or incremental PostgreSQL reads and reuse of a serialized catalog. A `cache.unavailable` warning means the API is reading from PostgreSQL. Look for `cache.recovered` after the next successful probe.
 - **Identify the database.** Run `docker compose logs postgres` and check the `db=` field on each error. The default catalog uses `db=catalog`. Tests that share this server use disposable databases named `catalog_test_…` and deliberately exercise failures such as missing tables.
 
-Use `WARNING` to keep warnings and errors or `ERROR` for errors alone. If console output cannot keep up, the API continues serving requests and reports the number of discarded events in `dropped` on the next line it can queue.
+Use `--log-level` on `sync`, `schedule`, `scheduler` or `worker` to override `CATALOG_LOG_LEVEL` for that command. Choose `debug`, `info`, `warning`, `error` or `critical`. The default is `info`. Use `warning` to keep fallback warnings and errors, or `critical` to see only failures that stop the command. If console output cannot keep up, the API continues serving requests and reports the number of discarded events in `dropped` on the next line it can queue.
 
 Metrics and traces are optional. Set exporters separately on the API, scheduler and workers. Use OTLP for RQ jobs because each job runs in a short-lived process. The Compose preview leaves exporters unset.
 

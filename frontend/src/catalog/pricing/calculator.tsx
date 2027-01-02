@@ -4,6 +4,7 @@ import { lazy, Suspense, useId, useRef, useState } from "react";
 import { useWorkloadOptions } from "./use-workload-options";
 import { useToggle } from "../use-page-options";
 import { nextPriceCheck } from "./expiry";
+import { PriceAttribution } from "./price-attribution";
 import { useHydrated } from "../../ui/atoms/use-hydrated";
 import { Calculator, ChevronDown } from "lucide-react";
 import {
@@ -35,6 +36,8 @@ const DateTimeField = lazy(async () => ({
 }));
 
 function chargeName(line: Charge) {
+  if (line.component === "input_tile_steps") return "Input tiles × steps";
+  if (line.component === "output_tile_steps") return "Output tiles × steps";
   return line.unit === "song" ? "Songs" : label(line.component);
 }
 
@@ -95,10 +98,13 @@ function Breakdown({
                   {Number(line.units).toLocaleString("en-US", {
                     maximumFractionDigits: 9,
                   })}{" "}
-                  × {price(line.price)} /{" "}
-                  {line.quantity === 1000000
-                    ? "1M"
-                    : line.quantity.toLocaleString("en-US")}{" "}
+                  × {price(line.price)}{" "}
+                  {line.unit === "tile_512" || line.unit === "tile_512_step"
+                    ? "per"
+                    : "/ " +
+                      (line.quantity === 1000000
+                        ? "1M"
+                        : line.quantity.toLocaleString("en-US"))}{" "}
                   {billingUnit(line.unit, line.quantity)}
                 </small>
               </div>
@@ -116,6 +122,14 @@ function Breakdown({
             <p>Applied {data.applied.map(condition).join(" · ")}</p>
           )}
           <small>Rates at {data.at.slice(0, 16).replace("T", " ")} UTC</small>
+          {Array.from(new Set(data.lines.map((line) => line.source)), (url) => (
+            <PriceAttribution
+              key={url}
+              model={model}
+              sources={data.sources}
+              chargeSource={url}
+            />
+          ))}
         </>
       )}
     </div>
@@ -137,11 +151,33 @@ export function WorkloadEditor({
   const fields = usageFields(models);
   const { inputs, extra, defaults, durations, dimensions, explicit, perSong } =
     fields;
-  const [options, select] = useWorkloadOptions(models, fields);
+  const [options, select, restoreChoices] = useWorkloadOptions(models, fields);
   const { routes, expanded: showMore } = options;
   const [draft, setDraft] = useState<Usage>(defaults);
   const usage = { ...draft, ...options.values };
   const interactive = useHydrated();
+  function restoreForm(form: HTMLFormElement | null) {
+    if (!form) return;
+    restoreChoices(form);
+    // Read early edits before React updates the controlled quantities.
+    const edits: Usage = {};
+    const names: Numeric[] = [
+      "requests",
+      ...inputs.map(([name]) => name),
+      ...extra.map(([name]) => name),
+    ];
+    for (const name of names) {
+      const input = form.elements.namedItem(name);
+      if (
+        input instanceof HTMLInputElement &&
+        input.value !== input.defaultValue
+      )
+        edits[name] = input.value === "" ? undefined : input.valueAsNumber;
+    }
+    if (Object.keys(edits).length)
+      setDraft((values) => ({ ...values, ...edits }));
+  }
+
   const advanced = useRef<HTMLFieldSetElement>(null);
   const [submitted, setSubmitted] = useState<typeof options>();
   const id = useId();
@@ -183,6 +219,7 @@ export function WorkloadEditor({
   }
   const form = (
     <form
+      ref={interactive ? undefined : restoreForm}
       action={endpoint ? endpoint.origin + endpoint.pathname : undefined}
       onSubmit={(event) => {
         event.preventDefault();
@@ -196,6 +233,8 @@ export function WorkloadEditor({
       {!perSong && (
         <p>
           Enter usage per request.
+          {inputs.some(([field]) => field === "output_tiles") &&
+            " Use billed 512 × 512 tiles. Enter diffusion steps separately."}
           {extra.some(([field]) => field.endsWith("_tokens")) &&
             " Count cached and reasoning tokens separately."}
         </p>
@@ -359,19 +398,7 @@ export function WorkloadEditor({
   );
   return (
     <>
-      {interactive ? (
-        <Suspense
-          fallback={
-            <div className="usage-loading" role="status">
-              Loading estimate options…
-            </div>
-          }
-        >
-          {form}
-        </Suspense>
-      ) : (
-        form
-      )}
+      {form}
       {submitted &&
         submitted.values === options.values &&
         submitted.routes === options.routes && (

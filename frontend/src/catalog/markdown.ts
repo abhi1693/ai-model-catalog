@@ -25,6 +25,7 @@ import {
   modelPath,
   rateLabel,
   rateUnit,
+  steppedPrice,
 } from "./format";
 import { docsUrl } from "./site";
 
@@ -152,14 +153,14 @@ export function sourceText(sources: Source[]) {
   ].join("\n");
 }
 
-function rates(price: Prices) {
+function rates(price: Prices, base = "Base") {
   const rows = [price, ...(price.tiers ?? [])];
   const keys = (
     ["input", "output", "cache_read", "cache_write", "reasoning"] as const
   ).filter((k) => rows.some((row) => row[k] != null));
   return rows.map((row) => {
     const tier =
-      "above_tokens" in row ? "Above " + row.above_tokens + " tokens" : "Base";
+      "above_tokens" in row ? "Above " + row.above_tokens + " tokens" : base;
     return (
       "- " +
       tier +
@@ -185,9 +186,7 @@ function tariffText(tariff: Tariff, full: boolean, summary: boolean) {
       "- " +
         rateLabel(rate) +
         " · " +
-        inline(charges(rate)) +
-        " per " +
-        rateUnit(rate) +
+        inline(steppedPrice(rate) ?? charges(rate) + " per " + rateUnit(rate)) +
         (rate.require_match ? " · Variant required" : "") +
         (rate.source ? " · [Rate source](" + rate.source + ")" : ""),
     );
@@ -267,10 +266,16 @@ export function modelText(
   )
     lines.push("- Price unknown");
   if (missing) lines.push("- " + missing);
+  if (m.listed_prices) lines.push(...rates(m.listed_prices, "Listed"));
   if (m.valid_until) lines.push("- Recheck prices by " + m.valid_until);
   const full = heading === "#";
   const details = m.details;
-  if (full && m.summary && !details?.description)
+  if (
+    full &&
+    m.summary &&
+    (!details?.description ||
+      (m.status === "retired" && m.summary !== details.description))
+  )
     lines.push("- " + inline(m.summary));
   if (m.price_source) lines.push("- [Pricing source](" + m.price_source + ")");
   if (m.applied_rules?.length)

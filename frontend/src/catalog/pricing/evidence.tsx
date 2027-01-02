@@ -19,9 +19,13 @@ import {
   type Offering,
   type PriceEvidence,
   type Rate,
+  type Route,
   type Source,
 } from "../../api/catalog";
 import { Disclosure } from "../../ui/molecules/disclosure";
+import { rateGroups } from "./condition-rows";
+import { RateTable } from "./conditions";
+import { rateFees } from "./rate-fees";
 import { PriceHistory } from "./price-history";
 import { timestamp } from "../changes/activity";
 import {
@@ -31,27 +35,36 @@ import {
   price,
   rateLabel,
   rateUnit,
+  steppedPrice,
 } from "../format";
 import { ruleLabel, weeklySchedule } from "./condition-labels";
 import { charges } from "../rules";
 import { WorkloadEditor } from "./calculator";
+import { OriginBadge, publisher } from "../source-origin";
 
 function SourceLink({
   url,
   sources,
+  provider,
   additional,
+  reviewed,
 }: {
   url: string;
   sources: Source[];
+  provider: string;
   additional?: Rate[];
+  reviewed?: boolean;
 }) {
-  const source = sources.find((s) => s.url === url);
+  const source = reviewed ? undefined : sources.find((s) => s.url === url);
   return (
     <div className="source-check">
-      <a href={url} target="_blank" rel="noreferrer">
-        {source?.name ?? "Published rate"}{" "}
-        <ExternalLink size={12} aria-hidden />
-      </a>
+      <div className="price-publisher">
+        <a href={url} target="_blank" rel="noreferrer">
+          {reviewed ? "Reviewed price" : (source?.name ?? "Published rate")}{" "}
+          <ExternalLink size={12} aria-hidden />
+        </a>
+        <OriginBadge origin={publisher(source, provider)} />
+      </div>
       {source?.stale && <strong>Stale</strong>}
       {source?.published_on && (
         <span className="publication">
@@ -60,7 +73,7 @@ function SourceLink({
         </span>
       )}
       {source?.checked_at && (
-        <span>Checked {timestamp(source.checked_at)}</span>
+        <span>Checked {timestamp(source.checked_at, "split")}</span>
       )}
       {additional?.map((rate) => (
         <span
@@ -70,7 +83,7 @@ function SourceLink({
           {rate.direction === "request" && rate.modality !== "request"
             ? label(rate.modality)
             : rateLabel(rate)}{" "}
-          · {price(rate.price)} per {rateUnit(rate)}
+          · {steppedPrice(rate) ?? price(rate.price) + " per " + rateUnit(rate)}
         </span>
       ))}
     </div>
@@ -136,7 +149,15 @@ export function RateNotes({
       : []),
     ...rates.flatMap((r) => [
       ...(r.minimum
-        ? [label(r.modality) + " minimum " + r.minimum + " " + minimumUnit(r)]
+        ? [
+            r.unit === "megapixel"
+              ? `Minimum ${r.minimum} ${r.direction} ${minimumUnit(r)} per request`
+              : label(r.modality) +
+                " minimum " +
+                r.minimum +
+                " " +
+                minimumUnit(r),
+          ]
         : []),
       ...(r.require_match
         ? ["Select a " + r.modality + " variant to confirm the rate"]
@@ -209,7 +230,12 @@ function Comparison({
                 return (
                   <tr key={row.url}>
                     <th scope="row">
-                      <SourceLink {...row} sources={sources} />
+                      <SourceLink
+                        {...row}
+                        sources={sources}
+                        provider={model.provider}
+                        reviewed={!!model.price_review && row.url === url}
+                      />
                     </th>
                     {(["input", "output", "cache_read"] as const).map((k) => {
                       const differs = row.comparison?.differences.includes(k);
@@ -233,7 +259,13 @@ function Comparison({
         </div>
       ) : (
         rows.map((row) => (
-          <SourceLink key={row.url} {...row} sources={sources} />
+          <SourceLink
+            key={row.url}
+            {...row}
+            sources={sources}
+            provider={model.provider}
+            reviewed={!!model.price_review && row.url === url}
+          />
         ))
       )}
     </div>
@@ -259,6 +291,48 @@ const names = new Intl.ListFormat("en");
 function priceOptions(params: URLSearchParams) {
   const panel = params.get("panel") ?? "";
   return { panel, position: panel === "history" ? cursor(params) : {} };
+}
+
+function RouteRates({ route }: { route: Route }) {
+  const rates = route.tariff?.rates;
+  if (!rates?.length) return <div>No published prices</div>;
+  const flat = rates.filter((rate) => !rate.overrides?.length);
+  const groups = rateGroups(route, "route");
+  return (
+    <>
+      {!!flat.length && (
+        <dl className="route-rates">
+          {flat.flatMap((rate) =>
+            Array.from(rateFees(rate), ([field, amount]) => (
+              <div
+                key={[rate.modality, rate.direction, rate.unit, field].join(
+                  "/",
+                )}
+              >
+                <dt>{rateLabel(rate, field)}</dt>
+                <dd>
+                  <strong>{amount}</strong>
+                  {field !== "Included" && " per " + rateUnit(rate)}
+                </dd>
+              </div>
+            )),
+          )}
+        </dl>
+      )}
+      {!!groups.length && (
+        <div className="conditions route-conditions">
+          {groups.map((group, index) => (
+            <RateTable
+              key={group.name + group.unit}
+              group={group}
+              single={false}
+              suffix={"_route_" + route.id + (index ? "_" + (index + 1) : "")}
+            />
+          ))}
+        </div>
+      )}
+    </>
+  );
 }
 
 export function PriceSources({
@@ -354,19 +428,19 @@ export function PriceSources({
           >
             <div className="route-prices">
               {m.routes?.map((r) => (
-                <div key={r.id}>
-                  <strong>{r.id}</strong>
-                  <div>
-                    {r.tariff
-                      ? r.tariff.rates
-                          .map((t) => label(t.direction) + " " + price(t.price))
-                          .join(" · ") + " per 1M tokens"
-                      : "No published prices"}
+                <div key={r.id} role="group" aria-label={r.id}>
+                  <div className="route-heading">
+                    <strong>{r.id}</strong>
+                    {r.tariff?.effective_from && (
+                      <span>Effective from {r.tariff.effective_from}</span>
+                    )}
                   </div>
-                  {r.tariff?.effective_from && (
-                    <span>Effective from {r.tariff.effective_from}</span>
-                  )}
-                  <SourceLink url={r.source} sources={sources} />
+                  <RouteRates route={r} />
+                  <SourceLink
+                    url={r.source}
+                    sources={sources}
+                    provider={m.provider}
+                  />
                 </div>
               ))}
             </div>

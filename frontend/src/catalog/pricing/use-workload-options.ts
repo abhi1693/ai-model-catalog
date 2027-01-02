@@ -75,10 +75,28 @@ export function useWorkloadOptions(
       expanded: query.get("usage") === "more" || undefined,
     };
   }
-  return usePageOptions(
+  const [options, select] = usePageOptions(
     params ? read(params) : { values: {}, routes: [] },
     read,
     encode,
     costFields,
   );
+
+  // Before hydration the single-listing form submits directly to the API.
+  // Only copy choices the user changed, and validate them like a URL edit.
+  function restoreChoices(form: HTMLFormElement) {
+    const query = new URLSearchParams(encode(options));
+    for (const input of form.querySelectorAll<HTMLInputElement>(
+      'input[type="radio"]:checked, input[type="checkbox"]',
+    )) {
+      if (input.checked === input.defaultChecked) continue;
+      const value =
+        input.type === "checkbox" ? String(input.checked) : input.value;
+      query.set(prefix + input.name, value);
+    }
+    const next = read(query);
+    if (encode(next) !== encode(options)) select(next);
+  }
+
+  return [options, select, restoreChoices] as const;
 }

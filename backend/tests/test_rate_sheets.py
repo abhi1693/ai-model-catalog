@@ -12,6 +12,7 @@ from catalog.services.publication import Publication
 from catalog.sources import openrouter
 from catalog.sources.documents import mistral
 from catalog.sources.registry import DEFAULT_SOURCES, SourceRegistry
+from catalog.sources.selection import Selection
 from tests.notice_fixtures import MISTRAL
 from tests.rate_fixtures import PRICES, SKUS
 from tests.test_estimates import quote
@@ -30,7 +31,9 @@ MODEL_INDEX = MISTRAL + VECTORS
 def load(prices: str = PRICES, videos: object = SKUS) -> Catalog:
     registry = SourceRegistry(
         providers=(mistral.feed, openrouter.feed),
-        supplements=DEFAULT_SOURCES.supplements,
+        supplements=DEFAULT_SOURCES.selected(
+            Selection(providers=frozenset({"mistral", "openrouter"}))
+        ).supplements,
     )
     catalog = read(
         registry,
@@ -153,7 +156,7 @@ def test_separate_audio_input_and_text_output_on_the_same_sheet() -> None:
 
 
 def test_video_rate_changes_have_a_readable_billing_unit() -> None:
-    from catalog.services.change_details import unit_label
+    from catalog.services.change_rates import unit_label
 
     book = load()
     tariff = next(row.tariff for row in book.models if row.upstream_id == "lab/scale")

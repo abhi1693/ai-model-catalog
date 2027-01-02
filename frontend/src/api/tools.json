@@ -142,6 +142,14 @@
           "title": "Diarize",
           "type": "boolean"
         },
+        "diffusion_steps": {
+          "default": 0,
+          "description": "Billable diffusion steps per image request. Required with tile pricing.",
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Diffusion Steps",
+          "type": "integer"
+        },
         "domain": {
           "anyOf": [
             {
@@ -252,6 +260,14 @@
           ],
           "title": "Input Resolution"
         },
+        "input_tiles": {
+          "default": 0,
+          "description": "Billable 512 \u00d7 512 tiles across all input images per request, before multiplying by steps.",
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Input Tiles",
+          "type": "integer"
+        },
         "input_tokens": {
           "default": 0,
           "description": "Uncached text tokens, excluding cache writes.",
@@ -360,6 +376,14 @@
           "maximum": 1000000000000,
           "minimum": 0,
           "title": "Output Characters",
+          "type": "integer"
+        },
+        "output_tiles": {
+          "default": 0,
+          "description": "Billable 512 \u00d7 512 output tiles per image request, before multiplying by steps.",
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Output Tiles",
           "type": "integer"
         },
         "output_tokens": {
@@ -733,6 +757,12 @@
           "default": false,
           "description": "Omit full before and after records while retaining field changes.",
           "title": "Compact",
+          "type": "boolean"
+        },
+        "include_price_sources": {
+          "default": false,
+          "description": "With kind=price, also return switches of the selected price source. These retain their evidence kind and do not advance last_price_change.",
+          "title": "Include Price Sources",
           "type": "boolean"
         },
         "kind": {

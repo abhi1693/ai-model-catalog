@@ -1,20 +1,14 @@
-"""In-region Amazon Bedrock Mantle On-Demand SKUs, scoped to exact catalog IDs.
+"""Regional Bedrock On-Demand rates for separate Mantle and Runtime routes."""
 
-A product's display label is never an identifier. Regional usage types encode
-the Mantle model ID and charge. Ignore global routing, custom models, runtime
-and provisioned throughput rather than transferring their rates to this API.
-"""
-
-from datetime import date, datetime
-from decimal import Decimal
 from functools import partial
-from typing import NotRequired, TypedDict
 
 from ..schemas.catalog import Offering, Route
 from ..schemas.pricing import CacheCost, Rate, Tariff
+from . import bedrock_runtime
+from .aws import RegionalOffer, on_demand
 from .documents.tables import tier, variant
 from .feeds import ProviderFeed, json_models
-from .listings import decimal, listing, tokens
+from .listings import listing, tokens
 
 BASE = "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/"
 REGIONS = (
@@ -30,49 +24,6 @@ INPUT = "input-tokens"
 OUTPUT = "output-tokens"
 READ = "cache-read-tokens"
 WRITE = "cache-write-tokens-30m"
-
-
-class PriceDimension(TypedDict):
-    unit: str
-    beginRange: str
-    endRange: str
-    appliesTo: NotRequired[list[str]]
-    pricePerUnit: dict[str, str]
-
-
-class Term(TypedDict):
-    sku: str
-    effectiveDate: str
-    priceDimensions: dict[str, PriceDimension]
-
-
-class Product(TypedDict):
-    sku: str
-    attributes: dict[str, str]
-
-
-class RegionalOffer(TypedDict):
-    offerCode: str
-    products: dict[str, Product]
-    terms: dict[str, dict[str, dict[str, Term]]]
-
-
-def price(data: RegionalOffer, sku: str) -> tuple[Decimal, date]:
-    (term,) = data["terms"]["OnDemand"][sku].values()
-    (dimension,) = term["priceDimensions"].values()
-    if (
-        term["sku"] != sku
-        or dimension["unit"] not in {"1K tokens", "1M tokens"}
-        or dimension["beginRange"] != "0"
-        or dimension["endRange"] != "Inf"
-        or dimension.get("appliesTo")
-    ):
-        raise ValueError("Ambiguous Bedrock price dimension")
-    return (
-        decimal(dimension["pricePerUnit"]["USD"])
-        * (1000 if dimension["unit"] == "1K tokens" else 1),
-        datetime.fromisoformat(term["effectiveDate"]).date(),
-    )
 
 
 def parse(region: str, data: RegionalOffer) -> list[Offering]:
@@ -115,7 +66,9 @@ def parse(region: str, data: RegionalOffer) -> list[Offering]:
                 continue
             amounts = {}
             for charge, sku in charges.items():
-                amounts[charge], effective = price(data, sku)
+                amounts[charge], effective = on_demand(
+                    data, sku, {"1K tokens": 1000, "1M tokens": 1}
+                )
                 skus[f"{name}/{charge}"] = sku
                 dates.append(effective)
             cache = CacheCost(
@@ -139,7 +92,15 @@ def parse(region: str, data: RegionalOffer) -> list[Offering]:
                     "amazon-bedrock", "Amazon Bedrock", url, key, [], routes=[route]
                 )
             )
-    return result
+    # One identity can be available on both endpoints in the same region.
+    by_id = {offering.upstream_id: offering for offering in result}
+    for offering in bedrock_runtime.routes(region, url, data):
+        existing = by_id.get(offering.upstream_id)
+        if existing is None:
+            by_id[offering.upstream_id] = offering
+        else:
+            existing.routes.extend(offering.routes)
+    return list(by_id.values())
 
 
 feeds = tuple(
@@ -149,6 +110,7 @@ feeds = tuple(
         BASE + region + "/index.json",
         json_models(partial(parse, region)),
         pricing_only=True,
+        revision=2,
     )
     for region in REGIONS
 )

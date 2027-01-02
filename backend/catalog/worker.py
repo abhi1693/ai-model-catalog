@@ -3,8 +3,9 @@
 import asyncio
 import logging
 import os
+import sys
 from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, redirect_stdout
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -85,6 +86,7 @@ async def run_job(telemetry: Telemetry | None) -> None:
 
 def sync_due() -> None:
     """The work horse opens its own loop and connections after the fork."""
+    # Start the listener in the job process after RQ has forked.
     with console("worker"), monitoring() as telemetry:
         try:
             asyncio.run(run_job(telemetry))
@@ -179,7 +181,7 @@ async def schedule(
 
 
 async def run_scheduler() -> None:
-    with broker() as queue, console("scheduler"), monitoring() as telemetry:
+    with broker() as queue, monitoring() as telemetry:
         log("scheduler.started", mode="rq" if queue is not None else "postgresql")
         try:
             await schedule(queue, telemetry=telemetry)
@@ -188,7 +190,7 @@ async def run_scheduler() -> None:
             await close_database()
 
 
-def run_worker() -> None:
+def run_worker(level: str) -> None:
     with broker(consumer=True) as queue:
         if queue is None:
             raise ValueError(
@@ -202,4 +204,6 @@ def run_worker() -> None:
             maintenance_interval=POLL_SECONDS,
             log_job_description=False,
         )
-        worker.work(with_scheduler=True)
+        # RQ normally writes its progress messages to stdout.
+        with redirect_stdout(sys.stderr):
+            worker.work(with_scheduler=True, logging_level=level)

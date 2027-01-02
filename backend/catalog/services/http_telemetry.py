@@ -90,12 +90,12 @@ class HttpTelemetry:
                 histogram = self.server if server else self.client
                 histogram.record(monotonic() - started, attributes)
 
-    async def get(
-        self, client: httpx.AsyncClient, url: str, headers: dict[str, str] | None
+    async def send(
+        self, client: httpx.AsyncClient, request: httpx.Request
     ) -> httpx.Response:
         # Only fixed public sources receive requests. Never propagate a trace to them.
-        attributes: Attributes = {SERVER_ADDRESS: httpx.URL(url).host}
-        with self.request("GET", SpanKind.CLIENT, attributes):
-            response = await client.get(url, headers=headers)
+        attributes: Attributes = {SERVER_ADDRESS: request.url.host}
+        with self.request(request.method, SpanKind.CLIENT, attributes):
+            response = await client.send(request)
             attributes[HTTP_RESPONSE_STATUS_CODE] = response.status_code
             return response

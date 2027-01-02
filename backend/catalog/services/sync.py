@@ -32,15 +32,19 @@ DEFAULTS = {
 }
 
 
-class EmptyCatalog(ValueError):
+class OperatorError(ValueError):
+    """A fixed message safe to display to an operator."""
+
+
+class EmptyCatalog(OperatorError):
     pass
 
 
-class CorrectionsRequired(ValueError):
+class CorrectionsRequired(OperatorError):
     pass
 
 
-class SyncBusy(ValueError):
+class SyncBusy(OperatorError):
     pass
 
 
@@ -229,7 +233,7 @@ async def configure(
         rows = await schedules(db)
         known = set(await db.exec(select(Listing.provider).distinct())) | rows.keys()
         if not targets or targets - known:
-            raise ValueError("Unknown provider or source")
+            raise OperatorError("Unknown provider or source")
         for key in targets:
             row = rows.get(key) or SyncSchedule(target=key)
             if reset and key not in DEFAULTS:
@@ -264,7 +268,7 @@ async def view(targets: set[str]) -> list[ScheduleInfo]:
         rows = await schedules(db)
         known = set(await db.exec(select(Listing.provider).distinct())) | rows.keys()
         if targets - known:
-            raise ValueError("Unknown provider or source")
+            raise OperatorError("Unknown provider or source")
         result: list[ScheduleInfo] = []
         for key in sorted(targets or known):
             row = rows.get(key, rows[DIRECTORY])

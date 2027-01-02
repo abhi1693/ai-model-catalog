@@ -1,6 +1,7 @@
 import { Clock3, ExternalLink } from "lucide-react";
 import type { Offering, Source } from "../../api/catalog";
 import { modelPath } from "../format";
+import { OriginBadge, publisher } from "../source-origin";
 
 export function ListingSource({
   model: m,
@@ -11,6 +12,7 @@ export function ListingSource({
   sources: Source[];
   preview?: boolean;
 }) {
+  const url = URL.canParse(m.source) ? new URL(m.source) : null;
   const source = sources.find((s) => s.url === m.source);
   return (
     <>
@@ -20,15 +22,21 @@ export function ListingSource({
             Full specs
           </a>
         )}
-        <a
-          className="external"
-          href={m.source}
-          target="_blank"
-          rel="noreferrer"
-        >
-          {source?.name ?? m.source}
-          <ExternalLink size={13} aria-hidden />
-        </a>
+        {preview && <span>Listing source</span>}
+        <OriginBadge origin={publisher(source, m.provider)} />
+        {url?.protocol === "https:" ? (
+          <a
+            className="external"
+            href={m.source}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {source?.name.trim() || "Model listing on " + url.hostname}
+            <ExternalLink size={13} aria-hidden />
+          </a>
+        ) : (
+          <span>Unavailable</span>
+        )}
       </span>
       {source?.checked_at && (
         <time

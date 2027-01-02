@@ -42,6 +42,18 @@ class Workload(Record):
     input_images: Count = 0
     images: Count = 0
     megapixels: Measure = 0
+    output_tiles: Count = Field(
+        default=0,
+        description="Billable 512 × 512 output tiles per image request, before multiplying by steps.",
+    )
+    input_tiles: Count = Field(
+        default=0,
+        description="Billable 512 × 512 tiles across all input images per request, before multiplying by steps.",
+    )
+    diffusion_steps: Count = Field(
+        default=0,
+        description="Billable diffusion steps per image request. Required with tile pricing.",
+    )
     audio_input_seconds: Measure = 0
     audio_output_seconds: Measure = 0
     video_input_tokens: Count = 0

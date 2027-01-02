@@ -85,6 +85,7 @@
 }
 .unit-table :is(th, td) {
   text-align: right;
+  overflow-wrap: normal;
 }
 .unit-table th,
 .unit-table .allowance {
@@ -97,11 +98,10 @@
 .unit-table td {
   font-variant-numeric: tabular-nums;
   font-size: 13px;
-  overflow-wrap: normal;
 }
 @container (max-width:520px) {
   .unit-table :is(th, td) {
-    padding-inline: 7px;
+    padding-inline: clamp(4px, 1.5cqi, 7px);
     font-size: 12px;
   }
   .unit-table thead th {
@@ -118,6 +118,53 @@
   grid-template-columns: repeat(2, 1fr);
   gap: 21px;
   padding: 11px 16px;
+}
+.preview-price-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: 9px;
+  gap: 6px 12px;
+}
+.listing-summary + .pricing {
+  margin-top: 10px;
+}
+.listing-summary + .preview-price-heading {
+  margin-top: 14px;
+}
+.detail-body .preview-price-heading h3,
+.preview-price-heading .price-attribution {
+  margin: 0;
+}
+.price-attribution,
+.price-publisher {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+}
+.price-attribution {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.price-attribution .external {
+  gap: 4px;
+  font-weight: 530;
+}
+.source-check time span,
+.price-checked time span {
+  display: inline-block;
+}
+.price-checked time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.price-checked strong {
+  color: #9c4b0d;
 }
 .rate-notes,
 .price-evidence {
@@ -210,6 +257,35 @@
   margin-top: 10px;
   padding-top: 10px;
 }
+.route-heading,
+.route-rates > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.route-heading span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.route-prices dl.route-rates {
+  display: block;
+  margin: 4px 0;
+  padding: 0;
+  background: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+.route-rates dd {
+  margin: 0;
+  font-weight: 420;
+  font-variant-numeric: tabular-nums;
+}
+.route-rates dd strong {
+  color: var(--ink);
+  font-weight: 560;
+}
 .source-check a {
   gap: 4px;
   width: fit-content;
@@ -217,7 +293,7 @@
 .source-check .publication time {
   white-space: nowrap;
 }
-.source-check span {
+.source-check > span {
   display: block;
   font-size: 11.5px;
   color: var(--muted);

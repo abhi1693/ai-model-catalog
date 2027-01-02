@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from ...schemas.pricing import CacheCost, Condition, Rate, RateOverride
@@ -89,3 +90,36 @@ def tier(name: str) -> Condition:
     if name == "batch":
         return {"batch": {"equals": True}}
     return {"service_tier": {"equals": name}}
+
+
+def china_weekday_peak(intervals: str) -> Condition:
+    """UTC weekday windows excluding Chinese public holidays."""
+    windows = []
+    for interval in intervals.split(" and "):
+        start, end = interval.split(" - ")
+        if start >= end:
+            raise ValueError("Invalid peak interval")
+        windows.append(
+            {"all": [{"utc_hours": {"gte": start}}, {"utc_hours": {"lt": end}}]}
+        )
+    return {
+        "utc_days": {"in": ["mon", "tue", "wed", "thu", "fri"]},
+        "not": {"holiday": {"equals": "CN"}},
+        "any": windows,
+    }
+
+
+def starting_at(instant: datetime) -> Condition:
+    """Inclusive start expressed at the minute precision of UTC conditions."""
+    if instant.tzinfo is None:
+        raise ValueError("Expected an offset and a whole-minute price change")
+    start = instant.astimezone(UTC)
+    if start.second or start.microsecond:
+        raise ValueError("Expected a whole-minute price change")
+    date = start.date().isoformat()
+    return {
+        "any": [
+            {"date": {"gt": date}},
+            {"date": {"equals": date}, "utc_hours": {"gte": start.strftime("%H:%M")}},
+        ]
+    }

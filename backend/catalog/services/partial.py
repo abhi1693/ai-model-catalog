@@ -7,23 +7,8 @@ from ..schemas.snapshots import ReferenceBook
 from ..sources.registry import SourceRegistry
 from ..sources.selection import Selection
 from .merge import apply_references
-from .sync import Run
-
-
-def evidence(row: Offering) -> set[str | None]:
-    return {
-        row.source,
-        row.metadata_source,
-        row.price_source,
-        row.notice_source,
-        *(route.source for route in row.routes),
-        *(comparison.source for comparison in row.comparisons),
-        *(
-            rate.source
-            for rate in (row.tariff.rates if row.tariff else [])
-            if rate.source
-        ),
-    }
+from .sync import OperatorError, Run
+from .verification import checked_source, evidence
 
 
 def combine(
@@ -59,9 +44,9 @@ def combine(
                 del selected[key]
         seen.difference_update(unavailable)
     elif unavailable:
-        raise ValueError("Could not verify selected sources")
+        raise OperatorError("Could not verify selected sources")
     elif missing or not scope.models.issubset(selected):
-        raise ValueError("Unknown provider or exact model ID")
+        raise OperatorError("Unknown provider or exact model ID")
     # Leave unrelated models, including other models in the same provider
     # document, exactly as published. Retain their order on a partial run.
     kept: list[Offering] = []
@@ -132,6 +117,16 @@ def update_sources(
         for url in evidence(model):
             owners[url].add(model.provider)
     updated.provider_checks.update(prior.provider_checks)
+    # Listings refer to feed URLs. A new label for the same official feed
+    # must not leave a second, older freshness record on a scoped refresh.
+    labels = {feed.url: feed.name for feed in registry.official_feeds}
+    for old in prior.sources:
+        current = labels.get(old.url)
+        if current and old.name != current and old.name not in labels.values():
+            sources.pop(old.name)
+            sources.setdefault(current, old.model_copy(update={"name": current}))
+            if checks := updated.provider_checks.pop(old.name, None):
+                updated.provider_checks.setdefault(current, checks)
     for source in [*fresh.sources, *updated.sources]:
         name = source.name
         original = sources.get(name)
@@ -148,7 +143,7 @@ def update_sources(
             and name not in references
             and (unchanged := untouched.get(source.url))
         ):
-            existing = prior.provider_checks.get(name, {})
+            existing = updated.provider_checks.get(name, {})
             receipts = {}
             for owner in owners[source.url]:
                 previous = existing.get(owner, (original.checked_at, original.stale))
@@ -161,15 +156,7 @@ def update_sources(
                 else:
                     receipts[owner] = (source.checked_at, source.stale)
             updated.provider_checks[name] = receipts
-            dates = [date for date, _ in receipts.values() if date]
-            sources[name] = original.model_copy(
-                update={
-                    "checked_at": (
-                        min(dates) if dates and len(dates) == len(receipts) else None
-                    ),
-                    "stale": any(stale for _, stale in receipts.values()),
-                }
-            )
+            sources[name] = checked_source(original, receipts)
         else:
             updated.provider_checks.pop(name, None)
             sources[name] = source

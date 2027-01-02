@@ -322,3 +322,17 @@
     margin-top: 3px;
   }
 }
+
+.history-details > div:has(.source-change) {
+  padding-block: 12px;
+  align-items: center;
+}
+.history-details dd:has(.source-change) {
+  min-width: 0;
+}
+@container (max-width: 535px) {
+  .history-details > div:has(.source-change) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+}

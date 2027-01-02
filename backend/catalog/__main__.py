@@ -2,17 +2,20 @@
 
 import argparse
 import asyncio
-import json
+import logging
 import re
 import sys
+from time import monotonic
 
 import httpx
 from sqlalchemy.exc import SQLAlchemyError
 
+from .cli_output import show_schedule, show_sync
+from .console import LOG_LEVELS, command_logs, console, elapsed_ms, log
 from .database import close_database
 from .services.change_cache import close_cache
 from .services.collection import collect
-from .services.sync import SyncBusy, configure, view
+from .services.sync import OperatorError, configure, view
 from .sources.selection import Selection
 
 
@@ -38,11 +41,23 @@ def model_id(value: str) -> tuple[str, str]:
     return provider_id(owner), key
 
 
+def log_fields(value: str) -> str:
+    if not all(
+        re.fullmatch(r"[a-z][a-z0-9_]*", field.strip()) for field in value.split(",")
+    ):
+        raise argparse.ArgumentTypeError(
+            "Use comma-separated log fields, for example level,event,source"
+        )
+    return value
+
+
 def parse(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m catalog", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("scheduler", help="Dispatch due syncs through RQ or PostgreSQL")
-    commands.add_parser(
+    scheduler = commands.add_parser(
+        "scheduler", help="Dispatch due syncs through RQ or PostgreSQL"
+    )
+    worker = commands.add_parser(
         "worker", help="Process the catalog queue with RQ and its scheduler"
     )
     run = commands.add_parser(
@@ -92,7 +107,49 @@ def parse(argv: list[str]) -> argparse.Namespace:
                 action="append",
                 default=[],
             )
-            sub.add_argument("--json", action="store_true")
+    # Do not let a subparser default overwrite an explicit option before it.
+    for sub in (parser, run, schedule, show, change, reset, worker, scheduler):
+        sub.add_argument(
+            "--log-level",
+            type=str.lower,
+            choices=[level.lower() for level in LOG_LEVELS],
+            default=argparse.SUPPRESS,
+            help="Minimum log level on stderr (default CATALOG_LOG_LEVEL or info)",
+        )
+        sub.add_argument(
+            "--log-fields",
+            type=log_fields,
+            metavar="FIELDS",
+            default=argparse.SUPPRESS,
+            help="Keep only these log fields, in order (e.g. level,event,source)",
+        )
+        sub.add_argument(
+            "--omit-log-fields",
+            type=log_fields,
+            metavar="FIELDS",
+            default=argparse.SUPPRESS,
+            help="Remove these fields from logs (e.g. request_id,refresh_id)",
+        )
+    for sub in (parser, run, schedule, show, change, reset):
+        output = sub.add_mutually_exclusive_group()
+        output.add_argument(
+            "--output",
+            choices=("none", "json", "table"),
+            default=argparse.SUPPRESS,
+            help="Result on stdout for sync and schedule (default none)",
+        )
+        if sub in (show, change, reset):
+            output.add_argument(
+                "--json",
+                dest="output",
+                action="store_const",
+                const="json",
+                default=argparse.SUPPRESS,
+                help="Alias for --output json",
+            )
+    parser.set_defaults(
+        log_level=None, log_fields=None, omit_log_fields=None, output="none"
+    )
     args = parser.parse_args(argv)
     if args.command == "sync":
         if args.all == bool(args.provider or args.model):
@@ -102,6 +159,8 @@ def parse(argv: list[str]) -> argparse.Namespace:
             parser.error("Select at least one --provider or --source")
         if args.action == "set" and args.every is None and args.paused is None:
             parser.error("Specify --every, --pause or --resume")
+    elif args.output != "none":
+        parser.error("--output json and table apply to sync and schedule")
     return args
 
 
@@ -114,38 +173,69 @@ async def command(
 async def execute(
     args: argparse.Namespace, transport: httpx.AsyncBaseTransport | None
 ) -> None:
-    if args.command == "scheduler":
-        from .worker import run_scheduler
+    with (
+        command_logs(args.log_level, args.log_fields, args.omit_log_fields),
+        console("scheduler" if args.command == "scheduler" else "cli"),
+    ):
+        try:
+            if args.command == "scheduler":
+                from .worker import run_scheduler
 
-        await run_scheduler()
-        return
-    if args.command == "schedule":
-        targets = set(args.provider) | {"@" + key for key in args.source}
-        if args.action == "set":
-            await configure(targets, seconds=args.every, paused=args.paused)
-        elif args.action == "reset":
-            await configure(targets, reset=True)
-        rows = await view(targets)
-        if args.json:
-            print(json.dumps(rows))
-        else:
-            print(
-                "Target\tInterval (s)\tState\tLast run (UTC)\tResult\tNext check (UTC)"
+                await run_scheduler()
+                return
+            started = monotonic()
+            action = getattr(args, "action", None)
+            log(
+                "command.started",
+                command=args.command,
+                action=action,
+                providers=len(set(args.provider)),
+                models=len(set(getattr(args, "model", []))),
             )
-            for row in rows:
-                state = "directory" if row["inherited"] else "enabled"
-                if row["paused"]:
-                    state = "paused"
-                print(
-                    row["target"],
-                    row["interval_seconds"],
-                    state,
-                    row["last_run_at"] or "-",
-                    row["last_result"] or "-",
-                    row["next_run_at"] or "-",
-                    sep="\t",
-                )
-        return
+            count: int | None
+            if args.command == "schedule":
+                count = await manage_schedule(args)
+            else:
+                count = await run_sync(args, transport)
+            log(
+                "command.finished",
+                command=args.command,
+                action=action,
+                targets=count,
+                duration_ms=elapsed_ms(started),
+            )
+        except (SQLAlchemyError, ValueError, OSError, httpx.HTTPError) as error:
+            log(
+                "command.failed",
+                level=logging.CRITICAL,
+                command=args.command,
+                detail=failure_detail(error),
+            )
+            raise
+
+
+def failure_detail(error: Exception) -> str:
+    if isinstance(error, SQLAlchemyError):
+        return "Catalog database unavailable. Check DATABASE_URL and migrations."
+    if isinstance(error, OperatorError):
+        return str(error)
+    return "Could not verify the selected catalog data"
+
+
+async def manage_schedule(args: argparse.Namespace) -> int:
+    targets = set(args.provider) | {"@" + key for key in args.source}
+    if args.action == "set":
+        await configure(targets, seconds=args.every, paused=args.paused)
+    elif args.action == "reset":
+        await configure(targets, reset=True)
+    rows = await view(targets)
+    show_schedule(rows, args.output)
+    return len(rows)
+
+
+async def run_sync(
+    args: argparse.Namespace, transport: httpx.AsyncBaseTransport | None
+) -> int | None:
     selection = (
         None
         if args.all
@@ -153,29 +243,16 @@ async def execute(
     )
     result = await collect(manual=True, selection=selection, transport=transport)
     assert result is not None
-    print(
-        f"Published {result.listings} listings. {result.stale_sources} stale sources in the catalog."
-    )
+    show_sync(result, args.output)
     if not result.history_available:
-        raise ValueError("Catalog published but history could not be recorded")
+        raise OperatorError("Catalog published but history could not be recorded")
+    return len(selection.owners) if selection else None
 
 
 async def main(args: argparse.Namespace | None = None) -> int:
     try:
         await execute(args or parse(sys.argv[1:]), None)
-    except SQLAlchemyError:
-        print(
-            "Catalog database unavailable. Check DATABASE_URL and migrations.",
-            file=sys.stderr,
-        )
-        return 1
-    except ValueError as error:
-        detail = (
-            str(error)
-            if type(error) in (ValueError, SyncBusy)
-            else "Could not verify the selected catalog data"
-        )
-        print(detail, file=sys.stderr)
+    except (SQLAlchemyError, ValueError, OSError, httpx.HTTPError):
         return 1
     finally:
         await close_cache()
@@ -191,15 +268,21 @@ def cli() -> int:
 
         from .worker import run_worker
 
-        try:
-            run_worker()
-        except (ValueError, RedisError) as exc:
-            print(
-                f"RQ unavailable ({type(exc).__name__}). Check Valkey configuration.",
-                file=sys.stderr,
-            )
-            return 1
-        return 0
+        with command_logs(
+            args.log_level, args.log_fields, args.omit_log_fields
+        ) as level:
+            try:
+                run_worker(level)
+            except (ValueError, RedisError) as exc:
+                with console("worker"):
+                    log(
+                        "command.failed",
+                        level=logging.CRITICAL,
+                        command="worker",
+                        detail=f"RQ unavailable ({type(exc).__name__}). Check Valkey configuration.",
+                    )
+                return 1
+            return 0
     return asyncio.run(main(args))
 
 

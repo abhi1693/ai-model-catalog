@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from ...schemas.catalog import Offering
 from ...schemas.pricing import CacheCost, Multiplier, Rate
+from ..claude import ALIASES
 from ..feeds import ProviderFeed
 from ..listings import listing
 from .tables import pair, tables, usd, variant
@@ -35,6 +36,14 @@ API_IDS = {
     "Claude Haiku 5.5": "claude-haiku-5-5",
     "Claude Haiku 4.5": "claude-haiku-4-5-20251001",
 }
+# The fast-mode table includes cloud-only rates, e.g. Opus 5.6.
+# https://platform.claude.com/docs/en/build-with-claude/fast-mode#feature-availability
+FAST_ON_CLAUDE_API = {
+    "Claude Fable 5.2",
+    "Claude Mythos 5.2",
+    "Claude Opus 5.5",
+    "Claude Opus 5",
+}
 COLUMNS = [
     "Model",
     "Base input tokens",
@@ -53,7 +62,7 @@ def parse(body: bytes) -> list[Offering]:
     for heading, header, rows in tables(text):
         if heading == "Fast mode pricing" and header == ["Model", "Input", "Output"]:
             for label, first, last in rows:
-                if label in active:
+                if label in active and label in FAST_ON_CLAUDE_API:
                     factor = usd(first) / active[label][0].price
                     if usd(last) != active[label][1].price * factor:
                         raise ValueError("Asymmetric fast rates")
@@ -131,18 +140,21 @@ def parse(body: bytes) -> list[Offering]:
                     price=usd(search[1]),
                 )
             )
-        result.append(
-            listing(
-                "anthropic",
-                "Anthropic",
-                URL,
-                API_IDS[label],
-                rates,
-                name=label,
-                multipliers=rules[label],
-            )
+        model = listing(
+            "anthropic",
+            "Anthropic",
+            URL,
+            API_IDS[label],
+            rates,
+            name=label,
+            multipliers=rules[label],
         )
+        result.append(model)
+        if alias := ALIASES.get(model.upstream_id):
+            result.append(model.model_copy(deep=True, update={"upstream_id": alias}))
     return result
 
 
-feed = ProviderFeed("anthropic", "Anthropic pricing", URL, parse, pricing_only=True)
+feed = ProviderFeed(
+    "anthropic", "Anthropic pricing", URL, parse, pricing_only=True, revision=2
+)

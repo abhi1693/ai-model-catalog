@@ -22,7 +22,8 @@ from ..schemas.catalog import Catalog, Offering, modalities
 from ..schemas.changes import Change, ChangePage, ChangeQuery, ChangeState, Kind
 from ..schemas.snapshots import Notice
 from . import change_cache
-from .change_details import comparison_changes, describe
+from .change_details import comparison_changes, describe, price_sources, rate_changes
+from .verification import evidence
 
 EVENT_KINDS = TypeAdapter(list[Kind])
 PRICE_KINDS: frozenset[Kind] = frozenset({"price", "schedule"})
@@ -47,14 +48,27 @@ FEED_METADATA = text("""
     """)
 
 
+def observed_state(data: dict[str, object]) -> ChangeState:
+    """Apply the source's price precision without rewriting the stored observation."""
+    from ..sources.registry import HISTORY_NORMALIZERS
+
+    item = ChangeState.model_validate(data)
+    if item.price_source and (normalize := HISTORY_NORMALIZERS.get(item.price_source)):
+        normalize(item)
+    return item
+
+
 def price_change(old: ChangeState, new: ChangeState) -> Kind | None:
+    # Compare identifiable billing changes at both write time and read time.
+    # This also corrects saved events without modifying historical observations.
     if (
         old.tariff != new.tariff
+        or old.listed_prices != new.listed_prices
         or old.routes != new.routes
         or (not new.tariff and old.prices != new.prices)
-    ):
+    ) and rate_changes(old, new, "price"):
         return "price"
-    if old.prices != new.prices:
+    if old.prices != new.prices and rate_changes(old, new, "schedule"):
         return "schedule"
     return None
 
@@ -71,10 +85,11 @@ async def last_price_change(db: AsyncSession, query: ChangeQuery) -> datetime | 
         .execution_options(yield_per=20)
     )
     async for event in await db.stream_scalars(rows):
-        assert isinstance(event, Event)
+        # A listing's initial observation never has a price-change kind.
+        assert isinstance(event, Event) and event.previous is not None
         if price_change(
-            ChangeState.model_validate(event.previous),
-            ChangeState.model_validate(event.current),
+            observed_state(event.previous),
+            observed_state(event.current),
         ):
             return event.observed.astimezone(UTC)
     return None
@@ -104,7 +119,7 @@ def changes(old: ChangeState, new: ChangeState) -> list[Kind]:
         kinds.append("capabilities")
     if (
         old.source != new.source
-        or old.price_source != new.price_source
+        or any(price_sources(old, new))
         or old.notice_source != new.notice_source
         or (old.comparisons != new.comparisons and any(comparison_changes(old, new)))
     ):
@@ -121,19 +136,21 @@ def recorded_change(
     query: ChangeQuery,
     sources: Mapping[str, str],
 ) -> Change | None:
-    old = ChangeState.model_validate(event.previous) if event.previous else None
-    new = ChangeState.model_validate(event.current)
-    kinds: list[Kind] = []
-    for kind in EVENT_KINDS.validate_python(event.kinds):
-        if kind in PRICE_KINDS and old and not price_change(old, new):
-            continue
-        if kind not in kinds:
-            kinds.append(kind)
-    details = describe(kinds, old, new, sources)
-    if "evidence" in kinds and not any(d.kind == "evidence" for d in details):
-        # Old confirmations share a cursor with real changes from the same refresh.
-        kinds.remove("evidence")
-    if not kinds or (query.kind is not None and query.kind not in kinds):
+    old = observed_state(event.previous) if event.previous else None
+    new = observed_state(event.current)
+    kinds = list(dict.fromkeys(EVENT_KINDS.validate_python(event.kinds)))
+    # Older events can record a component or route source change as a rate change.
+    switched = old is not None and any(price_sources(old, new))
+    if switched and "evidence" not in kinds:
+        kinds.append("evidence")
+    details = describe(kinds, old, new, sources, event.provider)
+    # A historical reorder or confirmation can share its cursor with a real change.
+    visible = {d.kind for d in details}
+    kinds = [
+        k for k in kinds if k in visible or k not in {"price", "schedule", "evidence"}
+    ]
+    include_switch = query.kind == "price" and query.include_price_sources and switched
+    if not kinds or (query.kind and query.kind not in kinds and not include_switch):
         return None
     assert event.id is not None
     return Change(
@@ -156,24 +173,28 @@ type Update = tuple[bytes, dict[str, object]]
 def changed_states(
     catalog: Catalog, fingerprints: dict[Key, bytes]
 ) -> dict[Key, Update]:
-    stale = {s.url for s in catalog.sources if s.stale}
+    # A failed shard must not suppress verified changes to other providers.
+    # Without a provider receipt the feed's stale flag still applies.
+    verified = {
+        source.url: {
+            owner
+            for owner, (_, stale) in catalog.provider_checks.get(
+                source.name, {}
+            ).items()
+            if not stale
+        }
+        for source in catalog.sources
+        if source.stale
+    }
     updates: dict[Key, Update] = {}
     for model in catalog.models:
         if model.access != "api" or model.status == "missing":
             continue
-        evidence = {
-            model.source,
-            model.metadata_source,
-            model.price_source,
-            model.notice_source,
-            *(r.source for r in model.routes),
-            *(
-                r.source
-                for r in (model.tariff.rates if model.tariff else [])
-                if r.source
-            ),
-        }
-        if stale.intersection(evidence):
+        if verified and any(
+            url in verified and model.provider not in verified[url]
+            for url in evidence(model, comparisons=False)
+            if url
+        ):
             continue
         key = model.provider, model.upstream_id
         current = state(model)
@@ -280,8 +301,8 @@ class History:
                 kinds: list[Kind] = []
                 if previous is not None:
                     kinds = changes(
-                        ChangeState.model_validate(previous),
-                        ChangeState.model_validate(blob),
+                        observed_state(previous),
+                        observed_state(blob),
                     )
                 elif initialized:
                     kinds.append("listed")
@@ -359,7 +380,11 @@ class History:
             # The user supplied literal text, including any LIKE metacharacters.
             term = query.q.replace("!", "!!").replace("%", "!%").replace("_", "!_")
             events = events.where(EVENT_LABEL.like(func.lower(f"%{term}%"), escape="!"))
-        if query.kind is not None:
+        if query.kind == "evidence" or (
+            query.kind == "price" and query.include_price_sources
+        ):
+            events = events.where(col(Event.kinds).bool_op("&&")(["price", "evidence"]))
+        elif query.kind is not None:
             events = events.where(col(Event.kinds).contains([query.kind]))
         if query.before is not None:
             events = events.where(col(Event.id) < query.before)

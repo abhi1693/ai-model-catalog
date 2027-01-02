@@ -39,7 +39,12 @@ class PriceValidity(Record):
 class PricingInfo(PriceValidity):
     pricing_status: Literal["complete", "partial", "unknown", "variable"] = Field(
         default="unknown",
-        description="Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.",
+        description="Coverage of the operation's core charges at standard rates. Variable pricing depends on routing or the serving provider’s reported bill.",
+    )
+    variable_reason: Literal["routing", "provider_reported"] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Why a variable price has no fixed quote. Older snapshots can omit this field.",
     )
     priced_components: list[str] = Field(
         default_factory=list,
@@ -72,6 +77,17 @@ class PriceEvidence(Record):
     output: Amount
     cache_read: Amount | None = None
     differences: list[ComparisonField]
+
+
+class ListedPrices(Record):
+    """USD per million tokens published for reference. Excluded from fixed estimates."""
+
+    input: Amount
+    output: Amount
+    cache_read: Amount | None = None
+    basis: Literal["energy_cap", "energy_reference"] = Field(
+        description="Energy charges are capped at these amounts with energy_cap. They may exceed them with energy_reference."
+    )
 
 
 class ContextRate(Rates):
@@ -202,6 +218,9 @@ Unit = Literal[
     "character",
     "image",
     "megapixel",
+    "tile_512",
+    "tile_512_step",
+    "step",
     "second",
     "minute",
     "search",
@@ -239,6 +258,14 @@ class BaseRate(Record):
     unit: Unit = "token"
     quantity: PositiveInt
     price: Amount
+    additional_unit_price: Amount | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description=(
+            "When present, price covers the first output megapixel per request. "
+            "Each additional megapixel is billed proportionally at this USD rate."
+        ),
+    )
     require_match: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
@@ -278,6 +305,21 @@ class Rate(BaseRate):
     )
 
 
+def validate_tiles(rates: list[Rate]) -> None:
+    tiles = [r for r in rates if r.unit in {"tile_512", "step", "tile_512_step"}]
+    if not tiles:
+        return
+    if any(r.modality != "image" or r.quantity != 1 for r in tiles):
+        raise ValueError("Expected a price for one image tile or step")
+    charges = {(r.direction, r.unit) for r in tiles}
+    if charges not in (
+        {("output", "tile_512"), ("output", "step")},
+        {("output", "tile_512_step")},
+        {("output", "tile_512_step"), ("input", "tile_512_step")},
+    ):
+        raise ValueError("Incomplete or mixed image tile rates")
+
+
 class Tariff(Record):
     """One provider's published charges before any workload-specific adjustments."""
 
@@ -294,6 +336,23 @@ class Tariff(Record):
             self.rates
         ):
             raise ValueError("Duplicate charge")
+        validate_tiles(self.rates)
+        for rate in self.rates:
+            if rate.additional_unit_price is not None and (
+                (rate.modality, rate.direction, rate.unit)
+                != ("image", "output", "megapixel")
+                or rate.quantity != 1
+                or rate.minimum != 1
+                or rate.require_match
+                or rate.overrides
+                or rate.multipliers
+                or self.multipliers
+                or rate.included_daily is not None
+                or rate.included_monthly is not None
+                or rate.cache is not None
+                or rate.reasoning is not None
+            ):
+                raise ValueError("Unsupported additional unit price")
         if (
             self.effective_from
             and self.effective_until

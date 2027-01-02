@@ -18,7 +18,7 @@ CORE = {
     "embedding": (("text_input", "image_input", "audio_input"),),
     "moderation": (("text_input", "request"),),
     "reranking": (("rerank", "text_input"),),
-    "transcription": (("audio_input",),),
+    "transcription": (("audio_input", "session"),),
     "speech": (("text_input", "audio_output"),),
     "image": (("image_output",),),
     "video": (("video_output", "video", "video_session"),),
@@ -64,6 +64,9 @@ def describe_prices(model: Offering) -> Offering:
             ),
             "has_rates": available,
             "pricing_status": status,
+            "variable_reason": (
+                (model.variable_reason or "routing") if status == "variable" else None
+            ),
             "priced_components": sorted(components),
             "missing_components": missing,
         }

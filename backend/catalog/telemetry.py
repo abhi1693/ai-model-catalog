@@ -137,7 +137,7 @@ class Telemetry:
             self.tracer.start_as_current_span(
                 f"catalog.{task}", record_exception=False, set_status_on_exception=False
             ) as span,
-            capture_failures(self.http.get) as failures,
+            capture_failures(self.http.send) as failures,
         ):
             outcome = "cancelled"
             errors: list[str] = []

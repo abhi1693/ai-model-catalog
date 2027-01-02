@@ -9,8 +9,11 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-DEV_SITE_PORT = 3000
 DEV_DOCS_PORT = 3100
+
+
+def dev_site_port() -> int:
+    return int(os.getenv("CATALOG_DEV_SITE_PORT", "3000"))
 
 
 def local_address(host: str) -> str | None:
@@ -71,7 +74,7 @@ def local_origin_matches(
     protocol, separator, authority = origin.partition("://")
     if not separator or protocol != scheme or scheme not in {"http", "https"}:
         return False
-    if authority in {host, f"{address}:{DEV_SITE_PORT}"}:
+    if authority in {host, f"{address}:{dev_site_port()}"}:
         return True
     return allow_docs and authority == f"{address}:{DEV_DOCS_PORT}"
 

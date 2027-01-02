@@ -1,6 +1,7 @@
 """Combine only exact provider and upstream IDs. Never join on display names."""
 
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from ..schemas.catalog import Catalog, Offering, ReplacementInfo, Route, Source
 from ..schemas.pricing import Multiplier, Rate, Tariff
@@ -11,7 +12,7 @@ from ..schemas.snapshots import (
     ReferenceBook,
     Snapshot,
 )
-from ..sources.registry import SourceRegistry
+from ..sources.registry import SourceRegistry, source_origin
 from .evidence import compare, richer
 from .tariffs import token_prices
 
@@ -53,7 +54,7 @@ def enrich(
         or direct.pricing_status == "variable"
         or (not allow_directory_prices and "text" in direct.outputs)
     )
-    if pricing_only and richer(direct, extra):
+    if pricing_only and allow_directory_prices and richer(direct, extra):
         direct_rate = False
     primary, alternative = (direct, extra) if direct_rate else (extra, direct)
     evidence = []
@@ -97,8 +98,12 @@ def enrich(
         # A rate sheet conveys no lifecycle status, modalities or access rights.
         return extra.model_copy(
             update={
+                "retained_prices": primary.retained_prices,
                 "prices": primary.prices,
                 "price_source": primary.price_source,
+                "summary": primary.summary or extra.summary,
+                "pricing_status": primary.pricing_status,
+                "variable_reason": primary.variable_reason,
                 "tariff": tariff,
                 "has_rates": bool(primary.prices or tariff),
                 "comparisons": evidence,
@@ -114,7 +119,12 @@ def enrich(
             "comparisons": evidence,
             "details": extra.details,
             "tariff": tariff,
-            "model_type": extra.model_type or direct.model_type,
+            # Use a dedicated operation when the other source only says chat.
+            "model_type": (
+                direct.model_type
+                if extra.model_type == "chat" and direct.model_type
+                else extra.model_type or direct.model_type
+            ),
             "inputs": direct.inputs or extra.inputs,
             "outputs": direct.outputs or extra.outputs,
             "family": extra.family,
@@ -154,6 +164,14 @@ def fill_tariffs(
         for feed, (source, snapshot) in zip(registry.providers, direct, strict=True)
         if feed.price_keys
     }
+    retained_aliases = {
+        (item.provider, item.upstream_id): item.retained_prices[source.url]
+        for source, snapshot in direct
+        if snapshot and snapshot.price_keys
+        for item in snapshot.retained
+        if item.upstream_id in snapshot.price_keys
+        and source.url in item.retained_prices
+    }
     for feed, (source, sheet) in zip(registry.supplements, supplements, strict=True):
         catalog.sources.append(source)
         if not sheet:
@@ -163,15 +181,30 @@ def fill_tariffs(
             if (
                 row.provider != feed.provider
                 or row.access != "api"
-                or row.has_rates
                 or row.pricing_status == "variable"
-                or row.tariff
-                or row.prices
                 or row.routes
             ):
                 continue
             key = row.upstream_id if keys is None else keys.get(row.upstream_id)
             if key is None or key not in sheet.tariffs:
+                continue
+            # Current inventory prices (including zero) take precedence.
+            # A fresh sheet can replace a retained inventory price.
+            alias_seen = retained_aliases.get((row.provider, row.upstream_id))
+            replaces_retained = (
+                inventory in row.retained_prices
+                and not alias_seen
+                and not source.stale
+                and key not in sheet.last_seen
+            )
+            if (row.has_rates or row.tariff or row.prices) and not (
+                feed.prefer_over_directory
+                and source_origin(row.source, row.provider) == "official"
+                and (
+                    replaces_retained
+                    or source_origin(row.price_source, row.provider) == "third_party"
+                )
+            ):
                 continue
             # The price depends on both the inventory's alias and the rate
             # sheet. A stale inventory must invalidate the estimate too.
@@ -179,6 +212,15 @@ def fill_tariffs(
                 row.metadata_source, row.source = row.source, inventory
             row.tariff = sheet.tariffs[key]
             row.price_source = source.url
+            if replaces_retained:
+                row.retained_prices = {}
+            elif alias_seen:
+                row.retained_prices = {
+                    row.source: alias_seen,
+                    source.url: min(alias_seen, sheet.last_seen.get(key, alias_seen)),
+                }
+            elif key in sheet.last_seen:
+                row.retained_prices = {source.url: sheet.last_seen[key]}
             row.prices = token_prices(row.tariff.rates)
             row.has_rates = True
 
@@ -209,7 +251,13 @@ def assemble(
         if not snapshot:
             continue
         for item in snapshot.models:
-            extra = extras.pop((item.provider, item.upstream_id), None)
+            identity = (item.provider, item.upstream_id)
+            if feed.requires_listing:
+                # An invoicing SKU does not establish deployment availability.
+                known = extras.get(identity)
+                if known is None or known.access != "api":
+                    continue
+            extra = extras.pop(identity, None)
             if extra and feed.inventory_only:
                 # The source verifies IDs and operation types. Keep all other
                 # directory metadata and rates with their original attribution.
@@ -228,10 +276,15 @@ def assemble(
 
     # Pricing SKUs supply routes only for already established API identities.
     regional: dict[tuple[str, str], list[Route]] = {}
+    retained: dict[tuple[str, str], dict[str, datetime]] = {}
     for source, snapshot in regions:
         catalog.sources.append(source)
         if snapshot:
             for item in snapshot.models:
+                if item.retained_prices:
+                    retained.setdefault((item.provider, item.upstream_id), {}).update(
+                        item.retained_prices
+                    )
                 regional.setdefault((item.provider, item.upstream_id), []).extend(
                     item.routes
                 )
@@ -239,7 +292,12 @@ def assemble(
         routes = regional.get((model.provider, model.upstream_id))
         if routes and model.access == "api":
             catalog.models[index] = model.model_copy(
-                update={"routes": [*model.routes, *routes], "has_rates": True}
+                update={
+                    "routes": [*model.routes, *routes],
+                    "has_rates": True,
+                    "retained_prices": model.retained_prices
+                    | retained.get((model.provider, model.upstream_id), {}),
+                }
             )
 
     fill_tariffs(catalog, registry, direct, supplements)
@@ -263,6 +321,22 @@ def assemble(
     return catalog
 
 
+def withdraw(model: Offering, instant: datetime) -> None:
+    """Prevent an old directory price from reviving a closed provider route."""
+    end = instant.astimezone(UTC)
+    model.summary = (
+        f"The provider disabled this route on {end:%b} {end.day}, "
+        f"{end:%Y at %H:%M} UTC."
+    )
+    model.retained_prices = {}
+    model.prices = None
+    model.price_source = None
+    model.tariff = None
+    model.routes = []
+    model.has_rates = False
+    model.comparisons = []
+
+
 def apply_notices(
     catalog: Catalog, announcements: dict[str, tuple[Source, dict[str, Notice]]]
 ) -> None:
@@ -283,6 +357,8 @@ def apply_notices(
                     sources=[source],
                 )
                 continue
+            if notice.withdrawn_at:
+                withdraw(model, notice.withdrawn_at)
             model.retirement = notice.retirement
             model.replacements = notice.replacements
             model.notice_source = source.url

@@ -38,7 +38,7 @@ from ..telemetry import monitoring, task_reason
 from .client_ip import cloudflare_proxies
 from .mcp import agent_app
 from .monitoring import RequestTelemetry, active
-from .origins import BrowserAccess, docs_origin, local_address
+from .origins import BrowserAccess, dev_site_port, docs_origin, local_address
 from .rate_limit import READINESS_PATH, TOO_MANY, RateLimiter, RateLimitMiddleware
 from .terms import CONTACT_EMAIL, HOSTED_USE, TERMS_URL
 
@@ -449,7 +449,9 @@ async def get_changes_rss(
     # addresses in Compose, even when a request arrived without an Origin.
     host = local_address(request.headers.get("host", "").lower()) or "localhost"
     local = f"{request.url.scheme}://{host}"
-    site = docs_origin(os.getenv("CATALOG_SITE_URL", "")) or f"{local}:3000"
+    site = (
+        docs_origin(os.getenv("CATALOG_SITE_URL", "")) or f"{local}:{dev_site_port()}"
+    )
     api = docs_origin(os.getenv("CATALOG_API", "")) or f"{local}:8100"
     return conditional(
         request,

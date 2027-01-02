@@ -10,6 +10,7 @@ from typing import TypedDict
 import httpx
 
 from ..schemas.catalog import Catalog, Offering, Source
+from ..schemas.changes import ChangeState
 from ..schemas.pricing import Tariff
 from ..schemas.snapshots import (
     Announcements,
@@ -19,7 +20,8 @@ from ..schemas.snapshots import (
     ReferencePrice,
     Snapshot,
 )
-from .cache import REVISION, download
+from . import retention
+from .cache import REVISION, PublicQuery, download
 from .lifecycle import NOTICE_REVISION, retain_notices
 
 type DirectoryLoader = Callable[[httpx.AsyncClient, frozenset[str]], Awaitable[Catalog]]
@@ -39,6 +41,17 @@ def json_models[T](parse: Callable[[T], list[Offering]]) -> ModelParser:
     return decode
 
 
+def retirement_notices(
+    _body: bytes, models: list[Offering]
+) -> dict[str, Notice | None]:
+    return {
+        item.upstream_id: (
+            Notice(retirement=item.retirement) if item.retirement else None
+        )
+        for item in models
+    }
+
+
 @dataclass(frozen=True)
 class ProviderFeed:
     provider: str
@@ -49,11 +62,15 @@ class ProviderFeed:
     text_model_type: str | None = None
     pricing_only: bool = False
     inventory_only: bool = False
+    requires_listing: bool = False
     revision: int = REVISION
+    normalize_history: Callable[[ChangeState], None] | None = None
     price_keys: Callable[[bytes], dict[str, str]] | None = None
     notices: Callable[[bytes, list[Offering]], Mapping[str, Notice | None]] | None = (
         None
     )
+    query: PublicQuery | None = None
+    document_url: str | None = None
 
     async def fetch(self, client: httpx.AsyncClient) -> tuple[Source, Snapshot | None]:
         def parse(body: bytes) -> Snapshot:
@@ -66,16 +83,28 @@ class ProviderFeed:
         async def reconcile(
             current: Snapshot, previous: Snapshot | None, body: bytes
         ) -> None:
-            assert self.notices is not None
-            current.notices = await retain_notices(
-                self.provider,
-                self.url,
-                previous,
-                self.notices(body, current.models),
-            )
+            if self.notices:
+                current.notices = await retain_notices(
+                    self.provider,
+                    self.url,
+                    previous,
+                    self.notices(body, current.models),
+                )
+
+            # An inventory card with an alias but no published listing was
+            # explicitly filtered by the adapter (e.g. a disabled endpoint).
+            excluded = current.price_keys.keys() - {
+                m.upstream_id for m in current.models
+            }
+            for key in excluded:
+                del current.price_keys[key]
+            if previous:
+                retention.retain(
+                    current, previous, self.allow_directory_prices, excluded
+                )
 
         def validate(snapshot: Snapshot) -> None:
-            for item in snapshot.models:
+            for item in [*snapshot.models, *snapshot.retained]:
                 if item.provider != self.provider:
                     raise ValueError("Feed returned another provider's offering")
                 if item.model_type is None and item.outputs == ["text"]:
@@ -86,19 +115,24 @@ class ProviderFeed:
                     or any(r.tariff for r in item.routes)
                 )
 
-        return await download(
+        source, snapshot = await download(
             client,
             "tariffs",
             self.name,
             self.url,
             parse,
             Snapshot,
+            query=self.query,
+            document_url=self.document_url,
             validate=validate,
-            reconcile=reconcile if self.notices else None,
+            reconcile=reconcile,
             revision=(
                 max(self.revision, NOTICE_REVISION) if self.notices else self.revision
             ),
         )
+        if snapshot:
+            retention.restore(snapshot)
+        return source, snapshot
 
 
 @dataclass(frozen=True)
@@ -109,19 +143,27 @@ class RateFeed:
     name: str
     url: str
     parse: Callable[[bytes], dict[str, Tariff]]
+    prefer_over_directory: bool = False
 
     async def fetch(self, client: httpx.AsyncClient) -> tuple[Source, RateSheet | None]:
         def parse(body: bytes) -> RateSheet:
             return RateSheet(checked_at=datetime.now(UTC), tariffs=self.parse(body))
 
-        return await download(
+        source, sheet = await download(
             client,
             "sheets",
             self.name,
             self.url,
             parse,
             RateSheet,
+            reconcile=retention.retain_sheet,
         )
+        if sheet and sheet.last_seen:
+            threshold = retention.cutoff()
+            for key, seen in sheet.last_seen.items():
+                if seen <= threshold:
+                    sheet.tariffs.pop(key, None)
+        return source, sheet
 
 
 @dataclass(frozen=True)
@@ -173,6 +215,7 @@ class NoticeFeed:
     url: str
     parse: Callable[[str], dict[str, Notice]]
     document_url: str | None = None
+    revision: int = NOTICE_REVISION
 
     async def fetch(
         self, client: httpx.AsyncClient
@@ -197,6 +240,6 @@ class NoticeFeed:
             parse,
             Announcements,
             document_url=self.document_url,
-            revision=NOTICE_REVISION,
+            revision=self.revision,
             reconcile=reconcile,
         )

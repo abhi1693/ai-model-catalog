@@ -1,6 +1,8 @@
 from datetime import datetime
+from itertools import pairwise
 
 from ...schemas.snapshots import Notice
+from ..claude import ALIASES
 from ..feeds import NoticeFeed
 from .identifiers import ID
 
@@ -21,7 +23,9 @@ def parse(markdown: str) -> dict[str, Notice]:
                 status="retired" if cells[1] == "Retired" else "deprecated",
                 replacements=[],
             )
-    for row in history.partition("\n## ")[0].splitlines():
+    lines = history.partition("\n## ")[0].splitlines()
+    entries = [line.strip() for line in lines if line.strip()]
+    for row, following in pairwise([*entries, ""]):
         cells = [cell.strip() for cell in row.strip("|").split("|")]
         if len(cells) != 3 or not row.startswith("|"):
             continue
@@ -31,6 +35,11 @@ def parse(markdown: str) -> dict[str, Notice]:
                     cells[0], "%B %d, %Y"
                 ).date()
                 results[key].replacements = ID.findall(cells[2])
+                alias = ALIASES.get(key)
+                if alias and following.startswith(
+                    f"This retirement includes `{alias}`"
+                ):
+                    results.setdefault(alias, results[key].model_copy(deep=True))
     if not results or not any(m.retirement for m in results.values()):
         raise ValueError("Missing Claude model retirements")
     return results
@@ -42,4 +51,5 @@ feed = NoticeFeed(
     url=URL,
     document_url=URL + ".md",
     parse=parse,
+    revision=3,
 )

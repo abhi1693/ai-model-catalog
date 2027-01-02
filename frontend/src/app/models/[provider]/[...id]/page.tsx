@@ -4,11 +4,26 @@ import {
   ModelEvidence,
   Specifications,
 } from "../../../../catalog/details/specifications";
+import {
+  dehydrate,
+  HydrationBoundary,
+  QueryClient,
+} from "@tanstack/react-query";
 import Link from "next/link";
 import { Braces, ChevronRight, FileText } from "lucide-react";
-import { getGetModelUrl } from "../../../../api/catalog";
+import {
+  getGetModelUrl,
+  getListChangesQueryOptions,
+  type GetModelParams,
+} from "../../../../api/catalog";
 import { publicApiOrigin } from "../../../../api/endpoints";
 import { ApiError } from "../../../../api/request";
+import { priceHistoryParams } from "../../../../catalog/changes/paging";
+import {
+  cursor,
+  type PageProps,
+  pageQuery,
+} from "../../../../catalog/page-options";
 import { ScheduledRefresh } from "../../../../catalog/pricing/scheduled-refresh";
 import { ModelArticle } from "../../../../catalog/details/model-article";
 import { describe, modelPath } from "../../../../catalog/format";
@@ -18,10 +33,13 @@ import {
   metadata,
   origin,
   providerCatalog,
+  serverOptions,
 } from "../../../../catalog/site";
 import { Structured } from "../../../../catalog/structured";
 
-type Props = { params: Promise<{ provider: string; id: string[] }> };
+type Props = PageProps & {
+  params: Promise<{ provider: string; id: string[] }>;
+};
 
 export async function generateMetadata({ params }: Props) {
   const { provider, id } = await params;
@@ -40,13 +58,35 @@ export async function generateMetadata({ params }: Props) {
   );
 }
 
-export default async function Page({ params }: Props) {
-  const { provider, id } = await params;
+async function initialHistory(props: PageProps, filters: GetModelParams) {
+  const query = await pageQuery(props);
+  if (query.get("panel") !== "history") return;
+
+  // Render the selected page on first paint. If history is unavailable, keep
+  // the listing usable and let the panel handle its own retry.
+  const client = new QueryClient();
+  const options = getListChangesQueryOptions(
+    priceHistoryParams(filters, cursor(query)),
+    { request: await serverOptions() },
+  );
+  try {
+    await client.query(options);
+  } catch {
+    return;
+  }
+  return dehydrate(client);
+}
+
+export default async function Page(props: Props) {
+  const { provider, id } = await props.params;
   // Next encodes page segments but passes decoded IDs to generateMetadata
   // and route handlers. Decode only here to preserve literal percent signs.
   const upstreamId = id.map(decodeURIComponent).join("/");
-  const result = await listing(provider, upstreamId);
-  const base = await origin();
+  const [result, base, history] = await Promise.all([
+    listing(provider, upstreamId),
+    origin(),
+    initialHistory(props, { provider, upstream_id: upstreamId }),
+  ]);
   if (result instanceof ApiError)
     return (
       <LimitedPage section="Models" site={base} seconds={result.retryAfter} />
@@ -142,17 +182,19 @@ export default async function Page({ params }: Props) {
         {model.current_rates?.length && model.valid_until ? (
           <ScheduledRefresh until={model.valid_until} />
         ) : null}
-        <ModelArticle
-          apiOrigin={api}
-          model={model}
-          sources={sources}
-          models={related}
-          description={model.details?.description ?? lab?.description}
-          sidebar={
-            <Specifications model={model} sources={sources} metadata={lab} />
-          }
-          extra={<ModelEvidence metadata={lab} />}
-        />
+        <HydrationBoundary state={history}>
+          <ModelArticle
+            apiOrigin={api}
+            model={model}
+            sources={sources}
+            models={related}
+            description={model.details?.description ?? lab?.description}
+            sidebar={
+              <Specifications model={model} sources={sources} metadata={lab} />
+            }
+            extra={<ModelEvidence metadata={lab} />}
+          />
+        </HydrationBoundary>
       </CatalogLayout>
     </>
   );

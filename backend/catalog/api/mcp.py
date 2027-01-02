@@ -142,12 +142,14 @@ def agent_app(
         before: Cursor | None = None,
         after: Cursor | None = None,
         limit: PageSize = 20,
+        include_price_sources: bool = False,
     ) -> ChangePage:
-        """Inspect verified local observations by exact ID, change kind or UTC instant. Poll using after, or page back with before."""
+        """Inspect verified observations. With kind=price, set include_price_sources to include source switches. Poll using after, or page back with before."""
         return await history(
             ChangeQuery(
                 q=q,
                 compact=compact,
+                include_price_sources=include_price_sources,
                 provider=provider,
                 upstream_id=upstream_id,
                 kind=kind,

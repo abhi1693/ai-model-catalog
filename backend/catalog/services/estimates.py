@@ -20,6 +20,29 @@ class Component(NamedTuple):
     prior: int | None = None
 
 
+def tile_usage(work: Workload, per_step: bool) -> dict[str, Component]:
+    if per_step:
+        return {
+            "output_tile_steps": Component(
+                "image",
+                "output",
+                "tile_512_step",
+                work.output_tiles * work.diffusion_steps,
+            ),
+            "input_tile_steps": Component(
+                "image",
+                "input",
+                "tile_512_step",
+                work.input_tiles * work.diffusion_steps,
+            ),
+        }
+    return {
+        "output_tiles": Component("image", "output", "tile_512", work.output_tiles),
+        "input_tiles": Component("image", "input", "tile_512", work.input_tiles),
+        "diffusion_steps": Component("image", "output", "step", work.diffusion_steps),
+    }
+
+
 def components(work: Workload, *, per_song: bool) -> dict[str, Component]:
     """Keep cached, reasoning and regular tokens disjoint and quotas per meter."""
     return {
@@ -154,6 +177,37 @@ def component_price(component: str, rate: Rate, work: Workload) -> Decimal | Non
     return rate.price
 
 
+def billable_parts(
+    component: str, units: Decimal, price: Decimal, rate: Rate, requests: int
+) -> list[tuple[str, Decimal, Decimal]]:
+    """Split the per-request minimum from the proportional remainder."""
+    if rate.additional_unit_price is None:
+        return [(component, units, price)]
+    first = Decimal(requests)
+    parts = [("first_megapixel", first, price)]
+    if units > first:
+        parts.append(
+            ("additional_megapixels", units - first, rate.additional_unit_price)
+        )
+    return parts
+
+
+def unavailable(
+    model: Offering, instant: datetime, sources: list[Source], reason: str
+) -> Estimate:
+    return Estimate(
+        provider=model.provider,
+        upstream_id=model.upstream_id,
+        at=instant,
+        sources=sources,
+        applied=[],
+        lines=[],
+        subtotal=Decimal(0),
+        total=None,
+        warnings=[reason],
+    )
+
+
 def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate:
     instant = (work.at or datetime.now(UTC)).astimezone(UTC)
     retirement = model.retirement
@@ -163,51 +217,47 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
         reason = (
             f"No estimate is available from the retirement date, {retirement} at 00:00 UTC."
             if retirement
-            else "This offering is retired. Its retirement date is unknown."
+            else "This offering is retired."
         )
-        return Estimate(
-            provider=model.provider,
-            upstream_id=model.upstream_id,
-            at=instant,
-            sources=sources,
-            applied=[],
-            lines=[],
-            subtotal=Decimal(0),
-            total=None,
-            warnings=[reason],
-        )
+        return unavailable(model, instant, sources, reason)
     attrs = attributes(work, instant)
     lines: list[Charge] = []
     applied: list[Condition] = []
     warnings: list[str] = []
-    regional = [r for r in model.routes if r.region == work.region]
-    if work.route or regional:
-        if work.route:
-            route = next((r for r in model.routes if r.id == work.route), None)
-        else:
-            route = regional[0] if len(regional) == 1 else None
-        if route:
-            if route.region:
-                if work.region not in {"global", route.region}:
-                    warnings.append("Route and region disagree.")
-                attrs["region"] = "global"
-            route_details: dict[str, object] = {
-                "tariff": route.tariff,
-                "prices": None,
-                "price_source": route.source,
-                "context": (
-                    route.context or model.context if route.region else route.context
-                ),
-                "output_limit": (
-                    route.output_limit or model.output_limit
-                    if route.region
-                    else route.output_limit
-                ),
-            }
-            model = model.model_copy(update=route_details)
-            applied.append({"route": {"equals": route.id}})
-        else:
-            warnings.append("Unknown route.")
+    if work.route:
+        matches = [r for r in model.routes if r.id == work.route]
+        if not matches:
+            return unavailable(model, instant, sources, "Unknown route.")
+    else:
+        matches = [r for r in model.routes if r.region == work.region]
+    if len(matches) > 1:
+        options = ", ".join(r.id for r in matches)
+        return unavailable(
+            model, instant, sources, f"Multiple routes match. Choose one of {options}."
+        )
+    if matches:
+        route = matches[0]
+        if route.region:
+            if work.region not in {"global", route.region}:
+                return unavailable(
+                    model, instant, sources, "Route and region disagree."
+                )
+            attrs["region"] = "global"
+        route_details: dict[str, object] = {
+            "tariff": route.tariff,
+            "prices": None,
+            "price_source": route.source,
+            "context": (
+                route.context or model.context if route.region else route.context
+            ),
+            "output_limit": (
+                route.output_limit or model.output_limit
+                if route.region
+                else route.output_limit
+            ),
+        }
+        model = model.model_copy(update=route_details)
+        applied.append({"route": {"equals": route.id}})
     if (
         work.explicit_cache
         and model.cache_block_tokens
@@ -220,6 +270,20 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     rules = tariff.multipliers if tariff else []
     rates = tariff.rates if tariff else []
     if model.pricing_status == "variable":
+        if model.listed_prices:
+            return unavailable(
+                model,
+                instant,
+                sources,
+                "The final charge depends on metered energy. Check the provider's usage record.",
+            )
+        if model.variable_reason == "provider_reported":
+            return unavailable(
+                model,
+                instant,
+                sources,
+                "The provider reports the final charge. Listed token prices are estimates.",
+            )
         warnings.append("Variable pricing depends on the model selected by the router.")
     if model.access != "api" or model.status == "missing":
         warnings.append("No billable API offering.")
@@ -254,6 +318,12 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     by_key: dict[tuple[str, str, str], Rate] = {
         (r.modality, r.direction, r.unit): r for r in rates
     }
+    image = by_key.get(("image", "output", "megapixel"))
+    if image and image.minimum and not work.megapixels:
+        warnings.append("Provide the output megapixels per request.")
+    # Token-metered video may also be retained in a later turn without new tokens.
+    if ("video", "input", "token") in by_key:
+        attrs["input_video"] = bool(work.video_input_tokens or work.input_video)
     if any(r.modality == "session" for r in rates) and not (
         work.session_seconds or work.video_session_seconds or work.standby_seconds
     ):
@@ -262,11 +332,22 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     selectors.update(key for rule in rules for key in dimensions(rule.when))
     used: set[str] = set()
     usage = components(work, per_song=("request", "request", "song") in by_key)
+    per_step = ("image", "output", "tile_512_step") in by_key
+    if (per_step or ("image", "output", "tile_512") in by_key) and not (
+        work.output_tiles and work.diffusion_steps
+    ):
+        warnings.append("Provide output tiles and diffusion steps per request.")
+    if work.output_tiles or work.input_tiles or work.diffusion_steps:
+        usage.update(tile_usage(work, per_step))
     for component, (modality, direction, unit, quantity_used, prior) in usage.items():
         if not quantity_used:
             continue
         units = Decimal(str(quantity_used))
         rate = by_key.get((modality, direction, unit))
+        if not rate and component == "reasoning_tokens":
+            # Image-only output can carry its own reasoning fee. Never
+            # substitute the image token price for a missing reasoning rate.
+            rate = by_key.get(("image", "output", "token"))
         if not rate and unit == "second":
             rate = by_key.get((modality, direction, "minute")) or by_key.get(
                 (modality, direction, "hour")
@@ -327,15 +408,18 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
             units = max(Decimal(0), units - max(0, allowance - prior))
         quantity = rate.quantity * {"minute": 60, "hour": 3600}.get(rate.unit, 1)
         source = rate.source or model.price_source or model.source
-        lines.append(
+        lines.extend(
             Charge(
-                component=component,
+                component=part,
                 unit="token-hour" if component == "storage_token_hours" else unit,
-                units=units,
+                units=count,
                 quantity=quantity,
-                price=price,
-                cost=units * price / quantity,
+                price=amount,
+                cost=count * amount / quantity,
                 source=source,
+            )
+            for part, count, amount in billable_parts(
+                component, units, price, rate, work.requests
             )
         )
     for key, default in [
@@ -359,7 +443,7 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
             warnings.append(f"No applicable {option} rate for this transcription mode.")
     if not lines and not warnings:
         warnings.append("No priced quantities supplied.")
-    if any(
+    if any(line.source in model.retained_prices for line in lines) or any(
         s.stale
         and (s.url == model.source or any(line.source == s.url for line in lines))
         for s in sources

@@ -2,12 +2,13 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field, PositiveInt, PrivateAttr
+from pydantic import AfterValidator, AwareDatetime, Field, PositiveInt, PrivateAttr
 
 from .base import Record, bounds
 from .pricing import (
     BaseRate,
     Condition,
+    ListedPrices,
     PriceEvidence,
     PriceReview,
     Prices,
@@ -18,6 +19,7 @@ from .pricing import (
 )
 
 Access = Literal["api", "oauth_plan"]
+SourceOrigin = Literal["official", "third_party"]
 Status = Literal["active", "preview", "deprecated", "retired", "missing"]
 
 
@@ -155,6 +157,14 @@ class NoticeEvidence(Record):
 
 
 class Offering(NoticeEvidence, PricingInfo):
+    retained_prices: dict[str, AwareDatetime] = Field(
+        default_factory=dict,
+        exclude_if=lambda value: not value,
+        description="Last verification time by source URL for retained stale pricing.",
+    )
+    listed_prices: ListedPrices | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     comparison_basis: Rates | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
@@ -217,6 +227,16 @@ class Offering(NoticeEvidence, PricingInfo):
 
 
 class Source(Record):
+    origin: SourceOrigin | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Publisher of this feed. Official means the named provider's own feed. Omitted for unclassified URLs. Check stale and checked_at separately.",
+    )
+    provider: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Provider ID for which this feed is official, including a gateway's own routes.",
+    )
     published_on: date | None = Field(
         default=None,
         exclude_if=lambda value: value is None,

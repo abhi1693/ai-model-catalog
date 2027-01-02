@@ -62,9 +62,25 @@ export function rateLabel(rate: BaseRate, field: string = rate.direction) {
   return label(rate.modality) + " " + charge;
 }
 
+export function steppedPrice(rate: BaseRate) {
+  if (rate.additional_unit_price == null) return;
+  return (
+    price(rate.price) +
+    " per first output megapixel and " +
+    price(rate.additional_unit_price) +
+    " per additional output megapixel"
+  );
+}
+
 export function missingRates(model: Offering) {
+  if (model.listed_prices)
+    return model.listed_prices.basis === "energy_cap"
+      ? "Billing depends on measured energy. The listed token prices cap the cost of a request."
+      : "Billing depends on measured energy. Speed lane charges can exceed the listed token prices.";
   if (model.pricing_status === "variable")
-    return "Pricing depends on which models handle the request.";
+    return model.variable_reason === "provider_reported"
+      ? "The provider reports the final charge. Listed token prices are estimates."
+      : "Pricing depends on which models handle the request.";
   if (
     model.pricing_status !== "partial" ||
     !model.missing_components?.length ||
@@ -107,8 +123,12 @@ export function describe(model: Offering) {
     );
   else if (model.tariff?.rates?.length) {
     const rates = model.tariff.rates;
-    const sameUnit = new Set(rates.map(rateUnit)).size === 1;
+    const sameUnit =
+      rates.every((rate) => rate.additional_unit_price == null) &&
+      new Set(rates.map(rateUnit)).size === 1;
     const fees = rates.map((rate) => {
+      const stepped = steppedPrice(rate);
+      if (stepped) return stepped;
       const amount = (rate.require_match ? "From " : "") + price(rate.price);
       const charge =
         rate.modality === "request" ? "" : " " + rateLabel(rate).toLowerCase();
@@ -136,6 +156,12 @@ export function describe(model: Offering) {
 }
 
 export function billingUnit(unit: string, quantity: number) {
+  if (unit === "tile_512_step")
+    return "512 × 512 " + (quantity === 1 ? "tile" : "tiles") + " per step";
+  if (unit === "tile_512")
+    return "512 × 512 " + (quantity === 1 ? "tile" : "tiles");
+  if (unit === "step")
+    return quantity === 1 ? "diffusion step" : "diffusion steps";
   const name =
     unit === "megapixel_second"
       ? "megapixel-second"

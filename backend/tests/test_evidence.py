@@ -232,3 +232,75 @@ def test_timed_rates_retain_the_standard_basis_for_price_comparisons() -> None:
         "0.5"
     ) and active.comparison_basis.output == Decimal(2)
     assert active.comparisons[0].differences == []
+
+
+def test_matching_cache_reads_keep_official_realtime_rates_and_source() -> None:
+    from catalog.services.history import changes, state
+    from catalog.sources.documents import openai
+    from tests.documents import OPENAI_MEDIA
+
+    official = next(
+        m for m in openai.parse(OPENAI_MEDIA.encode()) if m.upstream_id == "audio-test"
+    )
+    assert official.tariff
+    directory = listing(
+        "openai",
+        "OpenAI",
+        "https://models.dev/api.json",
+        official.upstream_id,
+        list(reversed(official.tariff.rates)),
+        kind="realtime",
+        inputs=official.inputs,
+        outputs=official.outputs,
+    )
+    item = enrich(official, directory, pricing_only=True)
+    assert item.price_source == openai.URL
+    assert item.comparisons[0].source == directory.source
+    assert item.comparisons[0].differences == []
+    assert changes(state(directory), state(item)) == ["evidence"]
+    preview = quote(
+        item, audio_input_tokens=1000, audio_output_tokens=1000, cache_read_tokens=1000
+    )
+    assert preview.total == Decimal("0.0305")
+    assert {line.source for line in preview.lines} == {openai.URL}
+    assert directory.tariff
+    directory.tariff.rates[-1] = directory.tariff.rates[-1].model_copy(
+        update={"price": Decimal("10.0001")}
+    )
+    assert "price" in changes(state(directory), state(item))
+    assert enrich(official, directory, pricing_only=True).price_source == openai.URL
+
+
+def test_a_directory_must_add_information_to_replace_a_matching_price_pair() -> None:
+    from catalog.schemas.pricing import CacheCost
+
+    for direct_cache, other_cache, keep_direct in [
+        (None, CacheCost(read=Decimal(0)), False),
+        (CacheCost(read=Decimal(0)), CacheCost(read=Decimal(0)), True),
+        (
+            CacheCost(read=Decimal(1)),
+            CacheCost(read=Decimal(1), write=Decimal(2)),
+            False,
+        ),
+        (
+            CacheCost(read=Decimal(1)),
+            CacheCost(read=Decimal(2), write=Decimal(2)),
+            True,
+        ),
+    ]:
+        direct = listing(
+            "lab",
+            "Lab",
+            "https://lab.example/",
+            "model",
+            tokens(Decimal(1), Decimal(2), direct_cache),
+        )
+        other = listing(
+            "lab",
+            "Lab",
+            "https://directory.example/",
+            "model",
+            tokens(Decimal(1), Decimal(2), other_cache),
+        )
+        selected = enrich(direct, other, pricing_only=True)
+        assert selected.price_source == (direct.source if keep_direct else other.source)

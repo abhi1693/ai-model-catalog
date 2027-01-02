@@ -517,3 +517,41 @@ void test("the calculator and rate table order resolutions by size without rewri
     ["up to 720", "up to 1080p", "up to 4K"],
   );
 });
+
+void test("text-to-image quotes start with one output and no optional input image", () => {
+  const input = rate({
+    modality: "image",
+    unit: "megapixel",
+    quantity: 1,
+    direction: "input",
+  });
+  const output = rate({ ...input, direction: "output", minimum: "1" });
+  const { defaults } = usageFields([
+    model({ tariff: { rates: [input, output] } }),
+  ]);
+  assert.deepEqual(defaults, { requests: 1, megapixels: 1 });
+});
+
+void test("tile-step estimates ask for dimensions separately without inventing a workload", () => {
+  const output = rate({
+    modality: "image",
+    direction: "output",
+    unit: "tile_512_step",
+    quantity: 1,
+  });
+  const editor = usageFields([
+    model({
+      tariff: { rates: [output, rate({ ...output, direction: "input" })] },
+    }),
+  ]);
+  assert.deepEqual(editor.defaults, { requests: 1 });
+  assert.deepEqual(
+    editor.inputs.map(([name]) => name),
+    ["output_tiles", "input_tiles", "diffusion_steps"],
+  );
+  assert.equal(rateUnit(output), "512 × 512 tile per step");
+  assert.equal(
+    rateUnit(rate({ ...output, unit: "tile_512" })),
+    "512 × 512 tile",
+  );
+});

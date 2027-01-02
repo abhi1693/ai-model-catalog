@@ -5,6 +5,18 @@
         "additionalProperties": false,
         "description": "USD per stated quantity. Modalities may differ between input and output.",
         "properties": {
+          "additional_unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When present, price covers the first output megapixel per request. Each additional megapixel is billed proportionally at this USD rate.",
+            "title": "Additional Unit Price"
+          },
           "direction": {
             "enum": [
               "input",
@@ -56,6 +68,9 @@
               "character",
               "image",
               "megapixel",
+              "tile_512",
+              "tile_512_step",
+              "step",
               "second",
               "minute",
               "search",
@@ -589,6 +604,22 @@
             ],
             "title": "After"
           },
+          "after_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "official",
+                  "third_party"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Publisher of the new source when identified for this provider.",
+            "title": "After Origin"
+          },
           "before": {
             "anyOf": [
               {
@@ -600,6 +631,22 @@
               }
             ],
             "title": "Before"
+          },
+          "before_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "official",
+                  "third_party"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Publisher of the previous source when identified for this provider.",
+            "title": "Before Origin"
           },
           "kind": {
             "enum": [
@@ -778,6 +825,16 @@
             "title": "Inputs",
             "type": "array"
           },
+          "listed_prices": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListedPrices"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "minLength": 1,
             "title": "Name",
@@ -913,6 +970,22 @@
             ],
             "title": "After"
           },
+          "after_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "official",
+                  "third_party"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Publisher of the new source when identified for this provider.",
+            "title": "After Origin"
+          },
           "before": {
             "anyOf": [
               {
@@ -924,6 +997,22 @@
               }
             ],
             "title": "Before"
+          },
+          "before_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "official",
+                  "third_party"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Publisher of the previous source when identified for this provider.",
+            "title": "Before Origin"
           },
           "label": {
             "minLength": 1,
@@ -1494,6 +1583,47 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "ListedPrices": {
+        "additionalProperties": false,
+        "description": "USD per million tokens published for reference. Excluded from fixed estimates.",
+        "properties": {
+          "basis": {
+            "description": "Energy charges are capped at these amounts with energy_cap. They may exceed them with energy_reference.",
+            "enum": [
+              "energy_cap",
+              "energy_reference"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "cache_read": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Read"
+          },
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "output": {
+            "title": "Output",
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "output",
+          "basis"
+        ],
+        "title": "ListedPrices",
+        "type": "object"
+      },
       "Manifest": {
         "additionalProperties": false,
         "properties": {
@@ -1935,6 +2065,16 @@
             "title": "Inputs",
             "type": "array"
           },
+          "listed_prices": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListedPrices"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "metadata_source": {
             "anyOf": [
               {
@@ -2088,7 +2228,7 @@
           },
           "pricing_status": {
             "default": "unknown",
-            "description": "Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.",
+            "description": "Coverage of the operation's core charges at standard rates. Variable pricing depends on routing or the serving provider\u2019s reported bill.",
             "enum": [
               "complete",
               "partial",
@@ -2136,6 +2276,18 @@
             },
             "title": "Replacements",
             "type": "array"
+          },
+          "retained_prices": {
+            "additionalProperties": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "description": "Last verification time by source URL for retained stale pricing.",
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Retained Prices",
+            "type": "object"
           },
           "retirement": {
             "anyOf": [
@@ -2211,6 +2363,22 @@
             ],
             "description": "Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner.",
             "title": "Valid Until"
+          },
+          "variable_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "routing",
+                  "provider_reported"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a variable price has no fixed quote. Older snapshots can omit this field.",
+            "title": "Variable Reason"
           }
         },
         "required": [
@@ -2674,6 +2842,18 @@
         "additionalProperties": false,
         "description": "Base rate with cache costs and ordered conditional changes.",
         "properties": {
+          "additional_unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When present, price covers the first output megapixel per request. Each additional megapixel is billed proportionally at this USD rate.",
+            "title": "Additional Unit Price"
+          },
           "cache": {
             "anyOf": [
               {
@@ -2807,6 +2987,9 @@
               "character",
               "image",
               "megapixel",
+              "tile_512",
+              "tile_512_step",
+              "step",
               "second",
               "minute",
               "search",
@@ -3239,6 +3422,35 @@
             "title": "Name",
             "type": "string"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "official",
+                  "third_party"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Publisher of this feed. Official means the named provider's own feed. Omitted for unclassified URLs. Check stale and checked_at separately.",
+            "title": "Origin"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Provider ID for which this feed is official, including a gateway's own routes.",
+            "title": "Provider"
+          },
           "published_on": {
             "anyOf": [
               {
@@ -3365,7 +3577,7 @@
           },
           "pricing_status": {
             "default": "unknown",
-            "description": "Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.",
+            "description": "Coverage of the operation's core charges at standard rates. Variable pricing depends on routing or the serving provider\u2019s reported bill.",
             "enum": [
               "complete",
               "partial",
@@ -3426,6 +3638,22 @@
             ],
             "description": "Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner.",
             "title": "Valid Until"
+          },
+          "variable_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "routing",
+                  "provider_reported"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a variable price has no fixed quote. Older snapshots can omit this field.",
+            "title": "Variable Reason"
           }
         },
         "required": [
@@ -4095,6 +4323,18 @@
               ],
               "description": "Include changes observed on or after this instant.",
               "title": "Since"
+            }
+          },
+          {
+            "description": "With kind=price, also return switches of the selected price source. These retain their evidence kind and do not advance last_price_change.",
+            "in": "query",
+            "name": "include_price_sources",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "With kind=price, also return switches of the selected price source. These retain their evidence kind and do not advance last_price_change.",
+              "title": "Include Price Sources",
+              "type": "boolean"
             }
           },
           {
@@ -4788,6 +5028,48 @@
               "minimum": 0,
               "title": "Megapixels",
               "type": "number"
+            }
+          },
+          {
+            "description": "Billable 512 \u00d7 512 output tiles per image request, before multiplying by steps.",
+            "in": "query",
+            "name": "output_tiles",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Billable 512 \u00d7 512 output tiles per image request, before multiplying by steps.",
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Output Tiles",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Billable 512 \u00d7 512 tiles across all input images per request, before multiplying by steps.",
+            "in": "query",
+            "name": "input_tiles",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Billable 512 \u00d7 512 tiles across all input images per request, before multiplying by steps.",
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Input Tiles",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Billable diffusion steps per image request. Required with tile pricing.",
+            "in": "query",
+            "name": "diffusion_steps",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Billable diffusion steps per image request. Required with tile pricing.",
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Diffusion Steps",
+              "type": "integer"
             }
           },
           {

@@ -38,6 +38,7 @@ from ..schemas.discovery import (
     SearchFilters,
 )
 from ..schemas.publication import Manifest
+from ..sources.registry import public_sources
 from . import catalog_rows, change_cache, discovery, search_index
 from .catalog_rows import Offers
 from .catalog_store import read_rows
@@ -103,6 +104,7 @@ async def details(
         await read_rows(db, CatalogSource),
         [],
     )
+    result.sources = public_sources(result.sources)
     if all_metadata:
         result.models = models
         return result
@@ -236,6 +238,7 @@ class Reader:
             )
             if removed:
                 notice = ReplacementInfo.model_validate(removed)
+                notice.sources = public_sources(notice.sources)
                 if notice.retirement and notice.retirement <= datetime.now(UTC).date():
                     notice.status = "retired"
                 return notice

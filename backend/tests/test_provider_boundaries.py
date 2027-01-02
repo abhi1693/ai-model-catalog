@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from catalog.sources import bedrock, litellm
+from catalog.sources import aws, bedrock, litellm
 from catalog.sources.deepinfra import VideoTable
 from catalog.sources.models_dev.source import parse_labs
 from catalog.sources.models_dev.stable import Cost, token_rates
@@ -27,7 +27,7 @@ def test_bedrock_checks_the_offer_tier_and_sku_before_combining_prices() -> None
     with pytest.raises(ValueError, match="Mismatched AWS service tier"):
         bedrock.parse("us-east-1", data)
     attrs["service_tier"] = "standard"
-    data["products"]["extra"] = bedrock.Product(sku="extra", attributes=attrs)
+    data["products"]["extra"] = aws.Product(sku="extra", attributes=attrs)
     with pytest.raises(ValueError, match="Duplicate AWS charge"):
         bedrock.parse("us-east-1", data)
     data["products"]["extra"]["attributes"] = {

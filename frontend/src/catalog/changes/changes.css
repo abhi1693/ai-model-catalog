@@ -1,3 +1,5 @@
+@import "../source-origin.css";
+
 .change-view {
   padding-bottom: 40px;
 }
@@ -262,6 +264,24 @@
 .activity-field + .activity-field {
   margin-top: 2px;
 }
+.activity-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  margin-bottom: 3px;
+}
+.activity-route span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.activity-field[data-route] .field-label {
+  min-width: 6em;
+}
+.activity-field .field-values {
+  display: inline-block;
+  max-width: 100%;
+}
 .activity-field .field-label {
   display: inline-block;
   margin-right: 6px;
@@ -274,12 +294,14 @@
   font-weight: 560;
 }
 .activity-field small {
+  display: inline-block;
   font-size: 12px;
   color: var(--muted);
   margin-left: 3px;
 }
 .activity-details button {
   gap: 3px;
+  margin-top: 5px;
   position: relative;
   min-height: 28px;
   color: var(--accent);
@@ -425,4 +447,11 @@
   .change-filters:has(.filter-clear) + .activity {
     margin-top: 12px;
   }
+}
+.activity-field:has(.source-change) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  padding-block: 4px;
 }

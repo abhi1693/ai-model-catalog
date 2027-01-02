@@ -166,6 +166,42 @@ test("compare audio and silent video costs, then reveal remaining resolutions", 
   await expect(group.getByRole("row", { name: /2160p/ })).toHaveCount(0);
 });
 
+function lineCount(cell: Element) {
+  const range = document.createRange();
+  range.selectNodeContents(cell);
+  return new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size;
+}
+
+test("mobile image pricing keeps the reasoning heading and amounts intact", async ({
+  page,
+}) => {
+  await page.goto("/models/perplexity-orchestrator/google/nano-banana-3");
+  const table = page.getByRole("table", { name: "Pricing per 1M tokens" });
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "Per 1M tokens",
+    "Input",
+    "Cache read",
+    "Output",
+    "Reasoning",
+  ]);
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(
+      await table.evaluate(
+        (el) => el.scrollWidth - el.parentElement!.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(1);
+    const unit = table.getByRole("columnheader", { name: "Per 1M tokens" });
+    expect(await unit.evaluate(lineCount)).toBeLessThanOrEqual(2);
+    for (const cell of [
+      table.getByRole("columnheader", { name: "Reasoning" }),
+      table.getByRole("cell", { name: "$30.00" }),
+    ]) {
+      expect(await cell.evaluate(lineCount)).toBe(1);
+    }
+  }
+});
+
 test("multimodal tabs share their heading row and each allowance sits beside its charge", async ({
   page,
 }) => {
@@ -237,13 +273,7 @@ test("multimodal tabs share their heading row and each allowance sits beside its
         .boundingBox())!.y,
     );
     const cell = media.getByRole("cell", { name: "$0.30", exact: true });
-    expect(
-      await cell.evaluate((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        return range.getClientRects().length;
-      }),
-    ).toBe(1);
+    expect(await cell.evaluate(lineCount)).toBe(1);
     const heading = await title.boundingBox(),
       toggle = await tabs.boundingBox();
     expect(
@@ -266,4 +296,41 @@ test("a replaced long-context table does not inherit short-context cache duratio
   await expect(
     pricing.getByRole("row", { name: /Cache write · 12h/ }).getByRole("cell"),
   ).toHaveText(["$2.50", "—"]);
+});
+
+test("route prices include long prompts and independent cache charges in history", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 790 });
+  await page.goto(
+    "/models/assemblyai-llm-gateway/claude-haiku-5-5?panel=routes",
+  );
+  const eu = page.getByRole("group", { name: "eu", exact: true });
+  const global = page.getByRole("group", { name: "global", exact: true });
+  const tokens = global.getByRole("table", { name: "Text rates" });
+  await expect(
+    tokens.getByRole("row", { name: /Standard/ }).getByRole("cell"),
+  ).toHaveText(["$0.10", "$0.50"]);
+  await expect(
+    tokens.getByRole("row", { name: /Context > 100,000/ }).getByRole("cell"),
+  ).toHaveText(["$0.50", "$2.50"]);
+  await expect(
+    eu.getByRole("row", { name: /Context > 100,000/ }).getByRole("cell"),
+  ).toHaveText(["$0.55", "$2.75"]);
+  const show = global.getByRole("button", { name: "Cache rates" });
+  await show.press("Enter");
+  const cache = global.getByRole("table", { name: "Text cache rates" });
+  await expect(
+    cache.getByRole("row", { name: /Standard/ }).getByRole("cell"),
+  ).toHaveText(["$0.01", "$0.125", "$0.20"]);
+  await expect(eu.getByRole("table", { name: "Text rates" })).toBeVisible();
+  await expect(page).toHaveURL(/charges_route_global=cache/);
+  expect(
+    await page.locator("html").evaluate((el) => el.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await page.goBack();
+  await expect(tokens).toBeVisible();
+  await page.goForward();
+  await expect(cache).toBeVisible();
+  await expect(global.getByText("Official")).toBeVisible();
 });

@@ -18,11 +18,26 @@ export function Disclosure({
   children: ReactNode | ((open: boolean) => ReactNode);
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
+  const initial = useRef({ expanded, onExpandedChange });
   const [state, setState] = useState<"idle" | "open" | "closed">();
-  const open = state && state === "open";
-  useEffect(() => setState(ref.current?.open ? "open" : "idle"), []);
-  // An early click legitimately changes the native open attribute before
-  // hydration. Read it on mount and keep checking the summary and contents.
+  const open = expanded ?? state === "open";
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    setState(element.open ? "open" : "idle");
+    // Adopt a click made before hydration. When it switched panels, only
+    // the newly opened member of the group should update the URL.
+    const first = initial.current;
+    if (first.expanded === undefined || first.expanded === element.open) return;
+    if (
+      !element.open &&
+      Array.from(document.getElementsByName(element.name)).some(
+        (peer) => peer instanceof HTMLDetailsElement && peer.open,
+      )
+    )
+      return;
+    first.onExpandedChange?.(element.open);
+  }, []);
   return (
     <details
       suppressHydrationWarning
@@ -37,7 +52,7 @@ export function Disclosure({
     >
       <summary
         role="button"
-        aria-expanded={open}
+        aria-expanded={state && open}
         onClick={
           onExpandedChange
             ? (event) => {
@@ -52,9 +67,7 @@ export function Disclosure({
       {/* Serve the fallback without scripts, then mount the editor at first use.
           Keep it mounted on later closes to preserve entered values. */}
       {(!defer || state !== "idle") && (
-        <div>
-          {typeof children === "function" ? children(!!open) : children}
-        </div>
+        <div>{typeof children === "function" ? children(open) : children}</div>
       )}
     </details>
   );

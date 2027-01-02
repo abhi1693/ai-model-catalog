@@ -1,5 +1,6 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { getGetModelUrl } from "../src/api/catalog";
+import { getGetModelUrl, getListChangesUrl } from "../src/api/catalog";
 import { chooseOption } from "./choices";
 
 test("model pages restore sorting, repeated filters and a full search edit from history", async ({
@@ -144,6 +145,28 @@ test("Changes older, newer and filtered pages survive Back, Forward and reload w
   ).toBeVisible();
 });
 
+test("price history and its cursors work from the initial HTML without scripts", async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false });
+  try {
+    await page.goto("/models/openrouter/test/model-0?panel=history");
+    const history = page.getByRole("region", { name: "Price history" });
+    await expect(history).toContainText("Unpriced");
+    await expect(history.getByText("Price source")).toBeVisible();
+    await history.getByRole("button", { name: "Older changes" }).click();
+    await expect(page).toHaveURL(/before=\d+/);
+    await expect(history.getByText(/Latest change/)).toBeVisible();
+    await expect(history).not.toContainText("Unpriced");
+    await history.getByRole("button", { name: "Newer changes" }).click();
+    await expect(page).toHaveURL(/after=\d+/);
+    await expect(history).toContainText("Unpriced");
+  } finally {
+    await page.close();
+  }
+});
+
 test("model price history supports deep links and restores the previous set of rates", async ({
   page,
 }) => {
@@ -157,10 +180,17 @@ test("model price history supports deep links and restores the previous set of r
   await page.goBack();
   await expect(history).toContainText("Unpriced");
   await page.goForward();
+  await expect(history.getByText(/Latest change/)).toBeVisible();
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === getListChangesUrl())
+      requests.push(request.url());
+  });
   await page.reload();
   await expect(history.getByText(/Latest change/)).toBeVisible();
   await toggle.click();
   await expect(page).not.toHaveURL(/before=|panel=/);
+  expect(requests).toEqual([]);
 });
 
 test("advanced filters, a listing dialog, and a cross-page comparison are restorable", async ({
@@ -313,6 +343,32 @@ test("public calculator options restore without publishing typed quantities or a
   ).toHaveCount(0);
 });
 
+test("expanding a server-rendered change keeps keyboard focus without refetching the page", async ({
+  page,
+}) => {
+  const delayed = Promise.withResolvers<void>();
+  const requests: string[] = [];
+  await page.route("**" + getListChangesUrl() + "?**", async (route) => {
+    requests.push(route.request().url());
+    await delayed.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto("/changes?provider=openrouter&kind=price");
+    const expand = page.getByRole("button", { name: /Show \d+ more/ }).first();
+    await expand.press("Enter");
+    await expect(page).toHaveURL(/expanded=/);
+    const less = page.getByRole("button", { name: "Show less" });
+    await expect(less).toBeFocused();
+    await less.press("Space");
+    await expect(expand).toBeFocused();
+    await expect(page).not.toHaveURL(/expanded=/);
+    expect(requests).toEqual([]);
+  } finally {
+    delayed.resolve();
+  }
+});
+
 test("expanded change entries belong to their own page", async ({ page }) => {
   await page.goto("/changes?provider=openrouter&kind=price");
   const expand = page.getByRole("button", { name: /Show \d+ more/ }).first();
@@ -438,4 +494,179 @@ test("negative filters from a link can be removed and restored independently", a
   await expect(unpriced).toBeHidden();
   await page.goBack();
   await expect(unpriced).toBeVisible();
+});
+
+async function delayScripts(page: Page) {
+  const scripts = Promise.withResolvers<void>();
+  await page.route(/\/_next\/static\/.*\.js(\?.*)?$/, async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  return scripts.resolve;
+}
+
+test("opening price history before hydration keeps the panel and URL in sync", async ({
+  page,
+}) => {
+  const resume = await delayScripts(page);
+  const toggle = page.getByRole("button", { name: "Price history" });
+  try {
+    await page.goto("/models/openrouter/test/model-0", { waitUntil: "commit" });
+    await toggle.click();
+    await expect(
+      page.getByRole("link", { name: "Model RSS feed" }),
+    ).toBeVisible();
+    await expect(toggle).not.toHaveAttribute("aria-expanded", "false");
+  } finally {
+    resume();
+  }
+  await expect(page).toHaveURL(/panel=history/);
+  const history = page.getByRole("region", { name: "Price history" });
+  await expect(history).toContainText("Unpriced");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+});
+
+test("switching away from a shared history link before hydration keeps the new panel", async ({
+  page,
+}) => {
+  const resume = await delayScripts(page);
+  const sources = page.getByRole("button", { name: /sources$/i });
+  try {
+    await page.goto("/models/cerebras/gpt-oss-120b?panel=history", {
+      waitUntil: "commit",
+    });
+    await sources.click();
+    await expect(
+      page.getByRole("table", { name: "Price comparison" }),
+    ).toBeVisible();
+  } finally {
+    resume();
+  }
+  await expect(page).toHaveURL(/panel=sources/);
+  await expect(sources).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    page.getByRole("region", { name: "Price history" }),
+  ).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/\?panel=history$/);
+  await expect(
+    page.getByRole("region", { name: "Price history" }),
+  ).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/\?panel=sources$/);
+  await expect(
+    page.getByRole("table", { name: "Price comparison" }),
+  ).toBeVisible();
+});
+
+test("a switch from a linked estimate to history before scripts load creates one entry", async ({
+  page,
+}) => {
+  const resume = await delayScripts(page);
+  const editor = page.getByRole("form", { name: "Usage per request" });
+  const history = page.getByRole("button", { name: "Price history" });
+  const url = "/models/openai/example-a?ref=shared&panel=estimate";
+  try {
+    await page.goto(url, { waitUntil: "commit" });
+    await expect(editor).toBeVisible();
+    await history.press("Enter");
+    await expect(editor).toBeHidden();
+  } finally {
+    resume();
+  }
+  await expect(page).toHaveURL(/\?ref=shared&panel=history$/);
+  await expect(history).toHaveAttribute("aria-expanded", "true");
+  await page.goBack();
+  await expect(page).toHaveURL(url);
+  await expect(editor).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/\?ref=shared&panel=history$/);
+  await expect(
+    page.getByRole("region", { name: "Price history" }),
+  ).toContainText("No price changes observed");
+});
+
+test("a linked estimate keeps keyboard focus and early edits when scripts load", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  const resume = await delayScripts(page);
+  const calculate = page.getByRole("button", { name: "Calculate" });
+  const input = page.getByLabel("Uncached input tokens");
+  try {
+    await page.goto("/models/cerebras/gpt-oss-120b?panel=estimate", {
+      waitUntil: "commit",
+    });
+    await input.fill("2000");
+    await page.getByLabel("Output tokens", { exact: true }).fill("400");
+    await calculate.focus();
+  } finally {
+    resume();
+  }
+  await expect(
+    page.getByRole("button", { name: "Execution time" }),
+  ).toBeVisible();
+  await expect(calculate).toBeFocused();
+  await expect(input).toHaveValue("2000");
+  await page.keyboard.press("Enter");
+  const result = page.getByRole("region", { name: "Cost breakdown" });
+  await expect(result).toContainText("$0.001");
+  await expect(
+    result.getByRole("group", { name: "Estimate price source" }),
+  ).toContainText("Official");
+});
+
+test("an early route selection reaches the interactive estimate", async ({
+  page,
+}) => {
+  const resume = await delayScripts(page);
+  const calculate = page.getByRole("button", { name: "Calculate" });
+  try {
+    await page.goto("/models/huggingface/sample/rapid?panel=estimate", {
+      waitUntil: "commit",
+    });
+    await page.getByRole("radio", { name: "cloud", exact: true }).check();
+    await calculate.focus();
+  } finally {
+    resume();
+  }
+  await expect(page.getByRole("combobox", { name: "Route" })).toContainText(
+    "cloud",
+  );
+  await expect(calculate).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("region", { name: "Cost breakdown" }),
+  ).toContainText("Estimated cost");
+  expect(new URL(page.url()).searchParams.get("cost.route")).toBe("cloud");
+});
+
+test("early workload choices share one history entry and quantities stay private", async ({
+  page,
+}) => {
+  const resume = await delayScripts(page);
+  const batch = page.getByRole("checkbox", { name: "Batch processing" });
+  const output = page.getByLabel("Output tokens", { exact: true });
+  const path = "/models/openai/gpt-6.2-sol?panel=estimate";
+  try {
+    await page.goto(path, { waitUntil: "commit" });
+    await page.getByRole("radio", { name: "regional", exact: true }).check();
+    await batch.check();
+    await output.clear();
+    await page.getByLabel("Uncached input tokens").fill("13787");
+  } finally {
+    resume();
+  }
+  const region = page.getByRole("combobox", { name: "Region" });
+  await expect(region).toHaveText("regional");
+  await expect(batch).toBeChecked();
+  await expect(output).toHaveValue("");
+  const query = new URL(page.url()).searchParams;
+  expect(query.get("cost.batch")).toBe("true");
+  expect(query.get("cost.region")).toBe("regional");
+  expect(page.url()).not.toContain("13787");
+  await page.goBack();
+  await expect(page).toHaveURL(path);
+  await expect(batch).not.toBeChecked();
+  await expect(region).toHaveText("Global");
 });

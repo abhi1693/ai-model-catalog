@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from ..schemas.catalog import Offering
 from ..schemas.estimates import Workload
 from ..schemas.pricing import Condition, Rate, RateOverride
-from .conditions import attributes, dimensions
+from .conditions import attributes, dimensions, matches
 from .pricing_info import describe_prices
 from .tariffs import context_threshold, resolve, token_prices
 
@@ -94,9 +94,22 @@ def current_rate(
         if dimensions(change.when) <= DEFAULTS | {"context"}
     ]
     base = rate.model_copy(update={"overrides": timed})
+    # A required time window has no fallback price once it closes. Leave
+    # workload-specific choices (such as video resolution) for the quote.
+    if (
+        rate.require_match
+        and rate.overrides
+        and all(dimensions(change.when) <= CLOCK for change in rate.overrides)
+        and not any(matches(change.when, attrs) for change in rate.overrides)
+    ):
+        missing.add("date")
     current = resolve(base, rules, attrs, applied, missing)
     for change in timed:
-        threshold = context_threshold(change.when)
+        # Publish only the context breaks in the active standard table.
+        selectors = {k: v for k, v in change.when.items() if k != "context"}
+        if not matches(selectors, attrs):
+            continue
+        threshold = context_threshold({"context": change.when.get("context")})
         if threshold is not None and threshold > 0:
             tier = resolve(
                 base, rules, {**attrs, "context": threshold + 1}, [], missing

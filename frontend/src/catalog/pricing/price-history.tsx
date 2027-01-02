@@ -1,5 +1,5 @@
 import { useExpanded } from "../use-page-options";
-import { useRef } from "react";
+import { type MouseEvent, useRef } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Rss } from "lucide-react";
 import {
   type Change,
@@ -7,11 +7,12 @@ import {
   type ChangePage,
   type ChangeValue,
   getGetChangesRssUrl,
-  type Offering,
+  type GetModelParams,
   useListChanges,
 } from "../../api/catalog";
 import { displayDetails } from "../changes/display-details";
-import { changePages } from "../changes/paging";
+import { SourceChange } from "../source-origin";
+import { changePages, priceHistoryParams } from "../changes/paging";
 import type { Cursor } from "../page-options";
 import { Button } from "../../ui/atoms/button";
 import { CatalogRetry } from "../catalog-retry";
@@ -110,9 +111,15 @@ function Details({ rows }: { rows: ChangeValue[] }) {
         <div key={i}>
           <dt>{row.label}</dt>
           <dd>
-            {row.before != null && <span>{row.before} → </span>}
-            <strong>{row.after ?? "Not listed"}</strong>
-            {row.unit && " " + row.unit}
+            {row.before_origin || row.after_origin ? (
+              <SourceChange row={row} />
+            ) : (
+              <>
+                {row.before != null && <span>{row.before} → </span>}
+                <strong>{row.after ?? "Not listed"}</strong>
+                {row.unit && " " + row.unit}
+              </>
+            )}
           </dd>
         </div>
       ))}
@@ -139,8 +146,9 @@ function Groups({
 
 function Update({ item, grouped }: { item: Change; grouped: boolean }) {
   const [all, toggle] = useExpanded("rates", item.id);
-  const prices = item.details.filter((d) => d.kind === "price");
-  const other = displayDetails(item.details).filter((d) => d.kind !== "price");
+  const details = displayDetails(item.details);
+  const prices = details.filter((d) => d.kind === "price");
+  const other = details.filter((d) => d.kind !== "price");
   const visible = all ? prices : prices.slice(0, preview);
   const more = prices.length - preview;
   return (
@@ -157,7 +165,9 @@ function Update({ item, grouped }: { item: Change; grouped: boolean }) {
             >
               <div className="route-title">
                 <strong>{row.label}</strong>
-                {!grouped && <span data-action={row.after}>{row.after}</span>}
+                {!grouped && row.after !== "Updated" && (
+                  <span data-action={row.after}>{row.after}</span>
+                )}
               </div>
               {!grouped && <Groups changes={row.route_changes} route={row} />}
             </div>
@@ -215,7 +225,12 @@ function Entries({
     <div key={item.id} className="history-entry">
       <div className="history-date">
         {timestamp(item.observed_at, "split")}
-        {item.observed_at === latest && <span>Latest</span>}
+        {item.observed_at === latest && item.kinds.includes("price") && (
+          <span>Latest</span>
+        )}
+        {item.kinds.includes("evidence") &&
+          !item.kinds.includes("price") &&
+          !item.kinds.includes("schedule") && <span>Rates unchanged</span>}
       </div>
       <Update item={item} grouped={grouped} />
     </div>
@@ -267,22 +282,17 @@ export function PriceHistory({
 }: {
   cursor: Cursor;
   navigate: (cursor: Cursor) => void;
-  filters: Pick<Offering, "provider" | "upstream_id">;
+  filters: GetModelParams;
   api: string;
 }) {
   const panel = useRef<HTMLElement>(null);
   const { data, isError, error, refetch } = useListChanges(
-    {
-      ...filters,
-      kind: "price",
-      compact: true,
-      ...cursor,
-      limit: 5,
-    },
+    priceHistoryParams(filters, cursor),
     { query: { retry: false } },
   );
   const { rows, newer, older } = changePages(data, cursor);
-  function paginate(next: Cursor) {
+  function paginate(event: MouseEvent, next: Cursor) {
+    event.preventDefault();
     navigate(next);
     panel.current?.focus();
   }
@@ -322,20 +332,31 @@ export function PriceHistory({
         />
       ))}
       {(newer || older) && (
-        <div className="history-pages">
+        <form method="get" className="history-pages">
+          <input type="hidden" name="panel" value="history" />
           {newer && (
-            <Button onClick={() => paginate(newer)}>
+            <Button
+              type="submit"
+              name="after"
+              value={newer.after ?? ""}
+              onClick={(event) => paginate(event, newer)}
+            >
               <ChevronLeft size={15} aria-hidden />
               Newer changes
             </Button>
           )}
           {older && (
-            <Button onClick={() => paginate(older)}>
+            <Button
+              type="submit"
+              name="before"
+              value={older.before ?? ""}
+              onClick={(event) => paginate(event, older)}
+            >
               Older changes
               <ChevronRight size={15} aria-hidden />
             </Button>
           )}
-        </div>
+        </form>
       )}
     </section>
   );

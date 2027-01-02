@@ -56,6 +56,9 @@ export const BaseRateUnit = {
   character: "character",
   image: "image",
   megapixel: "megapixel",
+  tile_512: "tile_512",
+  tile_512_step: "tile_512_step",
+  step: "step",
   second: "second",
   minute: "minute",
   search: "search",
@@ -71,6 +74,8 @@ export const BaseRateUnit = {
  * USD per stated quantity. Modalities may differ between input and output.
  */
 export interface BaseRate {
+  /** When present, price covers the first output megapixel per request. Each additional megapixel is billed proportionally at this USD rate. */
+  additional_unit_price?: string | null;
   direction: BaseRateDirection;
   modality: BaseRateModality;
   price: string;
@@ -277,6 +282,9 @@ export const RateUnit = {
   character: "character",
   image: "image",
   megapixel: "megapixel",
+  tile_512: "tile_512",
+  tile_512_step: "tile_512_step",
+  step: "step",
   second: "second",
   minute: "minute",
   search: "search",
@@ -292,6 +300,8 @@ export const RateUnit = {
  * Base rate with cache costs and ordered conditional changes.
  */
 export interface Rate {
+  /** When present, price covers the first output megapixel per request. Each additional megapixel is billed proportionally at this USD rate. */
+  additional_unit_price?: string | null;
   cache?: CacheCost | null;
   direction: RateDirection;
   included_daily?: number | null;
@@ -357,6 +367,28 @@ export interface Details {
   service_tiers?: string[];
 }
 
+/**
+ * Energy charges are capped at these amounts with energy_cap. They may exceed them with energy_reference.
+ */
+export type ListedPricesBasis =
+  (typeof ListedPricesBasis)[keyof typeof ListedPricesBasis];
+
+export const ListedPricesBasis = {
+  energy_cap: "energy_cap",
+  energy_reference: "energy_reference",
+} as const;
+
+/**
+ * USD per million tokens published for reference. Excluded from fixed estimates.
+ */
+export interface ListedPrices {
+  /** Energy charges are capped at these amounts with energy_cap. They may exceed them with energy_reference. */
+  basis: ListedPricesBasis;
+  cache_read?: string | null;
+  input: string;
+  output: string;
+}
+
 export interface PriceReview {
   expires: string;
   /** @minLength 1 */
@@ -384,7 +416,7 @@ export interface Prices {
 }
 
 /**
- * Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.
+ * Coverage of the operation's core charges at standard rates. Variable pricing depends on routing or the serving provider’s reported bill.
  */
 export type OfferingPricingStatus =
   (typeof OfferingPricingStatus)[keyof typeof OfferingPricingStatus];
@@ -435,11 +467,27 @@ export const OfferingStatus = {
   missing: "missing",
 } as const;
 
+/**
+ * Why a variable price has no fixed quote. Older snapshots can omit this field.
+ */
+export type OfferingVariableReason =
+  (typeof OfferingVariableReason)[keyof typeof OfferingVariableReason] | null;
+
+export const OfferingVariableReason = {
+  routing: "routing",
+  provider_reported: "provider_reported",
+} as const;
+
 export type OfferingAppliedRulesItem = { [key: string]: unknown };
 
 export type OfferingCapabilities = { [key: string]: boolean };
 
 export type OfferingParameters = { [key: string]: boolean };
+
+/**
+ * Last verification time by source URL for retained stale pricing.
+ */
+export type OfferingRetainedPrices = { [key: string]: string };
 
 export interface Offering {
   access?: OfferingAccess;
@@ -461,6 +509,7 @@ export interface Offering {
   input_limit?: number | null;
   /** @items.minLength 1 */
   inputs?: string[];
+  listed_prices?: ListedPrices | null;
   metadata_source?: string | null;
   /**
    * Core charges without a known applicable rate.
@@ -488,7 +537,7 @@ export interface Offering {
    */
   priced_components?: string[];
   prices?: Prices | null;
-  /** Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage. */
+  /** Coverage of the operation's core charges at standard rates. Variable pricing depends on routing or the serving provider’s reported bill. */
   pricing_status?: OfferingPricingStatus;
   /** @minLength 1 */
   provider: string;
@@ -499,6 +548,8 @@ export interface Offering {
   reasoning_efforts?: string[];
   /** @items.minLength 1 */
   replacements?: string[];
+  /** Last verification time by source URL for retained stale pricing. */
+  retained_prices?: OfferingRetainedPrices;
   retirement?: string | null;
   routes?: Route[];
   /** @minLength 1 */
@@ -510,6 +561,8 @@ export interface Offering {
   upstream_id: string;
   /** Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner. */
   valid_until?: string | null;
+  /** Why a variable price has no fixed quote. Older snapshots can omit this field. */
+  variable_reason?: OfferingVariableReason;
 }
 
 export type OverviewTypes = { [key: string]: number };
@@ -543,10 +596,25 @@ export interface Provider {
   source_id?: string | null;
 }
 
+/**
+ * Publisher of this feed. Official means the named provider's own feed. Omitted for unclassified URLs. Check stale and checked_at separately.
+ */
+export type SourceOrigin =
+  (typeof SourceOrigin)[keyof typeof SourceOrigin] | null;
+
+export const SourceOrigin = {
+  official: "official",
+  third_party: "third_party",
+} as const;
+
 export interface Source {
   checked_at: string | null;
   /** @minLength 1 */
   name: string;
+  /** Publisher of this feed. Official means the named provider's own feed. Omitted for unclassified URLs. Check stale and checked_at separately. */
+  origin?: SourceOrigin;
+  /** Provider ID for which this feed is official, including a gateway's own routes. */
+  provider?: string | null;
   /** Upstream publication date when the source declares one. */
   published_on?: string | null;
   stale: boolean;
@@ -654,6 +722,7 @@ export interface ChangeState {
   input_limit?: number | null;
   /** @items.minLength 1 */
   inputs?: string[];
+  listed_prices?: ListedPrices | null;
   /** @minLength 1 */
   name: string;
   notice_source?: string | null;
@@ -672,6 +741,29 @@ export interface ChangeState {
   tariff?: Tariff | null;
 }
 
+/**
+ * Publisher of the new source when identified for this provider.
+ */
+export type ChangeDetailAfterOrigin =
+  (typeof ChangeDetailAfterOrigin)[keyof typeof ChangeDetailAfterOrigin] | null;
+
+export const ChangeDetailAfterOrigin = {
+  official: "official",
+  third_party: "third_party",
+} as const;
+
+/**
+ * Publisher of the previous source when identified for this provider.
+ */
+export type ChangeDetailBeforeOrigin =
+  | (typeof ChangeDetailBeforeOrigin)[keyof typeof ChangeDetailBeforeOrigin]
+  | null;
+
+export const ChangeDetailBeforeOrigin = {
+  official: "official",
+  third_party: "third_party",
+} as const;
+
 export type ChangeDetailKind =
   (typeof ChangeDetailKind)[keyof typeof ChangeDetailKind];
 
@@ -685,9 +777,35 @@ export const ChangeDetailKind = {
   evidence: "evidence",
 } as const;
 
+/**
+ * Publisher of the new source when identified for this provider.
+ */
+export type ChangeValueAfterOrigin =
+  (typeof ChangeValueAfterOrigin)[keyof typeof ChangeValueAfterOrigin] | null;
+
+export const ChangeValueAfterOrigin = {
+  official: "official",
+  third_party: "third_party",
+} as const;
+
+/**
+ * Publisher of the previous source when identified for this provider.
+ */
+export type ChangeValueBeforeOrigin =
+  (typeof ChangeValueBeforeOrigin)[keyof typeof ChangeValueBeforeOrigin] | null;
+
+export const ChangeValueBeforeOrigin = {
+  official: "official",
+  third_party: "third_party",
+} as const;
+
 export interface ChangeValue {
   after?: string | null;
+  /** Publisher of the new source when identified for this provider. */
+  after_origin?: ChangeValueAfterOrigin;
   before?: string | null;
+  /** Publisher of the previous source when identified for this provider. */
+  before_origin?: ChangeValueBeforeOrigin;
   /** @minLength 1 */
   label: string;
   unit?: string | null;
@@ -695,7 +813,11 @@ export interface ChangeValue {
 
 export interface ChangeDetail {
   after?: string | null;
+  /** Publisher of the new source when identified for this provider. */
+  after_origin?: ChangeDetailAfterOrigin;
   before?: string | null;
+  /** Publisher of the previous source when identified for this provider. */
+  before_origin?: ChangeDetailBeforeOrigin;
   kind: ChangeDetailKind;
   /** @minLength 1 */
   label: string;
@@ -821,7 +943,7 @@ export const SummaryAccess = {
 } as const;
 
 /**
- * Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.
+ * Coverage of the operation's core charges at standard rates. Variable pricing depends on routing or the serving provider’s reported bill.
  */
 export type SummaryPricingStatus =
   (typeof SummaryPricingStatus)[keyof typeof SummaryPricingStatus];
@@ -841,6 +963,17 @@ export const SummaryStatus = {
   deprecated: "deprecated",
   retired: "retired",
   missing: "missing",
+} as const;
+
+/**
+ * Why a variable price has no fixed quote. Older snapshots can omit this field.
+ */
+export type SummaryVariableReason =
+  (typeof SummaryVariableReason)[keyof typeof SummaryVariableReason] | null;
+
+export const SummaryVariableReason = {
+  routing: "routing",
+  provider_reported: "provider_reported",
 } as const;
 
 export interface Summary {
@@ -863,7 +996,7 @@ export interface Summary {
    * @items.minLength 1
    */
   priced_components?: string[];
-  /** Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage. */
+  /** Coverage of the operation's core charges at standard rates. Variable pricing depends on routing or the serving provider’s reported bill. */
   pricing_status?: SummaryPricingStatus;
   /** @minLength 1 */
   provider: string;
@@ -876,6 +1009,8 @@ export interface Summary {
   upstream_id: string;
   /** Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner. */
   valid_until?: string | null;
+  /** Why a variable price has no fixed quote. Older snapshots can omit this field. */
+  variable_reason?: SummaryVariableReason;
 }
 
 export interface Page {
@@ -986,6 +1121,8 @@ export type ListChangesParams = {
   kind?: ListChangesKind;
   /** Include changes observed on or after this instant. */
   since?: string | null;
+  /** With kind=price, also return switches of the selected price source. These retain their evidence kind and do not advance last_price_change. */
+  include_price_sources?: boolean;
   /** Omit full before and after records while retaining field changes. */
   compact?: boolean;
   /** Read older events with smaller IDs, newest first. */
@@ -1141,6 +1278,24 @@ export type EstimateCostParams = {
    * @maximum 1000000000
    */
   megapixels?: number;
+  /**
+   * Billable 512 × 512 output tiles per image request, before multiplying by steps.
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  output_tiles?: number;
+  /**
+   * Billable 512 × 512 tiles across all input images per request, before multiplying by steps.
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  input_tiles?: number;
+  /**
+   * Billable diffusion steps per image request. Required with tile pricing.
+   * @minimum 0
+   * @maximum 1000000000000
+   */
+  diffusion_steps?: number;
   /**
    * @minimum 0
    * @maximum 1000000000

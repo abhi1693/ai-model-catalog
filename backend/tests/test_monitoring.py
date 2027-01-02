@@ -62,6 +62,16 @@ def test_scrape_is_private_scoped_and_does_not_trigger_refresh(
             assert "http_server_request_duration_seconds_count{" in report
             assert "http_client_request_duration_seconds_count{" in report
             assert 'server_address="models.dev"' in report
+            assert any(
+                'server_address="api.openinfer.ai"' in line
+                and 'http_request_method="POST"' in line
+                for line in report.splitlines()
+                if line.startswith("http_client_request_duration_seconds_count{")
+            )
+            assert (
+                "PublicPricing" not in report and "x-openinfer-provider" not in report
+            )
+            assert "/api/graphql" not in report
             assert 'error_type="503"' in report
             assert "http_server_request_duration_seconds_bucket{" in report
             assert 'le="0.005"' in report

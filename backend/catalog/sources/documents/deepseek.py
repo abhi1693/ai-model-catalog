@@ -6,7 +6,7 @@ from ...schemas.catalog import Offering
 from ...schemas.pricing import CacheCost, Condition, Rate
 from ..feeds import ProviderFeed
 from ..listings import listing
-from .tables import limit, pair, tables, usd, variant
+from .tables import china_weekday_peak, limit, pair, tables, usd, variant
 
 URL = "https://api-docs.deepseek.com/quick_start/pricing.md"
 
@@ -18,19 +18,7 @@ def peak_hours(text: str) -> Condition:
     )
     if not match:
         raise ValueError("Unrecognized peak schedule")
-    windows = []
-    for interval in match[1].split(" and "):
-        start, end = interval.split(" - ")
-        if start >= end:
-            raise ValueError("Invalid peak interval")
-        windows.append(
-            {"all": [{"utc_hours": {"gte": start}}, {"utc_hours": {"lt": end}}]}
-        )
-    return {
-        "utc_days": {"in": ["mon", "tue", "wed", "thu", "fri"]},
-        "not": {"holiday": {"equals": "CN"}},
-        "any": windows,
-    }
+    return china_weekday_peak(match[1])
 
 
 def parse(body: bytes) -> list[Offering]:

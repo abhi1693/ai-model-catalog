@@ -11,6 +11,7 @@ from ..schemas.base import Record
 from ..schemas.catalog import Catalog, ProviderInfo
 from ..schemas.pricing import Correction
 from ..schemas.publication import Entry, Manifest, Shard
+from ..sources.registry import public_sources
 from .corrections import corrected
 from .discovery import BrowseIndex, model_types, values, visible
 from .schedule import schedule
@@ -47,7 +48,11 @@ class Publication:
             for identity, info in raw.removed_notices.items()
         }
         self.catalog = raw.model_copy(
-            update={"models": models, "removed_notices": removed}
+            update={
+                "models": models,
+                "removed_notices": removed,
+                "sources": public_sources(raw.sources),
+            }
         )
         self.plans = sorted(
             {m.provider for m in self.catalog.models if m.access == "oauth_plan"}

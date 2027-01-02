@@ -32,18 +32,24 @@ def richer(direct: Offering, extra: Offering) -> bool:
     if not direct.prices or not extra.prices or not extra.tariff or not direct.tariff:
         return False
     if direct.tariff.multipliers or any(
-        r.overrides or r.reasoning is not None or r.cache and r.cache.write is not None
+        r.modality != "text"
+        or r.overrides
+        or r.reasoning is not None
+        or r.cache
+        and (r.cache.write is not None or r.cache.storage is not None)
         for r in direct.tariff.rates
     ):
         return False
     if direct.prices.cache_read is not None and extra.prices.cache_read is None:
         return False
-    return not compare(direct.prices, extra.prices, extra.source).differences and bool(
-        extra.tariff.multipliers
+    if compare(direct.prices, extra.prices, extra.source).differences:
+        return False
+    return (
+        bool(extra.tariff.multipliers)
+        or (direct.prices.cache_read is None and extra.prices.cache_read is not None)
         or any(
-            r.overrides
-            or r.cache
-            and (r.cache.read is not None or r.cache.write is not None)
+            r.modality == "text"
+            and (r.overrides or r.cache and r.cache.write is not None)
             for r in extra.tariff.rates
         )
     )

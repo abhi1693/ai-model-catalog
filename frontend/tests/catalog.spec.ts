@@ -50,6 +50,12 @@ test("find Inkling and inspect its price, parameters and source", async ({
     dialog.getByRole("button", { name: "Copy model ID" }),
   ).toBeFocused();
   await expect(dialog).toContainText("max_completion_tokens");
+  const pricing = dialog.getByRole("group", { name: "Current price source" });
+  await expect(pricing).toContainText("Official");
+  await expect(pricing.getByRole("link")).toHaveAttribute(
+    "href",
+    "https://api.cerebras.ai/public/v1/models",
+  );
   await expect(
     dialog.getByRole("link", { name: /Cerebras/ }).first(),
   ).toHaveAttribute("href", "https://api.cerebras.ai/public/v1/models");

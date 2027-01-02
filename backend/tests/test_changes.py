@@ -107,6 +107,9 @@ def test_history_follows_prices_from_the_directory_to_a_live_route(
         assert source["label"] == "Price source"
         assert source["before"] == "models.dev"
         assert source["after"] == listing_source["after"] == "router.huggingface.co"
+        for detail in [source, listing_source]:
+            assert detail["before_origin"] == "third_party"
+            assert detail["after_origin"] == "official"
         feed = client.get("/v1/changes.rss", params=params)
         summary = ElementTree.fromstring(feed.content).findtext(
             ".//item/description", ""
@@ -114,6 +117,139 @@ def test_history_follows_prices_from_the_directory_to_a_live_route(
         assert "Pricing moved to cohere route" in summary
         assert "Rates unchanged" in summary and "$0.15 per 1M tokens" in summary
         assert "Removed" not in summary and "Unpriced" not in summary
+        assert "models.dev (third party) → router.huggingface.co (official)" in summary
+        route.source = original.source
+        assert route.tariff is not None
+        route.tariff.rates[0].price = Decimal("0.20")
+        client.portal.call(record, book(routed), START + timedelta(hours=2))
+        updates = client.get("/v1/changes", params=params).json()["items"]
+        rate, evidence = updates[0]["details"][0]["route_changes"]
+        assert rate["after"] == "$0.20" and "after_origin" not in rate
+        assert evidence["label"] == "Source"
+        assert evidence["before_origin"] == "official"
+        assert evidence["after_origin"] == "third_party"
+
+
+def test_price_source_switches_are_opt_in_and_do_not_move_the_last_price_date(
+    remote: Remote,
+) -> None:
+    from catalog.sources import nanogpt, openrouter
+    from catalog.sources.models_dev.endpoints import CATALOG
+
+    model = listing(
+        "nano-gpt", "NanoGPT", CATALOG, "a/B", tokens(Decimal("0.1"), Decimal("0.5"))
+    )
+    params = {"provider": "nano-gpt", "upstream_id": "a/B", "kind": "price"}
+    with TestClient(api.app, base_url="http://localhost:8100") as client:
+        startup.publish(client)
+        assert client.portal
+        record = History().record
+        client.portal.call(record, book(model), START)
+        model.price_source = nanogpt.URL
+        client.portal.call(record, book(model), START + timedelta(hours=1))
+        # A listing-only change must not displace a price source update.
+        model.source = nanogpt.URL
+        client.portal.call(record, book(model), START + timedelta(hours=2))
+        model.price_source = CATALOG
+        client.portal.call(record, book(model), START + timedelta(hours=3))
+        path = "/v1/changes"
+        assert not client.get(path, params=params).json()["items"]
+        options: dict[str, str | int | bool] = {
+            **params,
+            "compact": True,
+            "include_price_sources": True,
+            "limit": 1,
+        }
+        page = client.get(path, params=options).json()
+        assert page["last_price_change"] is None and page["has_more"]
+        (latest,) = page["items"]
+        assert latest["kinds"] == ["evidence"] and "before" not in latest
+        (change,) = latest["details"]
+        assert change["before_origin"] == "official"
+        assert change["after_origin"] == "third_party"
+        older = client.get(path, params={**options, "before": latest["id"]}).json()
+        assert not older["has_more"]
+        (first,) = older["items"]
+        assert first["details"][0]["after_origin"] == "official"
+        newer = rpc(
+            client,
+            "tools/call",
+            {"name": "list_changes", "arguments": {**options, "after": first["id"]}},
+        )
+        following = client.get(path, params={**options, "after": first["id"]}).json()
+        assert newer["structuredContent"] == following
+        assert following["items"] == [latest]
+        # A different provider or a lookalike URL is not authoritative.
+        for step, url in enumerate([openrouter.URL, nanogpt.URL + "&other=1"], 4):
+            model.price_source = url
+            client.portal.call(record, book(model), START + timedelta(hours=step))
+            event = client.get(path, params=options).json()["items"][0]
+            assert "after_origin" not in event["details"][0]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("routed", [False, True])
+async def test_source_only_updates_for_routes_and_components_keep_the_price_date(
+    routed: bool,
+) -> None:
+    from catalog.schemas.catalog import Route
+    from catalog.schemas.changes import ChangeQuery
+    from catalog.sources import huggingface
+    from catalog.sources.models_dev.endpoints import CATALOG
+
+    row = listing(
+        "huggingface",
+        "Hugging Face",
+        huggingface.URL,
+        "sample",
+        tokens(Decimal(1), Decimal(2)),
+    )
+    assert row.tariff
+    charge = row.tariff.rates[0]
+    if routed:
+        row.routes = [
+            Route(id="west", source=CATALOG, tariff=row.tariff),
+            Route(id="east", source=huggingface.URL, tariff=row.tariff),
+        ]
+        row.tariff = row.prices = row.price_source = None
+    else:
+        charge.source = CATALOG
+    store = History()
+    await store.record(book(row), START)
+    if routed:
+        row.routes[0].source = huggingface.URL
+    else:
+        charge.source = None  # Uses the listing's primary price source.
+    await store.record(book(row), START + timedelta(hours=1))
+    query = ChangeQuery(
+        provider=row.provider, upstream_id=row.upstream_id, kind="price"
+    )
+    assert not (await store.read(query)).items
+    query.include_price_sources = True
+    page = await store.read(query)
+    assert page.last_price_change is None
+    (change,) = page.items
+    assert change.kinds == ["evidence"]
+    (detail,) = change.details
+    assert detail.label == (
+        "west route price source" if routed else "Text input price source"
+    )
+    assert detail.before_origin == "third_party" and detail.after_origin == "official"
+    # Existing databases can contain a source switch recorded as a price edit.
+    execute("UPDATE events SET kinds=ARRAY['price'] WHERE kinds=ARRAY['evidence']")
+    query.limit = 2
+    (archived,) = (await store.read(query)).items
+    assert archived == change
+    query.kind = "evidence"
+    assert (await store.read(query)).items == [change]
+    charge.price = Decimal("1.12")
+    now = START + timedelta(hours=2)
+    await store.record(book(row), now)
+    query.kind = "price"
+    query.include_price_sources = False
+    prices = await store.read(query)
+    assert prices.last_price_change == now
+    assert len(prices.items) == 1 and prices.items[0].kinds == ["price"]
 
 
 def test_route_move_preserves_zero_rates_and_real_changes_in_both_directions() -> None:
@@ -574,7 +710,7 @@ async def test_history_preserves_nested_conditions_add_ons_and_cache_units() -> 
     assert amounts["Cache write"] == ("$1.00", "per 1M tokens")
     assert amounts["Except Batch · Input"] == ("2×", None)
     assert amounts["Output"] == (None, "per 1M tokens")
-    scope = "(Service tier flex, fast or No batch) · "
+    scope = "(Service tier fast, flex or No batch) · "
     assert amounts[scope + "Output add-on"][0] == "$1.00"
     assert amounts[scope + "Reasoning"][0] == "$3.00"
 
@@ -645,11 +781,32 @@ async def test_history_describes_routes_rule_updates_and_source_disagreements() 
     }
     assert row.tariff is not None
     row.tariff.notes.append("Additional limits apply.")
-    assert await refresh(4) == {"Pricing rules": "Updated"}
+    assert await refresh(4) == {"Notes": "Additional limits apply."}
+
+
+def test_history_explains_a_newly_confirmed_reasoning_price_at_the_output_rate() -> (
+    None
+):
+    from catalog.services.change_details import rate_changes
+    from catalog.services.history import state
+
+    before = state(sample("1"))
+    after = before.model_copy(deep=True)
+    assert after.tariff is not None
+    output = after.tariff.rates[1]
+    output.reasoning = output.price
+    (confirmed,) = rate_changes(before, after, "price")
+    assert confirmed.label == "Reasoning tokens"
+    assert (confirmed.before, confirmed.after) == (
+        "Unknown",
+        "Billed at the output rate",
+    )
+    (withdrawn,) = rate_changes(after, before, "price")
+    assert (withdrawn.before, withdrawn.after) == (confirmed.after, "Unknown")
 
 
 def test_reasoning_amounts_distinguish_free_from_missing_or_included() -> None:
-    from catalog.services.change_details import amounts
+    from catalog.services.change_rates import amounts
 
     tariff = sample().tariff
     assert tariff is not None
@@ -1121,3 +1278,95 @@ async def test_multi_field_change_stores_one_indexed_event() -> None:
     async with (await database()).connect() as db:
         assert await db.scalar(text("SELECT count(*) FROM events")) == 1
         assert await db.scalar(text("SELECT kinds FROM events")) == ["price", "limits"]
+
+
+@pytest.mark.anyio
+async def test_archive_drops_float_tails_without_losing_price_or_source_changes() -> (
+    None
+):
+    import os
+
+    import psycopg
+
+    from catalog.schemas.changes import ChangeQuery
+    from catalog.services.history import state
+    from catalog.sources.nanogpt import URL as nano
+
+    store = History()
+    model = "reka/reka-flash-3"
+    directory = "https://models.dev/api.json"
+
+    def offer(source: str, price: str, read: str) -> Offering:
+        return listing(
+            "nano-gpt",
+            "NanoGPT",
+            directory,
+            model,
+            tokens(Decimal(price), Decimal("0.21"), CacheCost(read=Decimal(read))),
+        ).model_copy(update={"price_source": source})
+
+    # A real movement precedes a source switch and a subsequent rounding correction.
+    old = offer(directory, "0.1050000000001", "0.0605")
+    current = offer(directory, "0.105", "0.0605")
+    await store.record(book(old), START)
+    real = START + timedelta(hours=1)
+    await store.record(book(current), real)
+    noisy = offer(nano, "0.10500000000000001", "0.06050000000000001")
+    clean = offer(nano, "0.105", "0.0605")
+    async with await psycopg.AsyncConnection.connect(os.environ["DATABASE_URL"]) as db:
+        for hour, before, after, kinds in [
+            (2, current, noisy, ["price", "evidence"]),
+            (3, noisy, clean, ["price"]),
+        ]:
+            await db.execute(
+                "INSERT INTO events(observed,provider,model,kinds,previous,current) VALUES (%s,%s,%s,%s,%s,%s)",
+                (
+                    START + timedelta(hours=hour),
+                    clean.provider,
+                    model,
+                    kinds,
+                    state(before).model_dump_json(),
+                    state(after).model_dump_json(),
+                ),
+            )
+    query = ChangeQuery(provider=clean.provider, upstream_id=model, limit=1)
+    page = await store.read(query)
+    assert page.last_price_change == real
+    assert page.has_more and page.items[0].kinds == ["evidence"]
+    (source,) = page.items[0].details
+    assert (source.label, source.before, source.after) == (
+        "Price source",
+        "models.dev",
+        "api.nano-gpt.com",
+    )
+    query.kind = "price"
+    query.compact = True
+    prices = await store.read(query)
+    assert not prices.has_more and len(prices.items) == 1
+    (change,) = prices.items[0].details
+    assert (change.label, change.before, change.after) == (
+        "Input",
+        "$0.1050000000001",
+        "$0.105",
+    )
+    query.after = prices.items[0].id
+    assert not (await store.read(query)).items
+
+
+@pytest.mark.anyio
+async def test_rounding_is_confined_to_the_source_that_serializes_float_prices() -> (
+    None
+):
+    from catalog.schemas.changes import ChangeQuery
+    from catalog.sources.nanogpt import URL as nano
+
+    store = History()
+    for hour, price in enumerate(("0.10500000000000001", "0.105")):
+        raw = sample(price)
+        from_nano = sample(price, key="nano")
+        from_nano.provider = "nano-gpt"
+        from_nano.price_source = nano
+        await store.record(book(raw, from_nano), START + timedelta(hours=hour))
+    page = await store.read(ChangeQuery(kind="price"))
+    assert [x.provider for x in page.items] == ["alpha"]
+    assert page.items[0].details[0].before == "$0.10500000000000001"

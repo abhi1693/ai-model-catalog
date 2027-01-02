@@ -235,6 +235,26 @@ test("model price history pages forward and back through verified rates", async 
   await expect(history.getByText("Price source")).toBeVisible();
 });
 
+test("the changes feed names each route and compares its changed charges", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/changes?provider=huggingface&kind=price");
+  const listing = page.getByRole("listitem").filter({
+    has: page.getByRole("link", { name: /sample\/rapid/ }),
+  });
+  await expect(listing).toContainText(
+    "cloud route · Input $2.00 → $1.00 per 1M tokens",
+  );
+  await expect(listing).toContainText(
+    "nano route · Input $0.000000000123456 → $0.000000000246912 per 1M tokens",
+  );
+  await expect(listing).not.toContainText(/Updated|Output/);
+  expect(await listing.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+    0,
+  );
+});
+
 test("a route update shows the actual price change without repeating unchanged charges", async ({
   page,
 }) => {
@@ -243,6 +263,7 @@ test("a route update shows the actual price change without repeating unchanged c
   await page.getByRole("button", { name: "Price history" }).press("Enter");
   const history = page.getByRole("region", { name: "Price history" });
   await expect(history.getByText("cloud route")).toBeVisible();
+  await expect(history.getByText("Updated", { exact: true })).toHaveCount(0);
   const rates = history.getByRole("table", {
     name: /cloud route.*USD per 1M tokens/,
   });

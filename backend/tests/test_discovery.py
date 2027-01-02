@@ -498,3 +498,17 @@ def test_removed_offerings_keep_their_exact_replacement_lookup(
         assert (
             "removed_notices" not in client.get("/v1/schema.json").json()["properties"]
         )
+
+
+def test_compose_site_port_controls_browser_access_and_feed_links(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CATALOG_DEV_SITE_PORT", "3200")
+    host = "192.168.42.16:8100"
+    site = "http://192.168.42.16:3200"
+    path = "/v1/changes.rss"
+    feed = client.get(path, headers={"host": host, "origin": site})
+    assert feed.status_code == 200
+    assert site in feed.text
+    old = {"host": host, "origin": "http://192.168.42.16:3000"}
+    assert client.get(path, headers=old).status_code == 403

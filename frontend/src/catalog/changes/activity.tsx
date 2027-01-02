@@ -1,4 +1,8 @@
-import { displayDetails } from "./display-details";
+import {
+  type ActivityField,
+  activityFields,
+  displayDetails,
+} from "./display-details";
 import { useExpanded } from "../use-page-options";
 import { useId } from "react";
 import {
@@ -15,7 +19,6 @@ import {
 } from "lucide-react";
 import type {
   Change,
-  ChangeDetail,
   ChangeKindsItem,
   ChangePage,
   ListChangesKind,
@@ -23,6 +26,7 @@ import type {
 import { Button } from "../../ui/atoms/button";
 import { ProviderIcon } from "../providers/provider-icon";
 import { modelPath } from "../format";
+import { SourceChange } from "../source-origin";
 
 export const types = {
   listed: { name: "First seen in catalog", tag: "First seen", icon: Eye },
@@ -63,22 +67,39 @@ export function timestamp(when: string, layout?: "split" | "date" | "time") {
   );
 }
 
-function Detail({ detail: d }: { detail: ChangeDetail }) {
+function Detail({ detail: d }: { detail: ActivityField }) {
+  if (d.before_origin || d.after_origin) {
+    return (
+      <div className="activity-field">
+        <span className="field-label">{d.label}</span> <SourceChange row={d} />
+      </div>
+    );
+  }
+  const unit = d.group ? null : d.unit;
   return (
-    <div className="activity-field">
-      <span className="field-label">{d.label}</span>{" "}
-      {d.before != null && (
-        <>
-          <span className="field-previous">
-            {d.before}
-            {d.unit && !d.after && <small> {d.unit}</small>}
-          </span>
-          {" → "}
-        </>
+    <>
+      {d.group?.first && (
+        <div className="activity-route">
+          <strong>{d.group.route}</strong> <span>USD {d.unit}</span>
+        </div>
       )}
-      <strong>{d.after ?? (d.unit ? "Unpriced" : "Not listed")}</strong>
-      {d.unit && d.after && <small> {d.unit}</small>}
-    </div>
+      <div className="activity-field" data-route={d.group?.route}>
+        <span className="field-label">{d.label}</span>{" "}
+        <span className="field-values">
+          {d.before != null && (
+            <>
+              <span className="field-previous">
+                {d.before}
+                {unit && !d.after && <small> {unit}</small>}
+              </span>
+              {" → "}
+            </>
+          )}
+          <strong>{d.after ?? (d.unit ? "Unpriced" : "Not listed")}</strong>
+          {unit && d.after && <small> {unit}</small>}
+        </span>
+      </div>
+    </>
   );
 }
 
@@ -91,7 +112,7 @@ export function ChangeDetails({
 }) {
   const [open, toggle] = useExpanded("expanded", item.id);
   const id = useId();
-  const details = displayDetails(item.details);
+  const details = displayDetails(item.details).flatMap(activityFields);
   const ordered = kind
     ? [
         ...details.filter((d) => d.kind === kind),
@@ -107,9 +128,7 @@ export function ChangeDetails({
       {more.length > 0 && (
         <>
           <div id={id} hidden={!open}>
-            {more.map((d, i) => (
-              <Detail detail={d} key={i} />
-            ))}
+            {open && more.map((d, i) => <Detail detail={d} key={i} />)}
           </div>
           <Button aria-expanded={open} aria-controls={id} onClick={toggle}>
             {open ? "Show less" : "Show " + more.length + " more"}{" "}

@@ -5,6 +5,7 @@ from datetime import date
 from ..schemas.catalog import Offering
 from ..schemas.pricing import Correction, PriceReview
 from .evidence import compare
+from .pricing_info import describe_prices
 from .tariffs import token_prices
 
 
@@ -28,13 +29,19 @@ def corrected(
             and model.access == "api"
             and (
                 match.mode == "replace"
-                or (model.prices is None and not model.has_rates)
+                or (
+                    model.pricing_status != "variable"
+                    and model.prices is None
+                    and not model.has_rates
+                )
             )
         ):
             prices = token_prices(match.tariff.rates)
             model = model.model_copy(
                 update={
                     "prices": prices,
+                    "listed_prices": None,
+                    "current_rates": None,
                     "discount": None,
                     "cache_block_tokens": None,
                     "comparisons": (
@@ -55,5 +62,6 @@ def corrected(
                     ),
                 }
             )
+            model = describe_prices(model)
         result.append(model)
     return result

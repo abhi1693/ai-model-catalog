@@ -10,7 +10,7 @@ import Screenshot from "@theme/MDXComponents/Img";
 import rates from "./images/rates.png";
 import { CatalogLink } from "@site/src/server";
 
-The page URL keeps the selected pricing panel, route and rate options. When you share a link, provide the quantities and execution time separately. Those inputs stay in the form.
+Share the model URL to preserve the pricing panel, route and rate options. Send the quantities and execution time separately.
 
 ## Estimate a text request
 
@@ -39,6 +39,8 @@ At these example rates, one request costs **$0.0049**. The amount can change whe
 | Input     | 10,000 × $0.19 ÷ 1,000,000 | $0.0019 |
 | Output    | 2,000 × $1.50 ÷ 1,000,000  | $0.0030 |
 
+Check the source below the cost breakdown. A regional route can use an **Official** price even when the default listing uses a **Third party** price. Select a line amount to open the source for that charge. **Checked** shows when the catalog last verified that source.
+
 Read `total` and `warnings` together. A **null total** means the catalog could not verify a complete estimate. The `subtotal` covers only the priced lines. Check each line’s source, the rules in `applied` and the execution time in `at`. An explicit zero is a valid price. Keep decimal precision when calculating a bill.
 
 The estimator checks the requested time in UTC. At 00:00 UTC on the [retirement date](./retirements.mdx), estimates stop. You’ll get a warning, no charge lines and a null total. An earlier `at` can still use the published tariff if it covers that time. This evaluates the current rules for that date. It cannot recover a tariff the source has since removed.
@@ -51,7 +53,9 @@ On a full model page, **Pricing** shows the current rates. **Additional rates** 
 
 ![GPT-6.2 Sol showing cache reads, 30-minute and 12-hour writes for prompts over 272,000 tokens and the expiry of a promotional rate](./images/conditions.png)
 
-In this example, a prompt of exactly 272,000 tokens uses the smaller band. At 272,001 the long-context prices apply to the whole request. The Ultrafast price changes at the UTC time shown. A dash means there is no separate rate listed for that field.
+In this example, a prompt of exactly 272,000 tokens, including cached input, uses the smaller band. At 272,001 the long-context prices apply to the whole request. The Ultrafast price changes at the UTC time shown. A dash means there is no separate rate listed for that field.
+
+Where OpenAI lists [Fast mode](https://developers.openai.com/api/docs/guides/fast-mode), `service_tier=fast` and `service_tier=priority` select the same rates. If the selected tier has no cache-write price, a request with cache writes returns a null total. Check the provider’s terms for regional pricing and access to specialized models.
 
 | When you use            | What to enter in [Estimate cost](/api-reference/models/estimate-cost/)                                                                                                                                |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -61,26 +65,51 @@ In this example, a prompt of exactly 272,000 tokens uses the smaller band. At 27
 | Scheduled or batch work | Select the actual service tier, batch setting or completion window.                                                                                                                                   |
 | Repeated requests       | Enter quantities for one request and set `requests`.                                                                                                                                                  |
 
+For [Grok API](https://docs.grok.com/developers/pricing) requests, the higher rate starts **at** the listed prompt threshold. On Grok 4.7, 199,000 uncached tokens and 1,000 cached tokens reach 200,000. The higher prices apply to both inputs and all output. Use `region=us` only for the US endpoint and `service_tier=priority` only when the response confirms Priority. Web searches are billed separately. A Batch discount applies only to eligible tokens.
+
 ### Media and tool charges
 
 Start with the unit shown under **Pricing** or **Additional rates**. For a video quote, choose a resolution and set **Generate audio** if the provider prices those options separately. Choosing **No** quotes the silent variant. An unanswered choice can leave the total unknown.
 
-| Workload            | What to enter                                                                                                                                                                                               |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Document extraction | Use `pages` for OCR billed by page. A 12-page document submitted twice uses `pages=12&requests=2`.                                                                                                          |
-| Image generation    | For per-token image output use `image_output_tokens`. Use `images` only for a per-image price.                                                                                                              |
-| Audio and voice     | Check whether the provider bills `input_characters`, `audio_input_seconds`, `audio_output_seconds` or a whole session. For Grok Voice, use `session_seconds` and count text inputs in `client_messages`.    |
-| Song generation     | When the unit is `song`, enter the number of **Songs** or set `requests` to that count. [Google’s Lyria 3 table](https://aistudio.google.com/docs/pricing#lyria-3) lists separate Clip and Pro rates.       |
-| Video processing    | Use `video_seconds` for duration. For a megapixel-second rate, multiply output megapixels by seconds and enter `video_megapixel_seconds`. Choose the listed `mode`. Any minimum applies to each generation. |
-| Other media         | Use the published unit. Select the resolution, input video, audio or other options when required. A **From** price is the lowest listed variant.                                                            |
-| Web search          | Use `searches` for searches or `grounded_prompts` for prompts that use search results. Enter only the quantity for the listed unit.                                                                         |
-| Maps search         | Use `maps_searches` or `maps_grounded_prompts` for the corresponding Maps charge.                                                                                                                           |
+| Workload            | What to enter                                                                                                                                                                                                                                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Document extraction | Use `pages` for OCR billed by page. A 12-page document submitted twice uses `pages=12&requests=2`.                                                                                                                                                                                                          |
+| Image generation    | For per-token image output use `image_output_tokens`. Use `images` only for a per-image price. For megapixel pricing, enter `input_megapixels` and `megapixels` (output) separately.                                                                                                                        |
+| Audio and voice     | Check whether the provider bills `input_characters`, `audio_input_seconds`, `audio_output_seconds` or a whole session. For Grok Voice, use `session_seconds` and count text inputs in `client_messages`. For Grok transcription, use `audio_input_seconds` and set `streaming=true` for WebSocket sessions. |
+| Song generation     | When the unit is `song`, enter the number of **Songs** or set `requests` to that count. [Google’s Lyria 3 table](https://aistudio.google.com/docs/pricing#lyria-3) lists separate Clip and Pro rates.                                                                                                       |
+| Video processing    | Use `video_seconds` for duration. For a megapixel-second rate, multiply output megapixels by seconds and enter `video_megapixel_seconds`. Choose the listed `mode`. Any minimum applies to each generation.                                                                                                 |
+| Other media         | Use the published unit. Select the resolution, input video, audio or other options when required. A **From** price is the lowest listed variant.                                                                                                                                                            |
+| Web search          | Use `searches` for searches or `grounded_prompts` for prompts that use search results. Enter only the quantity for the listed unit.                                                                                                                                                                         |
+| Maps search         | Use `maps_searches` or `maps_grounded_prompts` for the corresponding Maps charge.                                                                                                                                                                                                                           |
+
+#### Workers AI image estimates
+
+For [FLUX.2 Klein on Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/#image-model-pricing), one megapixel (MP) is 1024 × 1024 pixels. Each request has a minimum of one output MP. When a rate includes `additional_unit_price`, `price` covers the first output MP and the additional rate applies to the fraction above it. Input images have a separate per-MP rate with no minimum.
+
+For example, use `provider=cloudflare-workers-ai` and `upstream_id=@cf/black-forest-labs/flux-2-klein-9b` with `input_megapixels=0.5&megapixels=2.5&requests=2`. At $0.015 for the first output MP and $0.002 per additional or input MP, each request costs $0.019. The two requests cost $0.038 before any account credits.
+
+For [Workers AI models billed by tile](https://developers.cloudflare.com/workers-ai/platform/pricing/#image-model-pricing), enter the provider’s billable **Output tiles**, any **Input tiles** and the **Diffusion steps** for one request. A tile measures 512 × 512 pixels. Use the tile count before multiplying by steps. The catalog leaves the total unknown if the step count or output tile count is missing.
+
+- On FLUX.1 Schnell, Lucid Origin and Phoenix 1.0, add the output tile charge and the step charge. With `output_tiles=4&diffusion_steps=4`, `@cf/black-forest-labs/flux-1-schnell` costs $0.0006336 at $0.0000528 per tile and $0.0001056 per step.
+- On FLUX.2 Dev, multiply each tile charge by the number of steps. For `@cf/black-forest-labs/flux-2-dev`, use `output_tiles=4&input_tiles=2&diffusion_steps=4`. At $0.00041 per output tile per step and $0.00021 per input tile per step, one request costs $0.00824.
+
+#### Audio and video inputs
+
+For [Nova-3 on Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/nova-3/), use `provider=cloudflare-workers-ai` and `upstream_id=@cf/deepgram/nova-3`. Set `audio_input_seconds` to the recording length and choose `websocket=false` for HTTP or `websocket=true` for a WebSocket stream. The estimate uses the [published usage rate](https://developers.cloudflare.com/workers-ai/platform/pricing/) before account credits and free allowances.
+
+For OpenAI’s [GPT-Transcribe](https://developers.openai.com/api/docs/models/gpt-transcribe), [GPT-Live-Transcribe](https://developers.openai.com/api/docs/models/gpt-live-transcribe), [GPT-Realtime-Whisper](https://developers.openai.com/api/docs/models/gpt-realtime-whisper) and [Whisper](https://developers.openai.com/api/docs/models/whisper-1), enter the audio duration in seconds. For example, `audio_input_seconds=90` uses 1.5 minutes. GPT-4o transcription models use token counts instead.
+
+Some NanoGPT models charge a different rate for the entire request when it contains video. Enter `video_input_tokens` separately from text tokens. On a later turn that retains the video, set `input_video=true` even if you send no new video tokens.
+
+#### Usage allowances
 
 When the tariff includes a daily or monthly allowance, open **Cache and usage** and enter the prior usage once for the whole period. For example, if 100 daily prompts are included and you already used 95, a further 10 prompts leave five to bill. Use `grounded_prompts_used` for prior daily web prompts or `searches_used` for prior monthly searches.
 
 ### Routes and execution times
 
-Open the **routes** list beside **Estimate cost** to check host or regional rates. In the estimator, select the route you intend to use. In the API, pass its exact `route` ID. A `region` option adjusts a tariff within a route. Use it only when the listing offers that choice.
+Open the **routes** list beside **Estimate cost** to check host or regional rates. When a route has several prices, check the row for your prompt size, service tier or media settings. Select **Cache rates** to see separate prices by cache duration. In the estimator, select the route you intend to use. In the API, pass its exact `route` ID. A `region` can select a single regional route or adjust a tariff where offered.
+
+If several routes share a region, the estimate lists the matching IDs in `warnings`. Choose one and pass it as `route`. An unknown route, a conflicting region or an ambiguous choice returns no charge lines and a null total.
 
 Leave the execution time blank for a current quote. To check a specific time, open **Cache and usage** or **Execution time** and type a UTC date and time as `YYYY-MM-DD HH:mm`. You can also use the calendar, choose the hour and minute and select **Done**. **Clear** returns to the current time.
 
@@ -92,12 +121,16 @@ In the API, supply `at` with a time zone. The estimator applies the published ru
 
 Check `pricing_status` before using a listing for a quote. A model can have `has_rates: true` because it has a search charge or a priced route.
 
-| Status     | What you can rely on                                                                                                                             |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `complete` | The standard tariff covers the model type’s core charges. Specific options, tiers and cache operations may still need separate rates.            |
-| `partial`  | Some rates are known. Check the available charges, conditions and routes before estimating.                                                      |
-| `variable` | The router determines which models handle a request. Use the actual route and usage to check the charge. The catalog cannot quote a fixed total. |
-| `unknown`  | There are no verified rates for the current selection.                                                                                           |
+| Status     | What you can rely on                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `complete` | The standard tariff covers the model type’s core charges. Specific options, tiers and cache operations may still need separate rates. |
+| `partial`  | Some rates are known. Check the available charges, conditions and routes before estimating.                                           |
+| `variable` | The catalog cannot quote a fixed total. Check the route or the amount the provider reports for the completed request.                 |
+| `unknown`  | There are no verified rates for the current selection.                                                                                |
+
+For variable prices, `variable_reason` identifies what determines the final charge. With `routing`, check which models served the request. With `provider_reported`, use the amount on the provider’s usage record. Older snapshots may omit this field.
+
+When `listed_prices` appears, the model page shows the provider’s reference amounts in USD per million tokens. With `basis: "energy_cap"`, those amounts cap the metered energy charge. With `basis: "energy_reference"`, the charge can exceed them. These amounts stay out of `prices`, fixed-price filters and estimate totals.
 
 For a chat model, look for `text_input` and `text_output` in `priced_components`. If only image input and web search have prices, both text charges appear in `missing_components`. These lists describe the base offering. An alternative route or price comparison cannot fill a gap.
 
@@ -109,11 +142,15 @@ Audio prices are separate charges in `tariff.rates`. Use the [estimate endpoint]
 
 ## Check sources and changes
 
-The **Source** row in **Model details** identifies the listing. Prices can come from a different source. Select **Sources** below the prices to compare published base prices. The table names the reference source and highlights the other sources’ amounts where they disagree. A dash means the source gave no comparable amount. Each source URL counts once. If a source also supplies a separate charge, such as audio input or web search, its amount and billing unit appear under the source name. The estimator keeps the selected tariff. For a timed price, `comparison_basis` identifies the standard rates used for this comparison.
+Look below the rates for the publisher and its last successful check. **Official** means the provider published those rates. **Third party** identifies a directory or comparison service. Check **Stale** separately. A provider can confirm a rate even when a directory supplies the listing. In that case, **Listing source** under **Model details** names the directory.
+
+Select **Sources** below the prices to compare published base prices. The table names the reference source and highlights the other sources’ amounts where they disagree. A dash means the source gave no comparable amount. Each source URL counts once. If a source also supplies a separate charge, such as audio input or web search, its amount and billing unit appear under the source name. The estimator keeps the selected tariff. For a timed price, `comparison_basis` identifies the standard rates used for this comparison.
 
 ### Price history
 
 Select **Price history** to compare **Previous** and **New** rates in the same billing unit. When only the unit changes for a single fee, **Billing unit** shows both amounts with their units. Times show when the catalog observed a change. The **Change** column shows the percentage relative to the previous price. A move from zero has no percentage, and **Unpriced** means the catalog had no rate for that charge.
+
+Compare the previous and new sources side by side. **Rates unchanged** means the amounts stayed the same, even if the publisher or route changed. If a source confirms that reasoning tokens cost the same as output tokens, **Reasoning tokens** shows the new billing rule. **Unknown** means the earlier source gave no rate.
 
 For a route update, check the route name above the changed rates. A newly added route shows its first observed prices. A removed route shows its last observed prices. Changes to limits, capabilities or sources from the same refresh appear below the rates.
 

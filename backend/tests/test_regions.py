@@ -3,12 +3,47 @@ from decimal import Decimal
 
 import httpx
 
-from catalog.schemas.catalog import Catalog
+from catalog.schemas.catalog import Catalog, Route
+from catalog.schemas.pricing import Tariff
 from catalog.services.refresh import refresh
 from catalog.sources.listings import listing, tokens
 from catalog.sources.registry import DEFAULT_SOURCES, SourceRegistry
 from tests.bedrock import pricelist
 from tests.test_estimates import quote
+
+
+def test_ambiguous_or_mismatched_routes_never_quote_a_default_subtotal() -> None:
+    model = listing(
+        "provider",
+        "Provider",
+        "https://directory.example",
+        "model",
+        tokens(Decimal(100), Decimal(200)),
+        routes=[
+            Route(
+                id=f"{name}/east",
+                region="east",
+                source=f"https://provider.example/{name}",
+                tariff=Tariff(rates=tokens(Decimal(cost), Decimal(8))),
+            )
+            for name, cost in (("first", 1), ("second", 2))
+        ],
+    )
+    ambiguous = quote(model, input_tokens=1000, region="east")
+    unknown = quote(model, input_tokens=1000, route="missing")
+    mismatch = quote(model, input_tokens=1000, route="second/east", region="west")
+    for result in [ambiguous, unknown, mismatch]:
+        assert result.total is None and result.subtotal == 0
+        assert not result.lines and not result.applied and result.valid_until is None
+    assert (
+        "first/east" in ambiguous.warnings[0] and "second/east" in ambiguous.warnings[0]
+    )
+    assert unknown.warnings == ["Unknown route."]
+    assert mismatch.warnings == ["Route and region disagree."]
+    assert quote(model, input_tokens=1000).total == Decimal("0.1")
+    specific = quote(model, input_tokens=1000, route="second/east", region="east")
+    assert specific.total == Decimal("0.002")
+    assert specific.lines[0].source == "https://provider.example/second"
 
 
 def test_bedrock_routes_keep_sku_effective_terms_and_channels_separate() -> None:

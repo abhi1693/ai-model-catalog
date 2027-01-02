@@ -68,6 +68,36 @@ def test_claude_reviewed_ids_and_stacking_exclude_tools() -> None:
     )
 
 
+def test_claude_documented_aliases_share_rates_but_keep_their_exact_ids() -> None:
+    table = CLAUDE.replace(
+        "| Claude Hypothetical 9",
+        """| Claude Haiku 4.5 | $1 | $1.25 | $2 | $0.10 | $5 |
+| Claude Opus 4.5 | $6 | $7.50 | $12 | $0.60 | $30 |
+| Claude Sonnet 4.5 (retired) | $3 | $3.75 | $6 | $0.30 | $15 |
+| Claude Hypothetical 9""",
+    )
+    rows = {row.upstream_id: row for row in parse("anthropic", table)}
+    assert set(rows) == {
+        "claude-haiku-5-5",
+        "claude-haiku-4-5",
+        "claude-haiku-4-5-20251001",
+        "claude-opus-4-5",
+        "claude-opus-4-5-20251101",
+    }
+    for alias, pinned, amount in (
+        ("claude-haiku-4-5", "claude-haiku-4-5-20251001", "0.001"),
+        ("claude-opus-4-5", "claude-opus-4-5-20251101", "0.006"),
+    ):
+        row = rows[alias]
+        assert row.tariff == rows[pinned].tariff
+        assert row.tariff is not rows[pinned].tariff
+        assert quote(row, input_tokens=1000).total == Decimal(amount)
+        assert quote(
+            row, cache_write_tokens=1000, cache_ttl="1h", batch=True
+        ).total == Decimal(amount)
+        assert quote(row, input_tokens=1000, region="us").total is None
+
+
 def test_provider_tables_use_api_identifiers_and_explicit_units() -> None:
     (model,) = parse("together", TOGETHER)
     assert model.upstream_id == "lab/Case-Sensitive" and model.context == 32768
@@ -288,18 +318,20 @@ def test_background_windows_reject_malformed_discounts_and_duration() -> None:
 
 
 def test_claude_fast_mode_requires_consistent_multipliers_and_contiguous_rows() -> None:
+    # Use a model available in fast mode on the first-party Claude API.
+    table = CLAUDE.replace("Claude Haiku 5.5", "Claude Opus 5.5")
     fast = """
 ## Fast mode pricing
 | Model | Input | Output |
 | --- | --- | --- |
-| Claude Haiku 5.5 | $2 | $10 |
+| Claude Opus 5.5 | $2 | $10 |
 """
-    (row,) = parse("anthropic", CLAUDE + fast)
+    (row,) = parse("anthropic", table + fast)
     assert quote(
         row, service_tier="fast", input_tokens=1000, output_tokens=1000
     ).total == Decimal("0.012")
     for text, reason in [
-        (CLAUDE + fast.replace("$10", "$11"), "Asymmetric fast rates"),
+        (table + fast.replace("$10", "$11"), "Asymmetric fast rates"),
         (CLAUDE.replace("over 100,000", "over 200,000"), "Non-contiguous Claude tiers"),
         (CLAUDE + CLAUDE, "Duplicate Claude base rates"),
         (
@@ -309,6 +341,31 @@ def test_claude_fast_mode_requires_consistent_multipliers_and_contiguous_rows() 
     ]:
         with pytest.raises(ValueError, match=reason):
             parse("anthropic", text)
+
+
+def test_google_cloud_fast_mode_does_not_apply_to_the_claude_api() -> None:
+    table = CLAUDE.replace(
+        "| Claude Hypothetical 9",
+        """| Claude Opus 5.5 | $4 | $5 | $8 | $0.20 | $20 |
+| Claude Opus 5.6 | $4 | $5 | $8 | $0.20 | $20 |
+| Claude Hypothetical 9""",
+    )
+    fast = """
+### Fast mode pricing
+| Model | Input | Output |
+| --- | --- | --- |
+| Claude Opus 5.6 | $8 | $40 |
+| Claude Opus 5.5 | $8 | $40 |
+"""
+    _, direct, cloud = parse("anthropic", table + fast)
+    assert quote(cloud, input_tokens=1000, service_tier="fast").total is None
+    assert quote(cloud, input_tokens=1000, batch=True).total == Decimal("0.002")
+    assert quote(
+        direct, input_tokens=1000, service_tier="fast", region="us"
+    ).total == Decimal("0.0088")
+    assert (
+        quote(direct, input_tokens=1000, service_tier="fast", batch=True).total is None
+    )
 
 
 def test_ignore_unrelated_tables_but_reject_ambiguous_prices() -> None:
@@ -398,3 +455,147 @@ def test_openai_media_rejects_unpaired_tiers_and_unknown_session_units() -> None
     ]:
         with pytest.raises(ValueError, match=reason):
             parse("openai", text)
+
+
+SPECIALIZED = """
+Specialized models
+
+Prices per 1M tokens.
+
+Standard
+
+### Grouped Pricing Table data
+| Category | Model | Input | Output | Cached input | 30m write | 12h write |
+| --- | --- | --- | --- | --- | --- | --- |
+| <a id="special"></a>Configurations | example-special (short context) | $2 | $10 | $0.20 | $2.50 | $5 |
+| Configurations | example-special (long context) | $4 | $15 | $0.40 | $5 | $10 |
+| Configurations | example-basic (short context) | $3 | $7 | - | - | - |
+| Configurations | example-basic (long context) | - | - | - | - | - |
+| Codex | example-code | $1.75 | $14 | $0.175 | - | - |
+| Search | example-search | $1.25 | $10 | - | - | - |
+| Embedding | example-embed | $0.1 | - | - | - | - |
+| Moderation | example-moderation | Free | - | - | - | - |
+
+Fast
+
+### Grouped Pricing Table data
+| Category | Model | Input | Output | Cached input |
+| --- | --- | --- | --- | --- |
+| Configurations | example-special (short context) | $4 | $20 | $0.40 |
+| Configurations | example-special (long context) | $8 | $30 | $0.80 |
+| Codex | example-code | $3.50 | $28 | $0.35 |
+"""
+
+
+def test_specialized_openai_tables_use_exact_ids_and_replace_the_entire_cache_tier() -> (
+    None
+):
+    models = {m.upstream_id: m for m in parse("openai", OPENAI + SPECIALIZED)}
+    assert set(models) == {
+        "example-a",
+        "example-special",
+        "example-basic",
+        "example-code",
+        "example-search",
+        "example-embed",
+        "example-moderation",
+    }
+    special = models["example-special"]
+    assert quote(
+        special, input_tokens=271000, cache_read_tokens=1000, output_tokens=1000
+    ).total == Decimal("0.5522")
+    assert quote(
+        special, input_tokens=271001, cache_read_tokens=1000, output_tokens=1000
+    ).total == Decimal("1.099404")
+    assert quote(special, cache_write_tokens=1000, cache_ttl="12h").total == Decimal(
+        "0.005"
+    )
+    for speed in ("fast", "priority"):
+        assert quote(
+            special,
+            service_tier=speed,
+            input_tokens=271001,
+            cache_read_tokens=1000,
+            output_tokens=1000,
+        ).total == Decimal("2.198808")
+        assert (
+            quote(
+                special, service_tier=speed, cache_write_tokens=1000, cache_ttl="12h"
+            ).total
+            is None
+        )
+        assert quote(
+            models["example-code"],
+            service_tier=speed,
+            input_tokens=1000,
+            output_tokens=1000,
+        ).total == Decimal("0.0315")
+    assert quote(models["example-basic"], input_tokens=300000).total == Decimal("0.9")
+    assert quote(
+        models["example-search"], input_tokens=1000, output_tokens=1000
+    ).total == Decimal("0.01125")
+    assert (
+        quote(models["example-search"], input_tokens=1000, service_tier="fast").total
+        is None
+    )
+    assert quote(models["example-embed"], input_tokens=1000).total == Decimal("0.0001")
+    free = models["example-moderation"]
+    assert free.model_type == "moderation"
+    assert quote(free, input_tokens=1000).total == Decimal(0)
+    assert quote(free, output_tokens=1000).total is None
+    assert quote(free, cache_read_tokens=1000).total is None
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("example-special (long context)", "unpaired (long context)"),
+        ("example-basic (long context)", "example-basic (short context)"),
+        ("example-code | $3.50", "fast-only | $3.50"),
+        ("example-search", "example-a"),
+        ("example-search", "Example Name"),
+        ("$4 | $15 | $0.40", "$4 | - | $0.40"),
+        (
+            "example-basic (long context) | - | - | -",
+            "example-basic (long context) | - | - | $0.12",
+        ),
+        ("Fast\n", "Experimental\n"),
+        ("$1.25 | $10 | - | - | -", "$1.25 | $10 | - | -"),
+        ("example-moderation | Free", "example-moderation | unknown"),
+        ("example-moderation | Free", "example-embed | Free"),
+        ("example-embed | $0.1 | -", "example-embed | $0.1 | $1"),
+        ("| Category | Model |", "| Model | Category |"),
+        ("| Category | Model |", "| Category |\n\n| Category | Model |"),
+        ("Prices per 1M tokens.", "Prices per 1K tokens."),
+    ],
+)
+def test_reject_ambiguous_specialized_openai_rows(old: str, new: str) -> None:
+    with pytest.raises(ValueError):
+        parse("openai", OPENAI + SPECIALIZED.replace(old, new, 1))
+
+
+def test_openai_categories_can_reorder_context_bands_without_repricing_other_models() -> (
+    None
+):
+    lines = SPECIALIZED.splitlines()
+    lines.append(
+        lines.pop(
+            next(
+                i
+                for i, line in enumerate(lines)
+                if "example-special (short context) | $4" in line
+            )
+        )
+    )
+    model = next(
+        row
+        for row in parse("openai", OPENAI + "\n".join(lines))
+        if row.upstream_id == "example-special"
+    )
+    assert quote(model, input_tokens=1000, service_tier="fast").total == Decimal(
+        "0.004"
+    )
+    assert quote(model, input_tokens=1000, service_tier="priority").total == Decimal(
+        "0.004"
+    )
+    assert quote(model, input_tokens=1000, region="regional").total is None

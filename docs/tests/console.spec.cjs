@@ -240,6 +240,42 @@ test("Try it distinguishes fractional quantities, integer counts and optional bo
   });
 });
 
+test("Try it validates whole image tiles and quotes both sides of a stepped request", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const dialog = await openRequest(page, "models/estimate-cost");
+  await dialog.getByLabel(/^provider/).fill("cloudflare-workers-ai");
+  await dialog
+    .getByLabel(/^upstream_id/)
+    .fill("@cf/black-forest-labs/flux-2-dev");
+  const tiles = dialog.getByRole("spinbutton", { name: /^output_tiles/ });
+  const send = dialog.getByRole("button", { name: "Send request" });
+  await tiles.fill("1.5");
+  await send.click();
+  await expect(tiles).toBeFocused();
+  await expect(dialog.getByRole("link", { name: "Open response" })).toHaveCount(
+    0,
+  );
+  await tiles.fill("4");
+  await dialog.getByRole("spinbutton", { name: /^input_tiles/ }).fill("2");
+  await dialog.getByRole("spinbutton", { name: /^diffusion_steps/ }).fill("4");
+  await dialog.getByRole("spinbutton", { name: /^requests/ }).fill("3");
+  await send.click();
+  await expect(dialog).toContainText("HTTP 200");
+  const result = JSON.parse(await dialog.locator("pre").innerText());
+  expect(Number(result.total)).toBe(0.02472);
+  expect(
+    result.lines.map((line) => [line.component, Number(line.units)]),
+  ).toEqual([
+    ["output_tile_steps", 48],
+    ["input_tile_steps", 24],
+  ]);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+});
+
 test("Try it preserves repeated nullable query parameters and keeps empty choices out", async ({
   page,
 }) => {

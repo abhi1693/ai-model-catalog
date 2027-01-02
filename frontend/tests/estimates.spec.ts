@@ -282,6 +282,12 @@ test.describe("server-rendered pricing", () => {
     await sources.click();
     const table = actions.getByRole("table", { name: "Price comparison" });
     await expect(table).toBeVisible();
+    await expect(
+      table.getByRole("row").filter({ hasText: "Cerebras" }),
+    ).toContainText("Official");
+    await expect(
+      table.getByRole("row").filter({ hasText: "Models.dev" }),
+    ).toContainText("Third party");
     await actions.getByRole("button", { name: "Price history" }).press("Enter");
     await expect(table).toBeHidden();
     await expect(
@@ -415,6 +421,26 @@ test("video estimates use the selected mode and fractional megapixel-seconds", a
   ).toContainText("2.5 × $0.05 / 1 megapixel-second");
 });
 
+test("provider-reported billing identifies its source and never quotes the fallback", async ({
+  page,
+  request,
+}) => {
+  const path = "/models/aimlapi/tencent/hy4.1-flash";
+  await page.goto(path);
+  const notice =
+    "The provider reports the final charge. Listed token prices are estimates.";
+  await expect(page.getByText(notice)).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Current price source" }),
+  ).toContainText("Official");
+  await expect(page.getByRole("button", { name: "Estimate cost" })).toHaveCount(
+    0,
+  );
+  const markdown = await request.get(path + ".md");
+  expect(markdown.ok()).toBeTruthy();
+  expect(await markdown.text()).toContain(notice);
+});
+
 test("a router explains variable pricing without offering a fixed quote", async ({
   page,
 }) => {
@@ -444,4 +470,186 @@ test("separate image and search prices leave chat token charges unresolved", asy
   await expect(
     page.getByRole("region", { name: "Cost breakdown" }),
   ).toContainText("$0.04");
+});
+
+test("image estimates split the minimum and extra output for each request", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(
+    "/models/cloudflare-workers-ai/%40cf/black-forest-labs/flux-2-klein-9b?panel=estimate",
+  );
+  const table = page.getByRole("table", { name: "Pricing", exact: true });
+  await expect(table).toContainText("First output MP");
+  await expect(table).toContainText("Additional output MP");
+  const form = page.getByRole("form", { name: "Usage per request" });
+  await form.getByLabel("Input megapixels").fill("0.5");
+  await form.getByLabel("Output megapixels", { exact: true }).fill("2.5");
+  await form.getByLabel("Requests", { exact: true }).fill("2");
+  await form.getByRole("button", { name: "Calculate" }).click();
+  const result = page.getByRole("region", { name: "Cost breakdown" });
+  await expect(result).toContainText("$0.038");
+  await expect(result).toContainText("First megapixel");
+  await expect(result).toContainText("Additional megapixels");
+  await expect(result).toContainText("Input megapixels");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});
+
+test("billed tiles and diffusion steps use the model's own billing formula", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  for (const [model, expected] of [
+    ["flux-2-dev", "$0.02472"],
+    ["flux-1-schnell", "$0.0019008"],
+  ]) {
+    await page.goto(
+      "/models/cloudflare-workers-ai/%40cf/black-forest-labs/" +
+        model +
+        "?panel=estimate",
+    );
+    const form = page.getByRole("form", { name: "Usage per request" });
+    const estimate = page.getByRole("region", { name: "Cost breakdown" });
+    const calculate = form.getByRole("button", { name: "Calculate" });
+    const tiles = form.getByLabel("Output tiles");
+    const steps = form.getByLabel("Diffusion steps");
+    await expect(tiles).toHaveValue("");
+    await tiles.fill("4");
+    await calculate.click();
+    await expect(estimate).toContainText("diffusion steps");
+    await steps.fill("4");
+    await form.getByLabel("Requests", { exact: true }).fill("3");
+    if (model === "flux-2-dev") {
+      await form.getByLabel("Input tiles").fill("2");
+      await expect(
+        page.getByRole("heading", { name: /Pricing/ }),
+      ).toContainText("per 512 × 512 tile per step");
+    } else {
+      await expect(form.getByLabel("Input tiles")).toHaveCount(0);
+      await expect(
+        page.getByRole("columnheader", { name: "Per diffusion step" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("columnheader", { name: "Per 512 × 512 tile" }),
+      ).toBeVisible();
+    }
+    await calculate.click();
+    await expect(estimate).toContainText(expected);
+    await expect(estimate).not.toContainText("Partial estimate");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(320);
+  }
+});
+
+test("the estimate credits only sources that supplied its charges", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  const result = page.getByRole("region", { name: "Cost breakdown" });
+  const source = result.getByRole("group", { name: "Estimate price source" });
+  for (const [id, origin, domain] of [
+    ["huggingface/sample/rapid", "Official", "router.huggingface.co"],
+    ["openai/gpt-6.2-sol", "Third party", "models.dev"],
+    ["cerebras/gpt-oss-120b", "Official", "api.cerebras.ai"],
+  ]) {
+    await page.goto("/models/" + id + "?panel=estimate");
+    if (id.startsWith("huggingface/"))
+      await chooseOption(page, "Route", "cloud");
+    await page.getByRole("button", { name: "Calculate" }).press("Enter");
+    await expect(result).toContainText("Estimated cost");
+    await expect(source).toHaveCount(1);
+    await expect(source.getByText(origin, { exact: true })).toBeVisible();
+    const link = source.getByRole("link");
+    const href = await link.getAttribute("href");
+    expect(new URL(href ?? "").origin).toBe("https://" + domain);
+    await expect(result.getByTitle(/Rate source for/).first()).toHaveAttribute(
+      "href",
+      href ?? "",
+    );
+    await expect(source.locator("time")).toHaveAttribute("datetime", /T/);
+    expect(
+      await result.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  }
+});
+
+test("energy billing labels the listed rates and keeps them out of fixed estimates", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  for (const [id, explanation, input] of [
+    [
+      "qwen-3.8-27b-flex",
+      "The listed token prices cap the cost of a request",
+      "$0.2925",
+    ],
+    [
+      "deepseek-v4.1-flash-speed",
+      "Speed lane charges can exceed the listed token prices",
+      "$0.15",
+    ],
+    ["bison-1", "The listed token prices cap the cost of a request", "$0.18"],
+  ]) {
+    const path = "/models/neuralwatt/" + id;
+    await page.goto(path);
+    const table = page.getByRole("table", { name: "Listed token prices" });
+    await expect(table).toContainText(input);
+    await expect(page.getByText(explanation, { exact: false })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Estimate cost" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("group", { name: "Current price source" }),
+    ).toContainText("Official");
+    expect(
+      await page
+        .locator("html")
+        .evaluate((node) => node.scrollWidth <= node.clientWidth),
+    ).toBe(true);
+    const response = await request.get(path + ".md");
+    expect(response.ok()).toBe(true);
+    const markdown = await response.text();
+    expect(markdown).toContain(explanation);
+    expect(markdown).toContain("Listed (USD per 1M tokens)");
+    expect(markdown).toContain(input);
+    expect(markdown).not.toContain("Example cost");
+  }
+});
+
+test("AssemblyAI Gateway starts with US rates and switches to global routing explicitly", async ({
+  page,
+}) => {
+  await page.goto("/models/assemblyai-llm-gateway/claude-haiku-5-5");
+  await expect(
+    page.getByText(/Default prices apply to the US endpoint/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Estimate cost" }).press("Enter");
+  const form = page.getByRole("form", { name: "Usage per request" });
+  await form.getByLabel("Uncached input tokens").fill("1000");
+  await form.getByLabel("Output tokens", { exact: true }).fill("1000");
+  const calculate = form.getByRole("button", { name: "Calculate" });
+  const result = page.getByRole("region", { name: "Cost breakdown" });
+  await calculate.click();
+  await expect(result).toContainText("$0.00066 USD");
+  await chooseOption(page, "Route", "global");
+  await expect(result).toHaveCount(0);
+  await calculate.click();
+  await expect(result).toContainText("$0.0006 USD");
+  await expect(result.getByText("Official")).toBeVisible();
+  await expect(page).toHaveURL(/route=global/);
+  const logo = page
+    .getByRole("group", { name: "Model identity" })
+    .locator("img");
+  await expect(logo).toHaveAttribute("src", /\/logos\/assemblyai\.svg$/);
+  await expect
+    .poll(() =>
+      logo.evaluate(
+        (el) => el instanceof HTMLImageElement && el.naturalWidth > 0,
+      ),
+    )
+    .toBe(true);
 });

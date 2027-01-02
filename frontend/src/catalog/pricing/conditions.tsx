@@ -28,7 +28,7 @@ function Switch({
   );
 }
 
-function RateTable({
+export function RateTable({
   group,
   single,
   suffix,

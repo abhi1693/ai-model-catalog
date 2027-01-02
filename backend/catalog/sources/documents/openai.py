@@ -1,8 +1,9 @@
 """OpenAI token tables. The context threshold applies to the entire request."""
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
+from itertools import chain
 from zoneinfo import ZoneInfo
 
 from ...schemas.catalog import Offering
@@ -10,14 +11,10 @@ from ...schemas.pricing import CacheCost, Condition, Multiplier, Rate
 from ..feeds import ProviderFeed
 from ..listings import listing
 from .openai_media import media
-from .tables import optional, pair, tables, tier, usd, variant
+from .openai_tables import LONG, specialized
+from .tables import optional, pair, starting_at, tables, tier, usd, variant
 
 URL = "https://developers.openai.com/api/docs/pricing.md"
-COLUMNS = ["input", "output", "cached input", "30m write", "12h write"]
-LONG = [
-    "Model",
-    *(f"{size} context {field}" for size in ("Short", "Long") for field in COLUMNS),
-]
 SIMPLE = ["Model", "Input", "Output", "Cached input"]
 TIERS = {
     "Standard pricing data": "standard",
@@ -26,6 +23,13 @@ TIERS = {
     "Batch": "batch",
     "Flex": "flex",
 }
+
+
+def service_tier(name: str) -> Condition:
+    # https://developers.openai.com/api/docs/guides/fast-mode
+    if name == "fast":
+        return {"service_tier": {"in": ["fast", "priority"]}}
+    return tier(name)
 
 
 def charges(cells: list[str]) -> tuple[Decimal, Decimal, CacheCost]:
@@ -92,16 +96,9 @@ def promotion(text: str) -> Multiplier | None:
     start = datetime.strptime(match[1], "%B %d, %Y") + timedelta(days=1)
     if f"{start:%B} {start.day}" != match[2]:
         raise ValueError("Non-contiguous Ultrafast promotion")
-    start = start.replace(tzinfo=ZoneInfo("America/Los_Angeles")).astimezone(UTC)
-    date = start.date().isoformat()
-    switch: Condition = {
-        "any": [
-            {"date": {"gt": date}},
-            {"date": {"equals": date}, "utc_hours": {"gte": start.strftime("%H:%M")}},
-        ]
-    }
+    start = start.replace(tzinfo=ZoneInfo("America/Los_Angeles"))
     return Multiplier.text(
-        when={"service_tier": {"equals": "ultrafast"}, **switch},
+        when={"service_tier": {"equals": "ultrafast"}, **starting_at(start)},
         factor=Decimal(match[3]),
     )
 
@@ -116,11 +113,11 @@ def parse(body: bytes) -> list[Offering]:
     background = windows(text)
     promo = promotion(text)
     seen: set[tuple[str, str]] = set()
-    for heading, header, rows in tables(text):
+    for heading, header, rows in chain(tables(text), specialized(text)):
         if heading not in TIERS or header not in (LONG, SIMPLE):
             continue
         for label, *cells in rows:
-            when = tier(TIERS[heading])
+            when = service_tier(TIERS[heading])
             key = re.sub(r" \(<[0-9]+K context length\)$", "", label)
             if (
                 not re.fullmatch(r"[a-z0-9._-]+", key)
@@ -158,5 +155,5 @@ def parse(body: bytes) -> list[Offering]:
 
 
 feed = ProviderFeed(
-    "openai", "OpenAI pricing", URL, parse, pricing_only=True, revision=2
+    "openai", "OpenAI pricing", URL, parse, pricing_only=True, revision=3
 )

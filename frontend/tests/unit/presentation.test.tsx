@@ -8,12 +8,14 @@ import type {
   Change,
   ChangePage,
   Offering,
+  Source,
   Tariff,
 } from "../../src/api/catalog";
 import { CapabilityIcon } from "../../src/catalog/browse/capability-icon";
 import { ProviderIcon } from "../../src/catalog/providers/provider-icon";
 import { Activity, timestamp } from "../../src/catalog/changes/activity";
 import { Changes } from "../../src/catalog/changes/changes";
+import { ListingSource } from "../../src/catalog/details/listing-source";
 import { ModelArticle } from "../../src/catalog/details/model-article";
 import { ModelSupport } from "../../src/catalog/details/model-support";
 import { Specifications } from "../../src/catalog/details/specifications";
@@ -28,11 +30,108 @@ import { PricingConditions } from "../../src/catalog/pricing/conditions";
 import { PriceSources, RateNotes } from "../../src/catalog/pricing/evidence";
 import { RateCell } from "../../src/catalog/pricing/rate-cell";
 import { ModelPricing } from "../../src/catalog/pricing/model-pricing";
+import { PriceAttribution } from "../../src/catalog/pricing/price-attribution";
 import { model, provider, rate } from "./models";
 
 const site = "https://example.org";
 const api = "https://api.example.org";
 const stale = { ...provider, stale: true };
+
+void test("an estimate distinguishes reviewed prices from independently sourced route charges", () => {
+  const item = model({
+    price_source: provider.url,
+    price_review: {
+      reason: "Temporary correction",
+      reviewed: "2027-01-01",
+      expires: "2027-01-10",
+    },
+  });
+  const source = {
+    ...provider,
+    origin: "official",
+    provider: item.provider,
+  } satisfies Source;
+  const route = { ...source, name: "Regional rates", url: site + "/regional" };
+  const credit = (chargeSource: string) =>
+    render(
+      <PriceAttribution
+        model={item}
+        sources={[source, route]}
+        chargeSource={chargeSource}
+      />,
+    );
+  const correction = credit(provider.url);
+  assert.match(correction, /Reviewed price/);
+  assert.doesNotMatch(correction, /Third party|Official|Checked/);
+  assert.match(credit(route.url), /Official.*Regional rates.*Checked/);
+  assert.doesNotMatch(
+    credit(site + "/unknown"),
+    /Third party|Official|Reviewed price|Checked/,
+  );
+});
+
+void test("a listing without publisher metadata links to the host without claiming verification", () => {
+  const url = "https://router.huggingface.co/v1/models";
+  for (const preview of [true, false]) {
+    const html = render(
+      <ListingSource
+        model={model({ source: url })}
+        sources={[provider]}
+        preview={preview}
+      />,
+    );
+    assert.ok(html.includes(`href="${url}"`));
+    assert.match(html, />Model listing on router\.huggingface\.co</);
+    assert.doesNotMatch(html, /Official|Third party|<time|>https:/);
+  }
+});
+
+void test("a missing or invalid listing URL does not create a broken link", () => {
+  for (const source of ["", "https://", "directory"]) {
+    const html = render(
+      <ListingSource model={model({ source })} sources={[]} preview />,
+    );
+    assert.match(html, /Full specs/);
+    assert.match(html, /Unavailable/);
+    assert.doesNotMatch(html, /target="_blank"/);
+  }
+});
+
+void test("show the official price even when a directory supplies the listing", () => {
+  const url = "https://platform.claude.com/docs/en/about-claude/pricing.md";
+  const item = model({
+    provider: "anthropic",
+    upstream_id: "claude-haiku-4-5",
+    prices: { input: "1", output: "5" },
+    price_source: url,
+  });
+  const sources = [
+    { ...provider, name: "Models.dev", origin: "third_party" },
+    {
+      ...stale,
+      name: "Anthropic pricing",
+      checked_at: "2027-01-02T11:31:00Z",
+      url,
+      provider: "anthropic",
+      origin: "official",
+    },
+  ] satisfies Source[];
+  for (const close of [undefined, () => {}]) {
+    const html = render(
+      <ModelArticle
+        model={item}
+        sources={sources}
+        close={close}
+        sidebar={
+          close ? undefined : <Specifications model={item} sources={sources} />
+        }
+      />,
+    );
+    assert.match(html, /Current price source/);
+    assert.match(html, /Official.*Anthropic pricing.*Stale.*11:31 UTC/);
+    assert.match(html, /Listing source.*Third party.*Models.dev/);
+  }
+});
 const peak = {
   utc_days: { in: ["sat", "sun"] },
   any: [
@@ -369,6 +468,29 @@ void test("search allowances stay attached to the corresponding billing period",
   assert.match(markdown, /Shared monthly allowance 1500/);
   assert.match(markdown, /Daily allowance 250/);
   assert.doesNotMatch(markdown, /Effective from|Standard rates before/);
+});
+
+void test("a directory description preserves a provider's exact withdrawal time", () => {
+  const description = "Text and images";
+  const row = model({
+    status: "retired",
+    summary: "The provider disabled this route on Jan 2, 2027 at 16:00 UTC.",
+    notice_source: provider.url,
+    details: {
+      description,
+      input_formats: ["text"],
+      output_formats: ["text"],
+      protocols: { chat: { base_url: site, sdk: {} } },
+      recommended_api: "chat",
+    },
+  });
+  const html = render(
+    <ModelArticle model={row} sources={[provider]} description={description} />,
+  );
+  for (const content of [html, modelText(site, row)]) {
+    assert.match(content, /Text and images/);
+    assert.equal(content.split("16:00 UTC").length, 2);
+  }
 });
 
 void test("render documented tiers, request metadata and per-duration cache fees", () => {
@@ -722,4 +844,38 @@ void test("capabilities without dedicated artwork keep a decorative icon", () =>
   assert.match(markup, /lucide-puzzle/);
   assert.match(markup, /aria-hidden="true"/);
   assert.notEqual(markup, render(<CapabilityIcon name="vision" />));
+});
+
+void test("the first output megapixel and later megapixels have distinct rates everywhere", () => {
+  const row = model({
+    model_type: "image",
+    has_rates: true,
+    tariff: {
+      rates: [
+        rate({
+          modality: "image",
+          direction: "output",
+          unit: "megapixel",
+          price: "0.015",
+          quantity: 1,
+          minimum: "1",
+          additional_unit_price: "0.002",
+        }),
+      ],
+    },
+  });
+  const table = render(<ModelPricing model={row} compact={false} />);
+  assert.match(table, /First output MP/);
+  assert.match(table, /Additional output MP/);
+  assert.match(
+    render(<RateNotes model={row} compact={false} />),
+    /Minimum 1 output megapixel per request/,
+  );
+  const cell = render(<RateCell model={row} direction="output" />);
+  for (const value of [cell, describe(row), modelText(site, row)]) {
+    assert.match(value, /first (?:output )?megapixel/i);
+    assert.match(value, /additional (?:output )?megapixel/i);
+    assert.match(value, /\$0\.015/);
+    assert.match(value, /\$0\.002/);
+  }
 });

@@ -1,6 +1,8 @@
 x-console: &console
   CATALOG_LOG_LEVEL: ${CATALOG_LOG_LEVEL:-INFO}
   CATALOG_LOG_FORMAT: ${CATALOG_LOG_FORMAT:-plain}
+  CATALOG_LOG_FIELDS: ${CATALOG_LOG_FIELDS:-}
+  CATALOG_LOG_OMIT_FIELDS: ${CATALOG_LOG_OMIT_FIELDS:-}
 
 x-database: &database
   <<: *console
@@ -8,6 +10,7 @@ x-database: &database
   PGPASSWORD: ${POSTGRES_PASSWORD:-catalog}
 
 x-services-env: &services-env
+  CATALOG_PRICE_GRACE_HOURS: ${CATALOG_PRICE_GRACE_HOURS:-24}
   <<: *database
   VALKEY_URL: ${VALKEY_URL:-valkey://valkey:6379/0}
   VALKEY_SENTINELS: ${VALKEY_SENTINELS:-}
@@ -53,6 +56,8 @@ services:
       POSTGRES_DB: catalog
       POSTGRES_USER: catalog
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-catalog}
+    ports:
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -119,6 +124,7 @@ services:
       CATALOG_RATE_LIMIT_DOWNLOAD_BURST:
       CATALOG_RATE_LIMIT_GLOBAL_DOWNLOAD_RPM:
       CATALOG_RATE_LIMIT_GLOBAL_DOWNLOAD_BURST:
+      CATALOG_DEV_SITE_PORT: "${CATALOG_DEV_SITE_PORT:-3200}"
       CATALOG_SITE_URL: ${CATALOG_SITE_URL:-}
       CATALOG_API: ${CATALOG_API:-}
       CATALOG_DOCS_URL: ${CATALOG_DOCS_URL:-}
@@ -150,7 +156,7 @@ services:
       CATALOG_SITE_URL: ${CATALOG_SITE_URL:-}
       CATALOG_DOCS_URL: ${CATALOG_DOCS_URL:-}
     ports:
-      - "0.0.0.0:3000:3000"
+      - "0.0.0.0:${CATALOG_DEV_SITE_PORT:-3200}:3000"
     develop:
       watch:
         - action: sync
@@ -182,7 +188,7 @@ services:
       target: development
     init: true
     environment:
-      CATALOG_SITE_URL: ${CATALOG_SITE_URL:-http://localhost:3000}
+      CATALOG_SITE_URL: ${CATALOG_SITE_URL:-http://localhost:${CATALOG_DEV_SITE_PORT:-3200}}
       CATALOG_API: ${CATALOG_API:-http://localhost:8100}
       CATALOG_DOCS_URL: ${CATALOG_DOCS_URL:-http://localhost:3100/models/}
     ports:

@@ -8,7 +8,8 @@ import pytest
 
 from catalog.schemas.catalog import Offering
 from catalog.schemas.pricing import RateOverride
-from catalog.services.change_details import amounts, rate_changes
+from catalog.services.change_details import rate_changes
+from catalog.services.change_rates import amounts
 from catalog.services.history import state
 from catalog.services.merge import enrich
 from catalog.services.pricing_info import describe_prices
@@ -16,7 +17,7 @@ from catalog.sources import openrouter
 from catalog.sources.documents import gemini, mistral
 from catalog.sources.listings import listing
 from catalog.sources.registry import SourceRegistry
-from tests.rate_fixtures import LYRIA_SHARED, VOICE
+from tests.rate_fixtures import GROK, LYRIA_SHARED
 from tests.test_documents import parse
 from tests.test_estimates import quote
 from tests.test_sources import read
@@ -242,7 +243,7 @@ def test_flat_voice_session_covers_both_directions_without_duplicate_audio_charg
 ):
     from catalog.schemas.pricing import Rate
 
-    (grok,) = parse("xai", VOICE)
+    _, _, grok, _ = parse("xai", GROK)
     (translation,) = parse("openai", TRANSLATE)
     for item in (grok, translation):
         old = listing(
@@ -297,7 +298,76 @@ def test_no_directory_charge_leaks_onto_a_routed_listing() -> None:
 def test_no_session_price_inferred_from_unrelated_or_contradictory_voice_tables() -> (
     None
 ):
-    assert not parse("xai", VOICE.replace("Voice Pricing", "Other Pricing"))
+    with pytest.raises(ValueError, match="Incomplete Grok"):
+        parse("xai", GROK.replace("Voice Pricing", "Other Pricing"))
     with pytest.raises(ValueError, match="voice session"):
-        parse("xai", VOICE.replace("4.80", "5.80"))
+        parse("xai", GROK.replace("4.80", "5.80"))
     assert not parse("gemini", LYRIA.split("<table>")[0])
+
+
+OPENAI_TRANSCRIPTION = f"""{TRANSLATE}| gpt-transcribe | Transcription | - | - | - | $0.0045 / minute |
+| gpt-live-transcribe | Live transcription | - | - | - | $0.017 / minute |
+| gpt-realtime-whisper | Live transcription | - | - | - | $0.017 / minute |
+| Whisper | Transcription | - | - | - | $0.006 / minute |
+| another-model | Transcription | - | - | - | $0.50 / minute |
+| gpt-4o-transcribe | Transcription | $6.00 | $2.50 | $10.00 | $0.006 / minute |
+| partial | Transcription | - | $3.00 | - | $0.70 / minute |
+"""
+
+
+def test_openai_counts_only_verified_duration_billing_as_transcription() -> None:
+    from catalog.sources.documents import openai
+
+    models = {x.upstream_id: x for x in parse("openai", OPENAI_TRANSCRIPTION)}
+    assert not {"another-model", "Whisper", "partial"}.intersection(models)
+    for key, total in [
+        ("gpt-transcribe", "0.00675"),
+        ("gpt-live-transcribe", "0.0255"),
+        ("gpt-realtime-whisper", "0.0255"),
+        ("whisper-1", "0.009"),
+    ]:
+        item = describe_prices(models[key])
+        assert item.model_type == "transcription"
+        assert item.pricing_status == "complete" and not item.prices
+        assert "audio" in item.inputs and "text" in item.outputs
+        result = quote(item, audio_input_seconds=90)
+        assert result.total == Decimal(total)
+        assert result.lines[0].source == openai.URL
+        assert quote(item, audio_input_tokens=1000).total is None
+    token = models["gpt-4o-transcribe"]
+    assert quote(token, audio_input_seconds=60).total is None
+    assert quote(token, audio_input_tokens=1000, output_tokens=1000).total == Decimal(
+        "0.016"
+    )
+
+
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        "$0.05 / hour",
+        "-",
+        "$-2 / minute",
+        "USD 0.1",
+    ],
+)
+def test_openai_preserves_a_verified_duration_on_invalid_units_or_amounts(
+    replacement: str,
+) -> None:
+    from catalog.sources.documents import openai
+
+    registry = SourceRegistry(providers=(openai.feed,))
+    good = read(registry, {openai.URL: httpx.Response(200, text=OPENAI_TRANSCRIPTION)})
+    wrong = OPENAI_TRANSCRIPTION.replace("$0.0045 / minute", replacement)
+    stale = read(registry, {openai.URL: httpx.Response(200, text=wrong)})
+    assert stale.sources[0].stale
+    assert stale.sources[0].checked_at == good.sources[0].checked_at
+    assert stale.models == good.models
+
+
+def test_openai_duplicate_duration_and_token_rate_cannot_overwrite_each_other() -> None:
+    for row in (
+        "| gpt-transcribe | Transcription | - | - | - | $0.001 / minute |",
+        "| gpt-transcribe | Transcription | $3 | $4 | $5 | $0.001 / minute |",
+    ):
+        with pytest.raises(ValueError, match="Duplicate OpenAI transcription"):
+            parse("openai", OPENAI_TRANSCRIPTION + row + "\n")

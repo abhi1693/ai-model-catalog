@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from catalog.api import app
 from tests import startup
-from tests.market import market
+from tests.market import MARKET_LISTINGS, market
 from tests.postgres import corrections
 from tests.test_rich import Remote
 
@@ -174,59 +174,107 @@ def test_public_snapshots_and_provider_isolation(
         assert response.status_code == 200
         payload = response.json()
         assert payload["schema_version"] == 1
-        expected = {
-            "openai": ["shared", "example-a", "gpt-6.2-astra"],
-            "cerebras": ["shared"],
-            "openrouter": ["shared"],
-            "deepinfra": [
-                "Bria/remove_background_guided",
-                "sample/variable",
-                "sample/rapid",
-            ],
-            "huggingface": ["sample/rapid"],
-            "vercel": [
-                "sample/voice",
-                "sample/live",
-                "sample/tokens",
-                "sample/video",
-                "sample/render",
-            ],
-            "anthropic": ["claude-haiku-5-5"],
-            "deepseek": ["sample-flash"],
-            "gemini": [
-                "gemini-4-carbon",
-                "gemini-example",
-                "gemini-2.5-flash-lite",
-                "lyria-3-clip-preview",
-                "lyria-3-pro-preview",
-            ],
-            "groq": ["lab/t", "voice"],
-            "mistral": [
-                "current",
-                "current-latest",
-                "mistral-ocr-test",
-                "mistral-medium-3-5",
-                "older-latest",
-                "voxtral-mini-transcribe-3",
-                "voxtral-mini-tts-3",
-                "voxtral-mini-2602",
-                "voxtral-mini-tts-2603",
-            ],
-            "together": ["lab/Case-Sensitive"],
-            "xai": ["grok-voice-3.0"],
+        expected = MARKET_LISTINGS | {
+            ("openai", "shared"),
+            ("cerebras", "shared"),
+            ("openrouter", "shared"),
         }
         assert sorted(
             (m["provider"], m["upstream_id"]) for m in payload["models"]
-        ) == sorted(
-            (provider, key) for provider, keys in expected.items() for key in keys
-        )
+        ) == sorted(expected)
         assert all(not source["stale"] for source in payload["sources"])
-        active = client.get("/v1/browse?status=active&limit=50").json()
-        assert "active" in active["statuses"] and "listed" not in active["statuses"]
-        assert {m["status"] for m in active["models"]} == {"active"}
-        assert {"cerebras", "openrouter", "vercel"} <= {
-            m["provider"] for m in active["models"]
+        origins = {s["name"]: s["origin"] for s in payload["sources"]}
+        assert origins["Models.dev"] == "third_party"
+        assert origins["NanoGPT pricing"] == "official"
+        assert origins["Anthropic notices"] == "official"
+        assert origins["LiteLLM"] == "third_party"
+        official = {
+            (s["provider"], s["url"])
+            for s in payload["sources"]
+            if s["origin"] == "official"
         }
+        for row in payload["models"]:
+            if row["provider"] in {
+                "abliteration-ai",
+                "aimlapi",
+                "amazon-polly",
+                "assemblyai",
+                "assemblyai-llm-gateway",
+                "chutes",
+                "coralbricks",
+                "inferenceapis",
+                "llmgateway-providers",
+                "lyceum",
+                "meta",
+                "minimax",
+                "moonshotai",
+                "morph",
+                "nearai",
+                "neuralwatt",
+                "openinfer",
+                "ovhcloud",
+                "perplexity-agent",
+                "perplexity-orchestrator",
+                "prime",
+                "sambanova",
+                "subq",
+                "voyage",
+                "xiaomi",
+                "zai",
+            }:
+                assert (row["provider"], row["price_source"]) in official
+        flex = next(
+            m
+            for m in payload["models"]
+            if m["provider"] == "neuralwatt" and m["upstream_id"] == "qwen-3.8-27b-flex"
+        )
+        assert flex["listed_prices"]["input"] == "0.2925"
+        reference = client.get(
+            "/v1/search?provider=neuralwatt&q=qwen-3.8-27b-flex"
+        ).json()["results"]
+        assert len(reference) == 1 and reference[0]["pricing_status"] == "variable"
+        assert (
+            reference[0]["input_usd_per_million"] is None
+            and not reference[0]["has_rates"]
+        )
+        reported = client.get("/v1/search?provider=aimlapi&q=hy4.1-flash").json()[
+            "results"
+        ]
+        assert (
+            len(reported) == 1 and reported[0]["variable_reason"] == "provider_reported"
+        )
+        assert (
+            not reported[0]["has_rates"]
+            and reported[0]["input_usd_per_million"] is None
+        )
+        for path in ["/v1/index.json", "/v1/browse"]:
+            sources = client.get(path).json()["sources"]
+            assert {s["name"]: s["origin"] for s in sources} == origins
+        estimate = client.get(
+            "/v1/estimate?provider=nano-gpt&upstream_id=sample/rapid"
+            "&input_tokens=250000&output_tokens=1000"
+        )
+        assert estimate.status_code == 200
+        assert Decimal(estimate.json()["total"]) == Decimal("1.018")
+        checked = {s["url"]: s for s in estimate.json()["sources"]}
+        primary = checked[estimate.json()["lines"][0]["source"]]
+        assert primary["origin"] == "official"
+        assert primary["provider"] == "nano-gpt"
+        assert primary["checked_at"] and not primary["stale"]
+        url = "/v1/browse?status=active&limit=50"
+        active = client.get(url).json()
+        assert "active" in active["statuses"] and "listed" not in active["statuses"]
+        rows = active["models"]
+        for offset in range(50, active["total"], 50):
+            rows.extend(client.get(f"{url}&offset={offset}").json()["models"])
+        assert len(rows) == active["total"]
+        assert {m["status"] for m in rows} == {"active"}
+        assert {"cerebras", "openrouter", "vercel"} <= {m["provider"] for m in rows}
+        assert sorted((m["provider"], m["upstream_id"]) for m in rows) == sorted(
+            (m["provider"], m["upstream_id"])
+            for m in payload["models"]
+            if m["status"] == "active"
+        )
         assert client.get("/v1/browse?status=listed").status_code == 422
         assert client.get("/v1/search?status=listed").status_code == 422
         models = client.get("/v1/providers/cerebras.json").json()["models"]
@@ -234,7 +282,16 @@ def test_public_snapshots_and_provider_isolation(
         assert Decimal(models[0]["prices"]["input"]) == Decimal("0.19")
         assert client.get("/v1/providers/missing.json").status_code == 404
         deprecated = client.get("/v1/deprecations.json").json()["models"]
-        assert {m["provider"] for m in deprecated} == {"openai", "mistral"}
+        assert {m["provider"] for m in deprecated} == {
+            "abliteration-ai",
+            "lyceum",
+            "ovhcloud",
+            "openai",
+            "mistral",
+            "voyage",
+            "perplexity-agent",
+            "perplexity-orchestrator",
+        }
         assert {m["upstream_id"] for m in deprecated if m["provider"] == "mistral"} == {
             "mistral-medium-3-5",
             "older-latest",
@@ -252,6 +309,7 @@ def test_public_snapshots_and_provider_isolation(
         fallback = client.get("/v1/catalog.json").json()
         assert fallback["models"] == payload["models"]
         assert all(source["stale"] for source in fallback["sources"])
+        assert {s["name"]: s["origin"] for s in fallback["sources"]} == origins
         assert [s["checked_at"] for s in fallback["sources"]] == [
             s["checked_at"] for s in payload["sources"]
         ]

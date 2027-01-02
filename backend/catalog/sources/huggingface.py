@@ -54,7 +54,9 @@ def parse(data: ModelList[Model]) -> list[Offering]:
                     source=URL,
                 )
             )
-        if routes:
+        # Keep an explicitly offline listing unpriced. Omitting it would
+        # restore the last live route or let a directory advertise a quote.
+        if item["providers"]:
             arch = item["architecture"]
             result.append(
                 listing(
@@ -64,6 +66,7 @@ def parse(data: ModelList[Model]) -> list[Offering]:
                     item["id"],
                     [],
                     routes=routes,
+                    summary=None if routes else "The router reports no live provider.",
                     inputs=arch["input_modalities"],
                     outputs=arch["output_modalities"],
                 )
@@ -72,6 +75,7 @@ def parse(data: ModelList[Model]) -> list[Offering]:
 
 
 feed = ProviderFeed(
+    revision=2,
     provider="huggingface",
     name="Hugging Face",
     url=URL,

@@ -59,7 +59,7 @@ export function Changes({
     { ...current, compact: true },
     {
       query: {
-        placeholderData: options === selection ? initial : undefined,
+        initialData: options === selection ? initial : undefined,
         retry: false,
         refetchInterval: before || after ? false : 60000,
       },

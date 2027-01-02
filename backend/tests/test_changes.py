@@ -187,6 +187,71 @@ def test_price_source_switches_are_opt_in_and_do_not_move_the_last_price_date(
             assert "after_origin" not in event["details"][0]
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize("routed", [False, True])
+async def test_source_only_updates_for_routes_and_components_keep_the_price_date(
+    routed: bool,
+) -> None:
+    from catalog.schemas.catalog import Route
+    from catalog.schemas.changes import ChangeQuery
+    from catalog.sources import huggingface
+    from catalog.sources.models_dev.endpoints import CATALOG
+
+    row = listing(
+        "huggingface",
+        "Hugging Face",
+        huggingface.URL,
+        "sample",
+        tokens(Decimal(1), Decimal(2)),
+    )
+    assert row.tariff
+    charge = row.tariff.rates[0]
+    if routed:
+        row.routes = [
+            Route(id="west", source=CATALOG, tariff=row.tariff),
+            Route(id="east", source=huggingface.URL, tariff=row.tariff),
+        ]
+        row.tariff = row.prices = row.price_source = None
+    else:
+        charge.source = CATALOG
+    store = History()
+    await store.record(book(row), START)
+    if routed:
+        row.routes[0].source = huggingface.URL
+    else:
+        charge.source = None  # Uses the listing's primary price source.
+    await store.record(book(row), START + timedelta(hours=1))
+    query = ChangeQuery(
+        provider=row.provider, upstream_id=row.upstream_id, kind="price"
+    )
+    assert not (await store.read(query)).items
+    query.include_price_sources = True
+    page = await store.read(query)
+    assert page.last_price_change is None
+    (change,) = page.items
+    assert change.kinds == ["evidence"]
+    (detail,) = change.details
+    assert detail.label == (
+        "west route price source" if routed else "Text input price source"
+    )
+    assert detail.before_origin == "third_party" and detail.after_origin == "official"
+    # Existing databases can contain a source switch recorded as a price edit.
+    execute("UPDATE events SET kinds=ARRAY['price'] WHERE kinds=ARRAY['evidence']")
+    query.limit = 2
+    (archived,) = (await store.read(query)).items
+    assert archived == change
+    query.kind = "evidence"
+    assert (await store.read(query)).items == [change]
+    charge.price = Decimal("1.12")
+    now = START + timedelta(hours=2)
+    await store.record(book(row), now)
+    query.kind = "price"
+    query.include_price_sources = False
+    prices = await store.read(query)
+    assert prices.last_price_change == now
+    assert len(prices.items) == 1 and prices.items[0].kinds == ["price"]
+
+
 def test_route_move_preserves_zero_rates_and_real_changes_in_both_directions() -> None:
     from catalog.schemas.catalog import Route
     from catalog.services.change_details import rate_changes

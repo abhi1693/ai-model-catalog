@@ -18,12 +18,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from ..console import elapsed_ms, log
 from ..database import EVENT_LABEL, Baseline, Event, HistoryRevision, database
-from ..schemas.catalog import Catalog, Offering, modalities
+from ..schemas.catalog import Catalog, Offering, Route, modalities
 from ..schemas.changes import Change, ChangePage, ChangeQuery, ChangeState, Kind
 from ..schemas.pricing import Tariff
 from ..schemas.snapshots import Notice
 from . import change_cache
-from .change_details import comparison_changes, describe, price_source
+from .change_details import comparison_changes, describe, price_sources
 
 EVENT_KINDS = TypeAdapter(list[Kind])
 PRICE_KINDS: frozenset[Kind] = frozenset({"price", "schedule"})
@@ -60,16 +60,26 @@ def observed_state(data: dict[str, object]) -> ChangeState:
 
 def ordered_tariff(table: Tariff | None) -> Tariff | None:
     """Charge keys are unique. Keep the order of overrides and multipliers intact."""
-    if table is None or len(table.rates) == 1:
+    if table is None:
         return table
     rates = sorted(table.rates, key=lambda r: (r.modality, r.direction, r.unit))
+    rates = [r.model_copy(update={"source": None}) if r.source else r for r in rates]
     return table.model_copy(update={"rates": rates})
+
+
+def route_terms(route: Route) -> tuple[dict[str, object], Tariff | None]:
+    terms = route.model_dump(exclude={"source", "tariff"})
+    return terms, ordered_tariff(route.tariff)
 
 
 def price_change(old: ChangeState, new: ChangeState) -> Kind | None:
     if (
         ordered_tariff(old.tariff) != ordered_tariff(new.tariff)
-        or old.routes != new.routes
+        or len(old.routes) != len(new.routes)
+        or any(
+            left != right and route_terms(left) != route_terms(right)
+            for left, right in zip(old.routes, new.routes, strict=True)
+        )
         or (not new.tariff and old.prices != new.prices)
     ):
         return "price"
@@ -124,7 +134,7 @@ def changes(old: ChangeState, new: ChangeState) -> list[Kind]:
         kinds.append("capabilities")
     if (
         old.source != new.source
-        or old.price_source != new.price_source
+        or any(price_sources(old, new))
         or old.notice_source != new.notice_source
         or (old.comparisons != new.comparisons and any(comparison_changes(old, new)))
     ):
@@ -149,17 +159,15 @@ def recorded_change(
             continue
         if kind not in kinds:
             kinds.append(kind)
+    # Older events can record a component or route source change as a rate change.
+    switched = old is not None and any(price_sources(old, new))
+    if switched and "evidence" not in kinds:
+        kinds.append("evidence")
     details = describe(kinds, old, new, sources, event.provider)
     if "evidence" in kinds and not any(d.kind == "evidence" for d in details):
         # Old confirmations share a cursor with real changes from the same refresh.
         kinds.remove("evidence")
-    include_switch = (
-        query.kind == "price"
-        and query.include_price_sources
-        and "evidence" in kinds
-        and old is not None
-        and price_source(old) != price_source(new)
-    )
+    include_switch = query.kind == "price" and query.include_price_sources and switched
     if not kinds or (query.kind and query.kind not in kinds and not include_switch):
         return None
     assert event.id is not None
@@ -386,7 +394,9 @@ class History:
             # The user supplied literal text, including any LIKE metacharacters.
             term = query.q.replace("!", "!!").replace("%", "!%").replace("_", "!_")
             events = events.where(EVENT_LABEL.like(func.lower(f"%{term}%"), escape="!"))
-        if query.kind == "price" and query.include_price_sources:
+        if query.kind == "evidence" or (
+            query.kind == "price" and query.include_price_sources
+        ):
             events = events.where(col(Event.kinds).bool_op("&&")(["price", "evidence"]))
         elif query.kind is not None:
             events = events.where(col(Event.kinds).contains([query.kind]))

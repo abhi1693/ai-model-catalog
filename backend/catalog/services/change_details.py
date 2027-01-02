@@ -235,6 +235,39 @@ def price_source(state: ChangeState) -> str | None:
     return route.source if route else state.price_source
 
 
+def price_sources(
+    before: ChangeState, after: ChangeState
+) -> Iterator[tuple[str, str | None, str | None]]:
+    """Compare only charges present in both observations, including scoped feeds."""
+    left, right = price_source(before), price_source(after)
+    if left != right:
+        yield "Price source", left, right
+    old_routes = {route.id: route for route in before.routes}
+    for route in after.routes:
+        previous = old_routes.get(route.id)
+        if (
+            previous
+            and previous.source != route.source
+            and (previous.source, route.source) != (left, right)
+        ):
+            yield f"{route.id} route price source", previous.source, route.source
+    if not before.tariff or not after.tariff:
+        return
+    prior = {
+        (r.modality, r.direction, r.unit): r.source or left for r in before.tariff.rates
+    }
+    for rate in after.tariff.rates:
+        key = rate.modality, rate.direction, rate.unit
+        previous_url, current_url = prior.get(key), rate.source or right
+        if (
+            key in prior
+            and previous_url != current_url
+            and (previous_url, current_url) != (left, right)
+        ):
+            name = (rate.modality + " " + rate.direction).replace("_", " ").capitalize()
+            yield name + " price source", previous_url, current_url
+
+
 def pricing_move(before: ChangeState, after: ChangeState) -> ChangeDetail | None:
     # Only pair a standalone default with a single route. Existing alternatives
     # and regional SKUs have their own billing scopes even when amounts match.
@@ -448,7 +481,7 @@ def describe(
             )
         elif kind == "evidence":
             for name, left, right in (
-                ("Price source", price_source(before), price_source(after)),
+                *price_sources(before, after),
                 ("Listing source", before.source, after.source),
                 ("Notice source", before.notice_source, after.notice_source),
             ):

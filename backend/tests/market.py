@@ -13,6 +13,7 @@ from catalog.sources import (
     lyceum,
     morph,
     nanogpt,
+    nearai,
     nebius,
     openinfer,
     openrouter_video,
@@ -57,6 +58,7 @@ from tests import (
 from tests.aimlapi import PRICES as AIML
 from tests.azure import page as azure_prices
 from tests.bedrock import pricelist
+from tests.nearai import page as near_page
 from tests.nebius import PRICING as NEBIUS
 from tests.polly import polly_prices
 from tests.references import reference
@@ -94,6 +96,7 @@ _MARKET_IDS = {
         "qwen/qwen3.8-27b-instant",
     ],
     "sambanova": ["GLM-5.3", "gemma-4-31B-it"],
+    "nearai": ["openai/gpt-5.4", "typesafe/jev-1.13"],
     "nebius": [
         "deepseek-ai/DeepSeek-V4.1-Flash-1214",
         "deepseek-ai/DeepSeek-V4.1-Flash-1214-fast",
@@ -276,6 +279,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
     if url in docs:
         return httpx.Response(200, text=docs[url])
     records = {
+        nearai.URL: near_page(),
         azure.URL: azure_prices(),
         polly.URL: polly_prices(),
         ovhcloud.MODELS: ovhcloud_fixtures.MODELS,

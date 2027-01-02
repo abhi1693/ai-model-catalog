@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from ..schemas.catalog import Offering
 from ..schemas.pricing import CacheCost, Rate, RateOverride
+from .aimlapi_schedules import Change, scheduled_change
 from .documents.tables import tier
 from .feeds import ProviderFeed
 from .listings import MILLION, decimal, listing
@@ -57,18 +58,22 @@ def supported(units: list[Object]) -> bool:
     )
 
 
-def token_rates(pricing: Object, embedding: bool) -> list[Rate]:
+def token_rates(
+    pricing: Object, embedding: bool, change: Change | None = None
+) -> list[Rate]:
     units = rows(pricing["units"])
+    if change and (not supported(units) or not supported(change.units)):
+        raise ValueError("Incompatible AI/ML API scheduled units")
     if not supported(units):
         return []
     base = token_amounts(units, embedding)
-    batch = None
-    if "batch" in pricing:
+    if not change and "batch" in pricing:
         spec = record(pricing["batch"])
         other = rows(spec["units"])
         if spec["thresholds"] or not supported(other):
             return []
-        batch = token_amounts(other, embedding)
+        change = Change(tier("batch"), other)
+    override = token_amounts(change.units, embedding) if change else None
     result = []
     for direction in ("input", "output"):
         if direction not in base:
@@ -82,19 +87,19 @@ def token_rates(pricing: Object, embedding: bool) -> list[Rate]:
             cache=CacheCost(read=base["read"]) if incoming and "read" in base else None,
             reasoning=None if incoming else base.get("reasoning"),
         )
-        if batch:
+        if change and override:
             rate.overrides.append(
                 RateOverride(
-                    when=tier("batch"),
-                    price=batch[direction],
+                    when=change.when,
+                    price=override[direction],
                     replace_cache=incoming,
                     cache=(
-                        CacheCost(read=batch["read"])
-                        if incoming and "read" in batch
+                        CacheCost(read=override["read"])
+                        if incoming and "read" in override
                         else None
                     ),
                     replace_reasoning=not incoming,
-                    reasoning=None if incoming else batch.get("reasoning"),
+                    reasoning=None if incoming else override.get("reasoning"),
                 )
             )
         result.append(rate)
@@ -191,9 +196,16 @@ def parse(body: bytes) -> list[Offering]:
             item.variable_reason = "provider_reported"
             item.price_source = URL
             result.append(item)
+        elif not embedding and pricing["kind"] == "variable" and "schedule" in pricing:
+            if change := scheduled_change(pricing):
+                item = model(row, token_rates(pricing, False, change), False)
+                assert item.tariff
+                item.tariff.effective_from = change.start
+                item.tariff.effective_until = change.end
+                result.append(item)
         elif prices := rates(pricing, embedding):
             result.append(model(row, prices, embedding))
     return result
 
 
-feed = ProviderFeed(PROVIDER, "AI ML API prices", URL, parse, revision=2)
+feed = ProviderFeed(PROVIDER, "AI ML API prices", URL, parse, revision=3)

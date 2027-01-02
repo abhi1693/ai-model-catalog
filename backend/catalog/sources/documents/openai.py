@@ -1,7 +1,7 @@
 """OpenAI token tables. The context threshold applies to the entire request."""
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from itertools import chain
 from zoneinfo import ZoneInfo
@@ -12,7 +12,7 @@ from ..feeds import ProviderFeed
 from ..listings import listing
 from .openai_media import media
 from .openai_tables import LONG, specialized
-from .tables import optional, pair, tables, tier, usd, variant
+from .tables import optional, pair, starting_at, tables, tier, usd, variant
 
 URL = "https://developers.openai.com/api/docs/pricing.md"
 SIMPLE = ["Model", "Input", "Output", "Cached input"]
@@ -96,16 +96,9 @@ def promotion(text: str) -> Multiplier | None:
     start = datetime.strptime(match[1], "%B %d, %Y") + timedelta(days=1)
     if f"{start:%B} {start.day}" != match[2]:
         raise ValueError("Non-contiguous Ultrafast promotion")
-    start = start.replace(tzinfo=ZoneInfo("America/Los_Angeles")).astimezone(UTC)
-    date = start.date().isoformat()
-    switch: Condition = {
-        "any": [
-            {"date": {"gt": date}},
-            {"date": {"equals": date}, "utc_hours": {"gte": start.strftime("%H:%M")}},
-        ]
-    }
+    start = start.replace(tzinfo=ZoneInfo("America/Los_Angeles"))
     return Multiplier.text(
-        when={"service_tier": {"equals": "ultrafast"}, **switch},
+        when={"service_tier": {"equals": "ultrafast"}, **starting_at(start)},
         factor=Decimal(match[3]),
     )
 

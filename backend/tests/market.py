@@ -22,6 +22,7 @@ from catalog.sources.documents import (
     together,
     workers_ai,
     xai,
+    zai,
 )
 from catalog.sources.notices import groq as groq_notices, together as together_notices
 from tests import documents, notice_fixtures, rate_fixtures
@@ -48,6 +49,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         mistral_prices.URL: rate_fixtures.PRICES,
         workers_ai.URL: rate_fixtures.WORKERS_ALL,
         xai.URL: rate_fixtures.GROK,
+        zai.URL: rate_fixtures.ZAI,
         groq_notices.URL + ".md": notice_fixtures.GROQ,
         together_notices.URL + ".md": notice_fixtures.TOGETHER,
         # Long prompts lose both cache write durations on the standard tier.

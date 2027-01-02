@@ -31,6 +31,7 @@ from .documents import (
     together,
     workers_ai,
     xai,
+    zai,
 )
 from .feeds import ComparisonFeed, DirectoryLoader, NoticeFeed, ProviderFeed, RateFeed
 from .models_dev import source as models_dev
@@ -151,6 +152,7 @@ DEFAULT_SOURCES = SourceRegistry(
         mistral.feed,
         workers_ai.feed,
         xai.feed,
+        zai.feed,
     ),
     directories=(models_dev.fetch,),
     supplements=(mistral_prices.feed, openrouter_video.feed),

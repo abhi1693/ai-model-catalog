@@ -36,7 +36,7 @@ def richer(direct: Offering, extra: Offering) -> bool:
         or r.overrides
         or r.reasoning is not None
         or r.cache
-        and r.cache.write is not None
+        and (r.cache.write is not None or r.cache.storage is not None)
         for r in direct.tariff.rates
     ):
         return False

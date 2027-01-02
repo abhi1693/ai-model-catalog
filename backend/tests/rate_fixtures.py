@@ -198,3 +198,51 @@ WORKERS_ALL = (
     + TILE_CARDS
     + WORKERS_IMAGES.replace("| @cf/lab/tiles", TILE_PRICES + "| @cf/lab/tiles")
 )
+
+ZAI = r"""
+# Pricing
+
+> All prices are in USD.
+
+### Latest Models
+
+Prices per 1M tokens.
+
+| Model | Input | Cached Input | Cached Input Storage | Output |
+| :- | :- | :- | :- | :- |
+| GLM-5.4 | \$1.4 | \$0.26 | Limited-time Free | \$4.4 |
+
+### Image Generation Models
+
+Prices per image.
+
+| Model | Price |
+| :- | :- |
+| GLM-Image | \$0.015 |
+
+> [accordion] Other Pricing
+>
+> ### Text Models
+>
+> Prices per 1M tokens.
+>
+> | Model | Input | Cached Input | Cached Input Storage | Output |
+> | :- | :- | :- | :- | :- |
+> | GLM-4.7-Flash | Free | Free | Free | Free |
+>
+> ### Vision Models
+>
+> Prices per 1M tokens.
+>
+> | Model | Input | Cached Input | Cached Input Storage | Output |
+> | :- | :- | :- | :- | :- |
+> | GLM-OCR | \$0.03 | \\ | \\ | \$0.03 |
+>
+> ### Image Generation Models
+>
+> Prices per image.
+>
+> | Model | Price |
+> | :- | :- |
+> | CogView-4 | \$0.01 |
+"""

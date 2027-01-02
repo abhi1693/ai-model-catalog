@@ -297,3 +297,40 @@ test("a replaced long-context table does not inherit short-context cache duratio
     pricing.getByRole("row", { name: /Cache write · 12h/ }).getByRole("cell"),
   ).toHaveText(["$2.50", "—"]);
 });
+
+test("route prices include long prompts and independent cache charges in history", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 790 });
+  await page.goto(
+    "/models/assemblyai-llm-gateway/claude-haiku-5-5?panel=routes",
+  );
+  const eu = page.getByRole("group", { name: "eu", exact: true });
+  const global = page.getByRole("group", { name: "global", exact: true });
+  const tokens = global.getByRole("table", { name: "Text rates" });
+  await expect(
+    tokens.getByRole("row", { name: /Standard/ }).getByRole("cell"),
+  ).toHaveText(["$0.10", "$0.50"]);
+  await expect(
+    tokens.getByRole("row", { name: /Context > 100,000/ }).getByRole("cell"),
+  ).toHaveText(["$0.50", "$2.50"]);
+  await expect(
+    eu.getByRole("row", { name: /Context > 100,000/ }).getByRole("cell"),
+  ).toHaveText(["$0.55", "$2.75"]);
+  const show = global.getByRole("button", { name: "Cache rates" });
+  await show.press("Enter");
+  const cache = global.getByRole("table", { name: "Text cache rates" });
+  await expect(
+    cache.getByRole("row", { name: /Standard/ }).getByRole("cell"),
+  ).toHaveText(["$0.01", "$0.125", "$0.20"]);
+  await expect(eu.getByRole("table", { name: "Text rates" })).toBeVisible();
+  await expect(page).toHaveURL(/charges_route_global=cache/);
+  expect(
+    await page.locator("html").evaluate((el) => el.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await page.goBack();
+  await expect(tokens).toBeVisible();
+  await page.goForward();
+  await expect(cache).toBeVisible();
+  await expect(global.getByText("Official")).toBeVisible();
+});

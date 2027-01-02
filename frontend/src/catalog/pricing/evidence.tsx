@@ -19,9 +19,12 @@ import {
   type Offering,
   type PriceEvidence,
   type Rate,
+  type Route,
   type Source,
 } from "../../api/catalog";
 import { Disclosure } from "../../ui/molecules/disclosure";
+import { rateGroups } from "./condition-rows";
+import { RateTable } from "./conditions";
 import { rateFees } from "./rate-fees";
 import { PriceHistory } from "./price-history";
 import { timestamp } from "../changes/activity";
@@ -290,24 +293,45 @@ function priceOptions(params: URLSearchParams) {
   return { panel, position: panel === "history" ? cursor(params) : {} };
 }
 
-function RouteRates({ rates }: { rates?: Rate[] }) {
+function RouteRates({ route }: { route: Route }) {
+  const rates = route.tariff?.rates;
   if (!rates?.length) return <div>No published prices</div>;
+  const flat = rates.filter((rate) => !rate.overrides?.length);
+  const groups = rateGroups(route, "route");
   return (
-    <dl className="route-rates">
-      {rates.flatMap((rate) =>
-        Array.from(rateFees(rate), ([field, amount]) => (
-          <div
-            key={[rate.modality, rate.direction, rate.unit, field].join("/")}
-          >
-            <dt>{rateLabel(rate, field)}</dt>
-            <dd>
-              <strong>{amount}</strong>
-              {field !== "Included" && " per " + rateUnit(rate)}
-            </dd>
-          </div>
-        )),
+    <>
+      {!!flat.length && (
+        <dl className="route-rates">
+          {flat.flatMap((rate) =>
+            Array.from(rateFees(rate), ([field, amount]) => (
+              <div
+                key={[rate.modality, rate.direction, rate.unit, field].join(
+                  "/",
+                )}
+              >
+                <dt>{rateLabel(rate, field)}</dt>
+                <dd>
+                  <strong>{amount}</strong>
+                  {field !== "Included" && " per " + rateUnit(rate)}
+                </dd>
+              </div>
+            )),
+          )}
+        </dl>
       )}
-    </dl>
+      {!!groups.length && (
+        <div className="conditions route-conditions">
+          {groups.map((group, index) => (
+            <RateTable
+              key={group.name + group.unit}
+              group={group}
+              single={false}
+              suffix={"_route_" + route.id + (index ? "_" + (index + 1) : "")}
+            />
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -411,7 +435,7 @@ export function PriceSources({
                       <span>Effective from {r.tariff.effective_from}</span>
                     )}
                   </div>
-                  <RouteRates rates={r.tariff?.rates} />
+                  <RouteRates route={r} />
                   <SourceLink
                     url={r.source}
                     sources={sources}

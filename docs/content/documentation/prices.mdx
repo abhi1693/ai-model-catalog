@@ -101,7 +101,7 @@ When the tariff includes a daily or monthly allowance, open **Cache and usage** 
 
 ### Routes and execution times
 
-Open the **routes** list beside **Estimate cost** to check host or regional rates. In the estimator, select the route you intend to use. In the API, pass its exact `route` ID. A `region` can select a single regional route or adjust a tariff where offered.
+Open the **routes** list beside **Estimate cost** to check host or regional rates. When a route has several prices, check the row for your prompt size, service tier or media settings. Select **Cache rates** to see separate prices by cache duration. In the estimator, select the route you intend to use. In the API, pass its exact `route` ID. A `region` can select a single regional route or adjust a tariff where offered.
 
 If several routes share a region, the estimate lists the matching IDs in `warnings`. Choose one and pass it as `route`. An unknown route, a conflicting region or an ambiguous choice returns no charge lines and a null total.
 

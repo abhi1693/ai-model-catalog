@@ -15,6 +15,10 @@ import {
   weeklySchedule,
 } from "./condition-labels";
 
+type PricingView = Pick<
+  Offering,
+  "tariff" | "prices" | "applied_rules" | "current_rates"
+>;
 type Entry = { rate: Rate; change: RateOverride };
 type Row = {
   title: string;
@@ -103,7 +107,7 @@ function split(entries: Entry[], field: "context" | "date") {
   return { labels, choices: [standard, other], limit };
 }
 
-function table(entries: Entry[], model: Offering) {
+function table(entries: Entry[], model: PricingView) {
   const rates = [...new Set(entries.map((e) => e.rate))];
   const schedule = weeklySchedule(entries[0].change.when);
   const weekly =
@@ -189,7 +193,10 @@ function table(entries: Entry[], model: Offering) {
   };
 }
 
-export function rateGroups(model: Offering) {
+export function rateGroups(
+  model: PricingView,
+  view: "conditions" | "route" = "conditions",
+) {
   const groups = new Map<string, Entry[]>();
   for (const rate of model.tariff?.rates ?? []) {
     const id = rate.modality + "/" + rateUnit(rate);
@@ -212,18 +219,27 @@ export function rateGroups(model: Offering) {
   return [...groups.values()].map((entries) => {
     const { rate } = entries[0];
     const current = model.applied_rules ?? [];
-    const prompts = split(entries, "context");
-    const dated = entries.some(
-      (e) => single(e.change.when, "date") && e.change.price != null,
-    )
-      ? split(
-          [
-            ...baseEntries([...new Set(entries.map((e) => e.rate))]),
-            ...entries,
-          ],
-          "date",
-        )
-      : undefined;
+    // Routes have no separate base table. Show the default beside each
+    // variant, except for meters which require a matching condition.
+    if (view === "route") {
+      const rates = [...new Set(entries.map((entry) => entry.rate))];
+      entries.unshift(...baseEntries(rates.filter((r) => !r.require_match)));
+    }
+    const prompts =
+      view === "conditions" ? split(entries, "context") : undefined;
+    const dated =
+      view === "conditions" &&
+      entries.some(
+        (e) => single(e.change.when, "date") && e.change.price != null,
+      )
+        ? split(
+            [
+              ...baseEntries([...new Set(entries.map((e) => e.rate))]),
+              ...entries,
+            ],
+            "date",
+          )
+        : undefined;
     const bands = prompts ?? dated;
     return {
       name: label(rate.modality),

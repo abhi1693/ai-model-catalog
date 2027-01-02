@@ -9,6 +9,7 @@ from ...schemas.snapshots import Notice
 from ..feeds import ProviderFeed
 from ..listings import listing
 from .perplexity_rates import (
+    LABS,
     NUMBER,
     band,
     expire_promotions,
@@ -23,17 +24,6 @@ from .tables import tables, tier
 WRITE = r"Cache write (\$/1M)"
 BASE = ["Model", r"Input (\$/1M)", r"Output (\$/1M)", r"Cache read (\$/1M)"]
 TAIL = ["Service tiers", "Docs"]
-LABS = {
-    "Anthropic": "anthropic",
-    "OpenAI": "openai",
-    "Google": "google",
-    "xAI": "xai",
-    "Z.AI": "perplexity",
-    "DeepSeek": "perplexity",
-    "Moonshot AI": "perplexity",
-    "NVIDIA": "perplexity",
-    "Perplexity": "perplexity",
-}
 
 
 def page(text: str, path: str) -> str:

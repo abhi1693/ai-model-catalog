@@ -103,3 +103,73 @@ Source: https://docs.perplexity.ai/docs/other
 {READ}
 > | `not/a-real-id` | 1 | 2 | 3 | — | — |
 """
+
+ORCH_HEADER = r"""> | Model | Usage tier | Context window | Max output | Input (\$/1M) | Output (\$/1M) | Cache read (\$/1M) |
+> | - | - | - | - | - | - | - |"""
+
+ORCHESTRATOR = rf"""
+## Available Models
+
+> [tab] Anthropic
+>
+> `anthropic/claude-opus-4-5` and `anthropic/claude-sonnet-4-5` are deprecated. They sunset on January 22, 2027, and are not available from that date.
+>
+{ORCH_HEADER}
+> | `anthropic/claude-haiku-5-5` | Tier 1 | 1,000,000 | 128,000 | 0.10 (≤100k) 0.50 (>100k) | 0.50 (≤100k) 2.50 (>100k) | 0.01 (≤100k) 0.05 (>100k) |
+> | `anthropic/claude-opus-4-5` | Tier 0 | 200,000 | 64,000 | 5.00 | 25.00 | 0.50 |
+> | `anthropic/claude-sonnet-4-5` | Tier 0 | 200,000 | 64,000 | 3.00 | 15.00 | 0.30 |
+
+> [tab] OpenAI
+>
+{ORCH_HEADER}
+> | `openai/gpt-6.3-astra` | Tier 1 | 1,000,000 | 128,000 | 8.00 (≤272k) 16.00 (>272k) | 40.00 (≤272k) 60.00 (>272k) | 0.40 (≤272k) 0.80 (>272k) |
+> | `openai/gpt-6-luna` | Tier 1 | 1,050,000 | 128,000 | 0.10 (≤272k) 0.20 (>272k) | 0.50 (≤272k) 0.75 (>272k) | 0.01 (≤272k) 0.02 (>272k) |
+> | `openai/gpt-5.4-nano` | Tier 1 | 400,000 | 128,000 | 0.20 | 1.25 | 0.02 |
+
+> [tab] Google
+>
+{ORCH_HEADER}
+> | `google/gemini-4-argon` | Tier 1 | 1,048,576 | 64,000 | 4.00 | 20.00 | 0.20 |
+> | `google/gemini-3.8-flash` | Tier 1 | 1,048,576 | 64,000 | 0.75 | 3.75 | 0.075 |
+
+> The `google/gemini-3.8-flash` rates apply through December 31, 2026.
+
+> [tab] DeepSeek
+>
+{ORCH_HEADER}
+> | `perplexity/deepseek-v4.1-flash` | Tier 0 | 262,144 | 65,536 | 0.30 | 1.20 | 0.006 |
+> | `perplexity/deepseek-v4.1-flash-1214` | Tier 0 | 1,048,576 | 393,216 | 0.30 | 1.20 | 0.006 |
+
+> DeepSeek V4.1 Flash 1017 is deprecated. It sunsets on January 15, 2027. If you call `perplexity/deepseek-v4.1-flash`, change to `perplexity/deepseek-v4.1-flash-1214` before then.
+
+> [tab] Amazon
+>
+{ORCH_HEADER}
+> | `amazon/ergo-1.0` | Tier 0 | 1,000,000 | 131,072 | 1.00 | 3.00 | 0.03 |
+
+## Image Models
+
+## Billing
+
+* **Cache writes** with the default lifetime are billed once, at 1.25 times the input rate, on Anthropic models and on `openai/gpt-6.3-astra` and the `openai/gpt-6-*` models. The default lifetime is five minutes on Anthropic models. One-hour cache writes, available on Anthropic models, are billed at 2 times the input rate. On `amazon/ergo-1.0`, cache writes are billed at 1.25 times the input rate.
+* **Reasoning tokens** are billed at the output rate otherwise.
+
+### Service Tiers
+
+OpenAI models accept `service_tier: "fast"` as an alias for `priority`.
+
+| OpenAI model | Response `service_tier` for `fast` or `priority` | Token rates |
+| - | - | - |
+| GPT-6 models: `openai/gpt-6.3-astra` and `openai/gpt-6-*` | `fast` | 2× the listed rates |
+| GPT-5.4 Nano: `openai/gpt-5.4-nano` | `default` | Listed rates |
+| All other OpenAI models | `priority` | 2× the listed rates |
+
+`flex` costs 0.5× the listed token rates on supported OpenAI models. Four OpenAI models reject `flex` with HTTP 400:
+
+* `openai/gpt-6.3-astra`, `openai/gpt-6.2-sol`, and `openai/gpt-6.2-astra`: unavailable.
+* `openai/gpt-5.3-codex`: unavailable.
+
+Google Gemini models accept `flex`, which costs 0.5× the listed token rates.
+
+## Other Models
+"""

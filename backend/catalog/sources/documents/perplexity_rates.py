@@ -10,6 +10,18 @@ from ...schemas.pricing import CacheCost, Rate
 from ...schemas.snapshots import Notice
 from .tables import pair, variant
 
+LABS = {
+    "Anthropic": "anthropic",
+    "OpenAI": "openai",
+    "Google": "google",
+    "xAI": "xai",
+    "Z.AI": "perplexity",
+    "DeepSeek": "perplexity",
+    "Moonshot AI": "perplexity",
+    "NVIDIA": "perplexity",
+    "Perplexity": "perplexity",
+}
+
 NUMBER = r"[0-9]+(?:\.[0-9]+)?"
 MODEL = r"[a-z0-9.-]+/[a-z0-9.-]+"
 DATE = r"[A-Z][a-z]+ \d{1,2}, \d{4}"
@@ -53,17 +65,32 @@ def read_rate(cell: str, incoming: Band) -> Band:
 
 
 def token_rates(
-    incoming: Band, outgoing: Band, read: Band, write: Band, *, reasoning: bool
+    incoming: Band,
+    outgoing: Band,
+    read: Band,
+    write: Band | None,
+    *,
+    reasoning: bool,
+    hour: Band | None = None,
 ) -> list[Rate]:
+    def cache(extended: bool) -> CacheCost:
+        hit = read.extended if extended else read.base
+        if write is None:
+            return CacheCost(read=hit)
+        amount = write.extended if extended else write.base
+        if hour is None:
+            return CacheCost(read=hit, write=amount)
+        return CacheCost(
+            read=hit,
+            write={"5m": amount, "1h": hour.extended if extended else hour.base},
+        )
+
     cutoffs = {
-        b.above for b in (incoming, outgoing, read, write) if b.above is not None
+        b.above
+        for b in (incoming, outgoing, read, write, hour)
+        if b and b.above is not None
     }
-    rates = pair(
-        incoming.base,
-        outgoing.base,
-        CacheCost(read=read.base, write=write.base),
-        reasoning=reasoning,
-    )
+    rates = pair(incoming.base, outgoing.base, cache(False), reasoning=reasoning)
     if cutoffs:
         (threshold,) = cutoffs
         variant(
@@ -71,7 +98,7 @@ def token_rates(
             {"context": {"gt": threshold}},
             incoming.extended,
             outgoing.extended,
-            CacheCost(read=read.extended, write=write.extended),
+            cache(True),
             reasoning=reasoning,
         )
     return rates

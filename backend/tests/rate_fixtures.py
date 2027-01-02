@@ -737,3 +737,20 @@ Model: `muse-video-2.0`.
 | `muse-voice-transcribe-1.0` | None |
 | `sam-3.1` | 3000 |
 """
+
+
+CHUTES = """
+{"object":"list","data":[
+  {"id":"deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE","object":"model",
+   "root":"deepseek-ai/DeepSeek-V4.1-Flash-1214","openrouter":{"slug":"deepseek/flash"},
+   "price":{"input":{"usd":0.65,"tao":0.003},"output":{"usd":3.35},"input_cache_read":{"usd":0.006500000000000006}},
+   "pricing":{"prompt":0.65,"completion":3.35,"input_cache_read":0.006500000000000006},
+   "context_length":131072,"max_model_len":262144,"max_output_length":65536,
+   "input_modalities":["text","image"],"output_modalities":["text"],"discount_to_user":0},
+  {"id":"deepseek-ai/DeepSeek-V4.1-Flash-1214","object":"model",
+   "price":{"input":{"usd":0.2},"output":{"usd":0.8},"input_cache_read":{"usd":0.005}},
+   "pricing":{"prompt":0.2,"completion":0.8,"input_cache_read":0.005},
+   "context_length":262144,"max_output_length":131072,
+   "input_modalities":["text"],"output_modalities":["text"]}
+]}
+"""

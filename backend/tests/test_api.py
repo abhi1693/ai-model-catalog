@@ -198,6 +198,7 @@ def test_public_snapshots_and_provider_isolation(
                 "abliteration-ai",
                 "aimlapi",
                 "amazon-polly",
+                "chutes",
                 "coralbricks",
                 "inferenceapis",
                 "lyceum",

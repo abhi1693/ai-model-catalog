@@ -6,6 +6,7 @@ from catalog.sources import (
     aimlapi,
     azure,
     bedrock,
+    chutes,
     coralbricks,
     deepinfra,
     huggingface,
@@ -69,6 +70,10 @@ from tests.references import reference
 
 # The exact identities the synthetic feeds below must contribute to a refresh.
 _MARKET_IDS = {
+    "chutes": [
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE",
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    ],
     "abliteration-ai": [
         "arlen-1",
         "abliterated-model-large-flash-v2",
@@ -266,6 +271,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         abliteration.URL: rate_fixtures.ABLITERATION,
         openinfer.ENDPOINT: rate_fixtures.OPENINFER,
         ovhcloud.CATALOG: ovhcloud_fixtures.CATALOG,
+        chutes.URL: rate_fixtures.CHUTES,
         coralbricks.URL: rate_fixtures.CORALBRICKS,
         inferenceapis.URL: rate_fixtures.INFERENCE_APIS,
         aimlapi.URL: AIML,

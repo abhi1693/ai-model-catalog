@@ -20,6 +20,7 @@ from catalog.sources.documents import (
     mistral,
     mistral_prices,
     openai,
+    perplexity,
     together,
     voyage,
     workers_ai,
@@ -28,7 +29,7 @@ from catalog.sources.documents import (
     zai,
 )
 from catalog.sources.notices import groq as groq_notices, together as together_notices
-from tests import documents, notice_fixtures, rate_fixtures
+from tests import documents, notice_fixtures, perplexity_fixtures, rate_fixtures
 from tests.bedrock import pricelist
 from tests.references import reference
 
@@ -51,6 +52,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         minimax.URL: rate_fixtures.MINIMAX,
         mistral.URL: notice_fixtures.MISTRAL,
         mistral_prices.URL: rate_fixtures.PRICES,
+        perplexity.feed.url: perplexity_fixtures.AGENT,
         voyage.URL: rate_fixtures.VOYAGE,
         workers_ai.URL: rate_fixtures.WORKERS_ALL,
         xiaomi.URL: rate_fixtures.XIAOMI,

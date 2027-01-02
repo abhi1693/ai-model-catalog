@@ -29,6 +29,7 @@ from .documents import (
     mistral_prices,
     openai as openai_prices,
     together,
+    workers_ai,
     xai,
 )
 from .feeds import ComparisonFeed, DirectoryLoader, NoticeFeed, ProviderFeed, RateFeed
@@ -148,6 +149,7 @@ DEFAULT_SOURCES = SourceRegistry(
         together.feed,
         groq.feed,
         mistral.feed,
+        workers_ai.feed,
         xai.feed,
     ),
     directories=(models_dev.fetch,),

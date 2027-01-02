@@ -214,6 +214,12 @@ def test_public_snapshots_and_provider_isolation(
                 "voxtral-mini-tts-2603",
             ],
             "together": ["lab/Case-Sensitive"],
+            "cloudflare-workers-ai": [
+                "@cf/lab/Pro",
+                "@cf/lab/embed",
+                "@cf/lab/speak",
+                "@cf/lab/hear",
+            ],
             "xai": ["grok-a", "grok-b", "grok-voice-3.0", "grok-voice-transcribe-2.0"],
         }
         assert sorted(

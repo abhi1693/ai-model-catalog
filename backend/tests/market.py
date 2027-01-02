@@ -20,6 +20,7 @@ from catalog.sources.documents import (
     mistral_prices,
     openai,
     together,
+    workers_ai,
     xai,
 )
 from catalog.sources.notices import groq as groq_notices, together as together_notices
@@ -45,6 +46,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         groq.URL: documents.GROQ,
         mistral.URL: notice_fixtures.MISTRAL,
         mistral_prices.URL: rate_fixtures.PRICES,
+        workers_ai.URL: rate_fixtures.WORKERS,
         xai.URL: rate_fixtures.GROK,
         groq_notices.URL + ".md": notice_fixtures.GROQ,
         together_notices.URL + ".md": notice_fixtures.TOGETHER,

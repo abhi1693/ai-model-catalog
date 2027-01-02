@@ -114,3 +114,37 @@ Requests reaching the threshold use higher rates for all tokens in the request.
 
 GROK_STT = "| Speech to Text | $0.10 / hr (REST), $0.20 / hr (Streaming) |\n"
 GROK = GROK_TEXT + VOICE + GROK_STT
+
+
+def worker_card(task: str, key: str, price: str) -> str:
+    return f"""
+---
+
+# Same display name
+
+{task} • Example
+
+Model ID
+
+`{key}` Copy
+
+| Model Info | |
+| --- | --- |
+| Unit Pricing | {price} |
+"""
+
+
+WORKERS = (
+    worker_card(
+        "Text Generation",
+        "@cf/lab/Pro",
+        "$1.40 per M input tokens, $4.40 per M output tokens, $0.26 per M cached input tokens",
+    )
+    + worker_card("Text Embeddings", "@cf/lab/embed", "$0.0666 per M input tokens")
+    + worker_card("Text-to-Speech", "@cf/lab/speak", "$0.015 per 1k characters")
+    + worker_card(
+        "Automatic Speech Recognition",
+        "@cf/lab/hear",
+        "$0.0052 per audio minute, $0.0092 per audio minute (websocket)",
+    )
+)

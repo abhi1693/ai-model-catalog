@@ -27,7 +27,7 @@ async def test_two_cold_publishers_and_overlapping_warm_refreshes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     fixtures = upstreams()
-    expected_listings = 74
+    expected_listings = 78
     barriers: dict[httpx.URL, asyncio.Barrier] = {}
     conditional: set[str] = set()
 

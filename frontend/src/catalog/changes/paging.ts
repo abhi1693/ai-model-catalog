@@ -1,4 +1,8 @@
-import type { ChangePage } from "../../api/catalog";
+import type {
+  ChangePage,
+  GetModelParams,
+  ListChangesParams,
+} from "../../api/catalog";
 import type { Cursor } from "../page-options";
 
 // The API returns "after" pages oldest first. Display both directions
@@ -15,5 +19,20 @@ export function changePages(
     rows,
     newer: before || (after && page?.has_more) ? { after: first } : undefined,
     older: after || (!after && page?.has_more) ? { before: last } : undefined,
+  };
+}
+
+export function priceHistoryParams(
+  { provider, upstream_id }: GetModelParams,
+  position: Cursor,
+): ListChangesParams {
+  return {
+    provider,
+    upstream_id,
+    kind: "price",
+    include_price_sources: true,
+    compact: true,
+    ...position,
+    limit: 5,
   };
 }

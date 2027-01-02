@@ -339,6 +339,7 @@ void test("a limited server render offers a wait instead of a broken model or an
   const { default: nextHeaders } = await import("next/headers.js");
   context.mock.method(nextHeaders, "headers", async () => new Headers());
   const params = Promise.resolve({ provider: "example", id: ["one"] });
+  const props = { params, searchParams: Promise.resolve({ panel: "history" }) };
   context.mock.method(globalThis, "fetch", async () =>
     Response.json({ detail: "Too many requests" } satisfies CatalogError, {
       status: 429,
@@ -346,7 +347,7 @@ void test("a limited server render offers a wait instead of a broken model or an
     }),
   );
   for (const page of [model, provider]) {
-    const meta = await page.generateMetadata({ params });
+    const meta = await page.generateMetadata(props);
     assert.equal(
       meta.alternates?.canonical,
       "http://localhost:3000" +
@@ -354,7 +355,7 @@ void test("a limited server render offers a wait instead of a broken model or an
     );
   }
   for (const content of [
-    await model.default({ params }),
+    await model.default(props),
     await IndexPage({ section: "Models", provider: "example" }),
     await IndexPage({ section: "Models" }),
     await changes.default({ searchParams: Promise.resolve({ q: "test" }) }),

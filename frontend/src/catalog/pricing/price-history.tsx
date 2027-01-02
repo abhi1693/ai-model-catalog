@@ -1,5 +1,5 @@
 import { useExpanded } from "../use-page-options";
-import { useRef } from "react";
+import { type MouseEvent, useRef } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Rss } from "lucide-react";
 import {
   type Change,
@@ -7,12 +7,12 @@ import {
   type ChangePage,
   type ChangeValue,
   getGetChangesRssUrl,
-  type Offering,
+  type GetModelParams,
   useListChanges,
 } from "../../api/catalog";
 import { displayDetails } from "../changes/display-details";
 import { SourceChange } from "../source-origin";
-import { changePages } from "../changes/paging";
+import { changePages, priceHistoryParams } from "../changes/paging";
 import type { Cursor } from "../page-options";
 import { Button } from "../../ui/atoms/button";
 import { CatalogRetry } from "../catalog-retry";
@@ -279,23 +279,17 @@ export function PriceHistory({
 }: {
   cursor: Cursor;
   navigate: (cursor: Cursor) => void;
-  filters: Pick<Offering, "provider" | "upstream_id">;
+  filters: GetModelParams;
   api: string;
 }) {
   const panel = useRef<HTMLElement>(null);
   const { data, isError, error, refetch } = useListChanges(
-    {
-      ...filters,
-      kind: "price",
-      include_price_sources: true,
-      compact: true,
-      ...cursor,
-      limit: 5,
-    },
+    priceHistoryParams(filters, cursor),
     { query: { retry: false } },
   );
   const { rows, newer, older } = changePages(data, cursor);
-  function paginate(next: Cursor) {
+  function paginate(event: MouseEvent, next: Cursor) {
+    event.preventDefault();
     navigate(next);
     panel.current?.focus();
   }
@@ -335,20 +329,31 @@ export function PriceHistory({
         />
       ))}
       {(newer || older) && (
-        <div className="history-pages">
+        <form method="get" className="history-pages">
+          <input type="hidden" name="panel" value="history" />
           {newer && (
-            <Button onClick={() => paginate(newer)}>
+            <Button
+              type="submit"
+              name="after"
+              value={newer.after ?? ""}
+              onClick={(event) => paginate(event, newer)}
+            >
               <ChevronLeft size={15} aria-hidden />
               Newer changes
             </Button>
           )}
           {older && (
-            <Button onClick={() => paginate(older)}>
+            <Button
+              type="submit"
+              name="before"
+              value={older.before ?? ""}
+              onClick={(event) => paginate(event, older)}
+            >
               Older changes
               <ChevronRight size={15} aria-hidden />
             </Button>
           )}
-        </div>
+        </form>
       )}
     </section>
   );

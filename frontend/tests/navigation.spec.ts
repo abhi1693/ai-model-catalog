@@ -1,5 +1,6 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { getGetModelUrl } from "../src/api/catalog";
+import { getGetModelUrl, getListChangesUrl } from "../src/api/catalog";
 import { chooseOption } from "./choices";
 
 test("model pages restore sorting, repeated filters and a full search edit from history", async ({
@@ -144,6 +145,28 @@ test("Changes older, newer and filtered pages survive Back, Forward and reload w
   ).toBeVisible();
 });
 
+test("price history and its cursors work from the initial HTML without scripts", async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false });
+  try {
+    await page.goto("/models/openrouter/test/model-0?panel=history");
+    const history = page.getByRole("region", { name: "Price history" });
+    await expect(history).toContainText("Unpriced");
+    await expect(history.getByText("Price source")).toBeVisible();
+    await history.getByRole("button", { name: "Older changes" }).click();
+    await expect(page).toHaveURL(/before=\d+/);
+    await expect(history.getByText(/Latest change/)).toBeVisible();
+    await expect(history).not.toContainText("Unpriced");
+    await history.getByRole("button", { name: "Newer changes" }).click();
+    await expect(page).toHaveURL(/after=\d+/);
+    await expect(history).toContainText("Unpriced");
+  } finally {
+    await page.close();
+  }
+});
+
 test("model price history supports deep links and restores the previous set of rates", async ({
   page,
 }) => {
@@ -157,10 +180,17 @@ test("model price history supports deep links and restores the previous set of r
   await page.goBack();
   await expect(history).toContainText("Unpriced");
   await page.goForward();
+  await expect(history.getByText(/Latest change/)).toBeVisible();
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === getListChangesUrl())
+      requests.push(request.url());
+  });
   await page.reload();
   await expect(history.getByText(/Latest change/)).toBeVisible();
   await toggle.click();
   await expect(page).not.toHaveURL(/before=|panel=/);
+  expect(requests).toEqual([]);
 });
 
 test("advanced filters, a listing dialog, and a cross-page comparison are restorable", async ({
@@ -438,4 +468,57 @@ test("negative filters from a link can be removed and restored independently", a
   await expect(unpriced).toBeHidden();
   await page.goBack();
   await expect(unpriced).toBeVisible();
+});
+
+async function delayScripts(page: Page) {
+  const scripts = Promise.withResolvers<void>();
+  await page.route(/\/_next\/static\/.*\.js(\?.*)?$/, async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  return scripts.resolve;
+}
+
+test("opening price history before hydration keeps the panel and URL in sync", async ({
+  page,
+}) => {
+  const resume = await delayScripts(page);
+  const toggle = page.getByRole("button", { name: "Price history" });
+  try {
+    await page.goto("/models/openrouter/test/model-0", { waitUntil: "commit" });
+    await toggle.click();
+    await expect(
+      page.getByRole("link", { name: "Model RSS feed" }),
+    ).toBeVisible();
+    await expect(toggle).not.toHaveAttribute("aria-expanded", "false");
+  } finally {
+    resume();
+  }
+  await expect(page).toHaveURL(/panel=history/);
+  const history = page.getByRole("region", { name: "Price history" });
+  await expect(history).toContainText("Unpriced");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+});
+
+test("switching away from a shared history link before hydration keeps the new panel", async ({
+  page,
+}) => {
+  const resume = await delayScripts(page);
+  const sources = page.getByRole("button", { name: /sources$/i });
+  try {
+    await page.goto("/models/cerebras/gpt-oss-120b?panel=history", {
+      waitUntil: "commit",
+    });
+    await sources.click();
+    await expect(
+      page.getByRole("table", { name: "Price comparison" }),
+    ).toBeVisible();
+  } finally {
+    resume();
+  }
+  await expect(page).toHaveURL(/panel=sources/);
+  await expect(sources).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    page.getByRole("region", { name: "Price history" }),
+  ).toBeHidden();
 });

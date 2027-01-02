@@ -153,14 +153,14 @@ export function sourceText(sources: Source[]) {
   ].join("\n");
 }
 
-function rates(price: Prices) {
+function rates(price: Prices, base = "Base") {
   const rows = [price, ...(price.tiers ?? [])];
   const keys = (
     ["input", "output", "cache_read", "cache_write", "reasoning"] as const
   ).filter((k) => rows.some((row) => row[k] != null));
   return rows.map((row) => {
     const tier =
-      "above_tokens" in row ? "Above " + row.above_tokens + " tokens" : "Base";
+      "above_tokens" in row ? "Above " + row.above_tokens + " tokens" : base;
     return (
       "- " +
       tier +
@@ -266,6 +266,7 @@ export function modelText(
   )
     lines.push("- Price unknown");
   if (missing) lines.push("- " + missing);
+  if (m.listed_prices) lines.push(...rates(m.listed_prices, "Listed"));
   if (m.valid_until) lines.push("- Recheck prices by " + m.valid_until);
   const full = heading === "#";
   const details = m.details;

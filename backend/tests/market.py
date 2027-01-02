@@ -18,6 +18,7 @@ from catalog.sources import (
     nanogpt,
     nearai,
     nebius,
+    neuralwatt,
     openinfer,
     openrouter_video,
     ovhcloud,
@@ -98,6 +99,7 @@ _MARKET_IDS = {
         "assemblyai-stt-3-7-realtime",
         "universal-3-6-pro",
     ],
+    "neuralwatt": ["qwen-3.8-27b-flex", "deepseek-v4.1-flash-speed", "bison-1"],
     "subq": ["subq-savant-1.4", "subq-savant-1.5", "subq-snap-1.3"],
     "chutes": [
         "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE",
@@ -309,6 +311,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         lyceum.URL: lyceum_fixtures.PRICES,
         lyceum_notices.URL + ".md": lyceum_fixtures.RETIREMENTS,
         prime.URL: rate_fixtures.PRIME,
+        neuralwatt.URL: rate_fixtures.NEURALWATT,
         subq.URL: rate_fixtures.subq_page(),
         sambanova.URL: rate_fixtures.SAMBANOVA,
         nebius.URL: NEBIUS,

@@ -21,10 +21,10 @@ If the provider already publishes the right price in a machine-readable feed, fi
 
 ## Choose a correction
 
-| Mode           | When it applies                                                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fill_missing` | The exact API listing exists and has neither a token table nor other supplied rates. Once the feed supplies rates, it takes priority again. |
-| `replace`      | The reviewed tariff replaces the complete default table for the review window. Include every applicable charge, override and multiplier.    |
+| Mode           | When it applies                                                                                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fill_missing` | The exact API listing has no supplied rates. Variable billing is already known, so this mode leaves it in place. Once the feed supplies rates, it takes priority again. |
+| `replace`      | The reviewed tariff replaces the complete default table for the review window. Include every applicable charge, override and multiplier.                                |
 
 A correction cannot create a new model or attach an API tariff to a subscription. One model can have at most one active rule at a time.
 

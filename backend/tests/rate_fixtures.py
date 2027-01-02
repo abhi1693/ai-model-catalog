@@ -859,3 +859,30 @@ def subq_page(until: str | None = "2027-01-04T01:00:00Z") -> str:
     </dl></section>
     <section><h2>Subscriptions</h2><dt>Input tokens</dt><dd>Free</dd></section>
     """
+
+
+NEURALWATT = """{
+  "object":"list","scope":"public","data":[
+  {"id":"qwen-3.8-27b-flex","object":"model","owned_by":"neuralwatt","max_model_len":262128,
+   "architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},
+   "metadata":{"display_name":"Qwen 3.8 27B Flex","priority_tier":"flex","deprecated":false,
+     "limits":{"max_context_length":262128,"max_output_tokens":131072},
+     "pricing":{"service_tier":"flex","currency":"USD","pricing_tbd":false,
+        "input_per_million":0.2925,"output_per_million":2.08,"cached_input_per_million":0.1625,
+        "cached_output_per_million":null,"flex_discount_multiplier":0.65}}},
+  {"id":"deepseek-v4.1-flash-speed","object":"model","owned_by":"neuralwatt","max_model_len":1048560,
+   "architecture":{"input_modalities":["text"],"output_modalities":["text"]},
+   "metadata":{"display_name":"DeepSeek V4.1 Flash Speed","priority_tier":"speed","deprecated":false,
+     "limits":{"max_context_length":1048560,"max_output_tokens":393216},
+     "pricing":{"service_tier":"standard","currency":"USD","pricing_tbd":false,
+        "input_per_million":0.15,"output_per_million":0.60,"cached_input_per_million":null,
+        "cached_output_per_million":null,"flex_discount_multiplier":null}}},
+  {"id":"bison-1","object":"model","owned_by":"neuralwatt","max_model_len":65521,
+   "architecture":{"input_modalities":["text","image"],"output_modalities":["decisions"]},
+   "metadata":{"display_name":"Bison 1","priority_tier":"standard","deprecated":false,
+     "limits":{"max_context_length":65521,"max_output_tokens":0},
+     "pricing":{"service_tier":"standard","currency":"USD","pricing_tbd":false,
+        "input_per_million":0.18,"output_per_million":0,"cached_input_per_million":0.018,
+        "cached_output_per_million":null,"flex_discount_multiplier":null}}}
+]}
+"""

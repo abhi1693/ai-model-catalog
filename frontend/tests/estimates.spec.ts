@@ -575,3 +575,47 @@ test("the estimate credits only sources that supplied its charges", async ({
     ).toBe(true);
   }
 });
+
+test("energy billing labels the listed rates and keeps them out of fixed estimates", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  for (const [id, explanation, input] of [
+    [
+      "qwen-3.8-27b-flex",
+      "The listed token prices cap the cost of a request",
+      "$0.2925",
+    ],
+    [
+      "deepseek-v4.1-flash-speed",
+      "Speed lane charges can exceed the listed token prices",
+      "$0.15",
+    ],
+    ["bison-1", "The listed token prices cap the cost of a request", "$0.18"],
+  ]) {
+    const path = "/models/neuralwatt/" + id;
+    await page.goto(path);
+    const table = page.getByRole("table", { name: "Listed token prices" });
+    await expect(table).toContainText(input);
+    await expect(page.getByText(explanation, { exact: false })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Estimate cost" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("group", { name: "Current price source" }),
+    ).toContainText("Official");
+    expect(
+      await page
+        .locator("html")
+        .evaluate((node) => node.scrollWidth <= node.clientWidth),
+    ).toBe(true);
+    const response = await request.get(path + ".md");
+    expect(response.ok()).toBe(true);
+    const markdown = await response.text();
+    expect(markdown).toContain(explanation);
+    expect(markdown).toContain("Listed (USD per 1M tokens)");
+    expect(markdown).toContain(input);
+    expect(markdown).not.toContain("Example cost");
+  }
+});

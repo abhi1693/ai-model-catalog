@@ -127,6 +127,9 @@
   margin-bottom: 9px;
   gap: 6px 12px;
 }
+.listing-summary + .pricing {
+  margin-top: 10px;
+}
 .listing-summary + .preview-price-heading {
   margin-top: 14px;
 }

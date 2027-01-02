@@ -63,6 +63,7 @@ def price_change(old: ChangeState, new: ChangeState) -> Kind | None:
     # This also corrects saved events without modifying historical observations.
     if (
         old.tariff != new.tariff
+        or old.listed_prices != new.listed_prices
         or old.routes != new.routes
         or (not new.tariff and old.prices != new.prices)
     ) and rate_changes(old, new, "price"):

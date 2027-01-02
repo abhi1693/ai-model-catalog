@@ -209,6 +209,7 @@ def test_public_snapshots_and_provider_isolation(
                 "moonshotai",
                 "morph",
                 "nearai",
+                "neuralwatt",
                 "openinfer",
                 "ovhcloud",
                 "perplexity-agent",
@@ -221,6 +222,20 @@ def test_public_snapshots_and_provider_isolation(
                 "zai",
             }:
                 assert (row["provider"], row["price_source"]) in official
+        flex = next(
+            m
+            for m in payload["models"]
+            if m["provider"] == "neuralwatt" and m["upstream_id"] == "qwen-3.8-27b-flex"
+        )
+        assert flex["listed_prices"]["input"] == "0.2925"
+        reference = client.get(
+            "/v1/search?provider=neuralwatt&q=qwen-3.8-27b-flex"
+        ).json()["results"]
+        assert len(reference) == 1 and reference[0]["pricing_status"] == "variable"
+        assert (
+            reference[0]["input_usd_per_million"] is None
+            and not reference[0]["has_rates"]
+        )
         reported = client.get("/v1/search?provider=aimlapi&q=hy4.1-flash").json()[
             "results"
         ]

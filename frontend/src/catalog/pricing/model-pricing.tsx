@@ -15,7 +15,15 @@ import {
 import { label, missingRates, price, rateLabel, rateUnit } from "../format";
 import { contextThreshold } from "../rules";
 
-function TextPricing({ rates, input }: { rates: Prices; input?: Rate }) {
+function TextPricing({
+  rates,
+  input,
+  title = "Pricing",
+}: {
+  rates: Prices;
+  input?: Rate;
+  title?: string;
+}) {
   let writes = timeRates(input?.cache?.write);
   const rows = [rates, ...(rates.tiers ?? [])].map((row) => {
     if ("above_tokens" in row) {
@@ -43,7 +51,7 @@ function TextPricing({ rates, input }: { rates: Prices; input?: Rate }) {
   return (
     <>
       <div className={wide ? "pricing wide-pricing" : "pricing"}>
-        <table aria-label="Pricing">
+        <table aria-label={title}>
           <thead>
             <tr>
               {rows.length > 1 && <th scope="col">Context</th>}
@@ -82,7 +90,7 @@ function TextPricing({ rates, input }: { rates: Prices; input?: Rate }) {
       </div>
       {wide && (
         <div className="pricing narrow-pricing">
-          <table aria-label="Pricing">
+          <table aria-label={title}>
             <thead>
               <tr>
                 <th scope="col">Rate</th>
@@ -307,13 +315,19 @@ export function ModelPricing({
     <>
       {!item.prices && !others.length && item.access !== "oauth_plan" && (
         <>
-          <Section>Pricing</Section>
+          {item.listed_prices ? heading : <Section>Pricing</Section>}
           <p className="listing-summary">
             {item.routes?.length
               ? "Select a route to estimate the price."
               : (missingRates(item) ??
                 "No verified rate is available for this listing.")}
           </p>
+          {item.listed_prices && (
+            <TextPricing
+              rates={item.listed_prices}
+              title="Listed token prices"
+            />
+          )}
         </>
       )}
       {item.prices && (

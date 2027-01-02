@@ -124,6 +124,8 @@ Check `pricing_status` before using a listing for a quote. A model can have `has
 
 For variable prices, `variable_reason` identifies what determines the final charge. With `routing`, check which models served the request. With `provider_reported`, use the amount on the provider’s usage record. Older snapshots may omit this field.
 
+When `listed_prices` appears, the model page shows the provider’s reference amounts in USD per million tokens. With `basis: "energy_cap"`, those amounts cap the metered energy charge. With `basis: "energy_reference"`, the charge can exceed them. These amounts stay out of `prices`, fixed-price filters and estimate totals.
+
 For a chat model, look for `text_input` and `text_output` in `priced_components`. If only image input and web search have prices, both text charges appear in `missing_components`. These lists describe the base offering. An alternative route or price comparison cannot fill a gap.
 
 When `valid_until` is present, recheck the price **at or before** that UTC instant. For example, a quote valid until 01:00 UTC can be reused at 00:59:59 if its inputs still match. At 01:00, request a fresh quote. A source refresh can change a price sooner.

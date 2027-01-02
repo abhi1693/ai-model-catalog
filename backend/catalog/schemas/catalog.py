@@ -8,6 +8,7 @@ from .base import Record, bounds
 from .pricing import (
     BaseRate,
     Condition,
+    ListedPrices,
     PriceEvidence,
     PriceReview,
     Prices,
@@ -156,6 +157,9 @@ class NoticeEvidence(Record):
 
 
 class Offering(NoticeEvidence, PricingInfo):
+    listed_prices: ListedPrices | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     comparison_basis: Rates | None = Field(
         default=None,
         exclude_if=lambda value: value is None,

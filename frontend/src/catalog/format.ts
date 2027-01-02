@@ -73,6 +73,10 @@ export function steppedPrice(rate: BaseRate) {
 }
 
 export function missingRates(model: Offering) {
+  if (model.listed_prices)
+    return model.listed_prices.basis === "energy_cap"
+      ? "Billing depends on measured energy. The listed token prices cap the cost of a request."
+      : "Billing depends on measured energy. Speed lane charges can exceed the listed token prices.";
   if (model.pricing_status === "variable")
     return model.variable_reason === "provider_reported"
       ? "The provider reports the final charge. Listed token prices are estimates."

@@ -15,6 +15,7 @@ from ..schemas.pricing import (
 from .change_rates import (
     Amounts,
     amounts,
+    listed_values,
     money,
     policy_values,
     summary_values,
@@ -201,6 +202,8 @@ def rate_changes(
     before: ChangeState, after: ChangeState, kind: Kind
 ) -> list[ChangeDetail]:
     def prices(state: ChangeState) -> Amounts:
+        if state.listed_prices:
+            return listed_values(state.listed_prices)
         if state.prices and (not state.tariff or kind == "schedule"):
             return summary_values(state.prices)
         return amounts(state.tariff)

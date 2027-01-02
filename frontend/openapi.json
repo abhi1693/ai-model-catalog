@@ -825,6 +825,16 @@
             "title": "Inputs",
             "type": "array"
           },
+          "listed_prices": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListedPrices"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "minLength": 1,
             "title": "Name",
@@ -1573,6 +1583,47 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "ListedPrices": {
+        "additionalProperties": false,
+        "description": "USD per million tokens published for reference. Excluded from fixed estimates.",
+        "properties": {
+          "basis": {
+            "description": "Energy charges are capped at these amounts with energy_cap. They may exceed them with energy_reference.",
+            "enum": [
+              "energy_cap",
+              "energy_reference"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "cache_read": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Read"
+          },
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "output": {
+            "title": "Output",
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "output",
+          "basis"
+        ],
+        "title": "ListedPrices",
+        "type": "object"
+      },
       "Manifest": {
         "additionalProperties": false,
         "properties": {
@@ -2013,6 +2064,16 @@
             },
             "title": "Inputs",
             "type": "array"
+          },
+          "listed_prices": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListedPrices"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "metadata_source": {
             "anyOf": [

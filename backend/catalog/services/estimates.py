@@ -270,6 +270,13 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     rules = tariff.multipliers if tariff else []
     rates = tariff.rates if tariff else []
     if model.pricing_status == "variable":
+        if model.listed_prices:
+            return unavailable(
+                model,
+                instant,
+                sources,
+                "The final charge depends on metered energy. Check the provider's usage record.",
+            )
         if model.variable_reason == "provider_reported":
             return unavailable(
                 model,

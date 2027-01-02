@@ -367,6 +367,28 @@ export interface Details {
   service_tiers?: string[];
 }
 
+/**
+ * Energy charges are capped at these amounts with energy_cap. They may exceed them with energy_reference.
+ */
+export type ListedPricesBasis =
+  (typeof ListedPricesBasis)[keyof typeof ListedPricesBasis];
+
+export const ListedPricesBasis = {
+  energy_cap: "energy_cap",
+  energy_reference: "energy_reference",
+} as const;
+
+/**
+ * USD per million tokens published for reference. Excluded from fixed estimates.
+ */
+export interface ListedPrices {
+  /** Energy charges are capped at these amounts with energy_cap. They may exceed them with energy_reference. */
+  basis: ListedPricesBasis;
+  cache_read?: string | null;
+  input: string;
+  output: string;
+}
+
 export interface PriceReview {
   expires: string;
   /** @minLength 1 */
@@ -482,6 +504,7 @@ export interface Offering {
   input_limit?: number | null;
   /** @items.minLength 1 */
   inputs?: string[];
+  listed_prices?: ListedPrices | null;
   metadata_source?: string | null;
   /**
    * Core charges without a known applicable rate.
@@ -692,6 +715,7 @@ export interface ChangeState {
   input_limit?: number | null;
   /** @items.minLength 1 */
   inputs?: string[];
+  listed_prices?: ListedPrices | null;
   /** @minLength 1 */
   name: string;
   notice_source?: string | null;

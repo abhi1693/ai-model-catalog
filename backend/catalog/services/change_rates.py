@@ -8,6 +8,7 @@ from ..schemas.pricing import (
     CacheRates,
     Condition,
     ContextRate,
+    ListedPrices,
     Multiplier,
     Prices,
     Rate,
@@ -198,6 +199,23 @@ def amounts(table: Tariff | None) -> Amounts:
         factors(adjustments, rule)
     for name, factor in adjustments.items():
         result[name, None] = format(factor.normalize(), "f") + "×"
+    return result
+
+
+def listed_values(prices: ListedPrices) -> Amounts:
+    basis = (
+        "Energy with token cap"
+        if prices.basis == "energy_cap"
+        else "Energy without token cap"
+    )
+    result: Amounts = {("Billing", None): basis}
+    for label, value in (
+        ("Listed input", prices.input),
+        ("Listed output", prices.output),
+        ("Listed cache read", prices.cache_read),
+    ):
+        if value is not None:
+            result[label, "per 1M tokens"] = money(value)
     return result
 
 

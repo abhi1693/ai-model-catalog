@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, Field
 from .base import Record, bounds
 from .catalog import IconKey, Route, SourceOrigin, Status
 from .discovery import PageSize
-from .pricing import ComparisonField, PriceEvidence, Prices, Tariff
+from .pricing import ComparisonField, ListedPrices, PriceEvidence, Prices, Tariff
 
 Kind = Literal[
     "listed", "price", "schedule", "limits", "lifecycle", "capabilities", "evidence"
@@ -57,6 +57,9 @@ class ComparisonSummary(Record):
 
 
 class ChangeState(Record):
+    listed_prices: ListedPrices | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     name: str
     status: Status
     retirement: date | None = None

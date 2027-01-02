@@ -79,6 +79,17 @@ class PriceEvidence(Record):
     differences: list[ComparisonField]
 
 
+class ListedPrices(Record):
+    """USD per million tokens published for reference. Excluded from fixed estimates."""
+
+    input: Amount
+    output: Amount
+    cache_read: Amount | None = None
+    basis: Literal["energy_cap", "energy_reference"] = Field(
+        description="Energy charges are capped at these amounts with energy_cap. They may exceed them with energy_reference."
+    )
+
+
 class ContextRate(Rates):
     above_tokens: PositiveInt
 

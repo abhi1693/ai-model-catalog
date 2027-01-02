@@ -1,6 +1,7 @@
 """Combine only exact provider and upstream IDs. Never join on display names."""
 
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from ..schemas.catalog import Catalog, Offering, ReplacementInfo, Route, Source
 from ..schemas.pricing import Multiplier, Rate, Tariff
@@ -282,6 +283,21 @@ def assemble(
     return catalog
 
 
+def withdraw(model: Offering, instant: datetime) -> None:
+    """Prevent an old directory price from reviving a closed provider route."""
+    end = instant.astimezone(UTC)
+    model.summary = (
+        f"The provider disabled this route on {end:%b} {end.day}, "
+        f"{end:%Y at %H:%M} UTC."
+    )
+    model.prices = None
+    model.price_source = None
+    model.tariff = None
+    model.routes = []
+    model.has_rates = False
+    model.comparisons = []
+
+
 def apply_notices(
     catalog: Catalog, announcements: dict[str, tuple[Source, dict[str, Notice]]]
 ) -> None:
@@ -302,6 +318,8 @@ def apply_notices(
                     sources=[source],
                 )
                 continue
+            if notice.withdrawn_at:
+                withdraw(model, notice.withdrawn_at)
             model.retirement = notice.retirement
             model.replacements = notice.replacements
             model.notice_source = source.url

@@ -270,7 +270,12 @@ export function modelText(
   if (m.valid_until) lines.push("- Recheck prices by " + m.valid_until);
   const full = heading === "#";
   const details = m.details;
-  if (full && m.summary && !details?.description)
+  if (
+    full &&
+    m.summary &&
+    (!details?.description ||
+      (m.status === "retired" && m.summary !== details.description))
+  )
     lines.push("- " + inline(m.summary));
   if (m.price_source) lines.push("- [Pricing source](" + m.price_source + ")");
   if (m.applied_rules?.length)

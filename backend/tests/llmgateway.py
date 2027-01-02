@@ -3,7 +3,7 @@
 import json
 from collections.abc import Mapping
 
-URL = "https://api.llmgateway.io/v1/models?mapped=true"
+URL = "https://api.llmgateway.io/v1/models?mapped=true&include_deactivated=true"
 PROVIDER = "llmgateway-providers"
 
 type Row = dict[str, object]

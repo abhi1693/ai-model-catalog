@@ -185,7 +185,7 @@ def test_ocr_pages_and_image_tokens_never_use_text_completion_prices() -> None:
                 image_output="30e-6",
                 input_cache_read="1.25e-6",
                 image_input_cache_read="2e-6",
-                features={"deactivated_at": "2027-02-10T00:00:00.000Z"},
+                features={"deactivated_at": "2099-02-10T00:00:00.000Z"},
             ),
         ),
     )
@@ -204,10 +204,10 @@ def test_ocr_pages_and_image_tokens_never_use_text_completion_prices() -> None:
         image_output_tokens=1000,
         cache_read_tokens=1000,
         image_cached_tokens=1000,
-        at="2027-02-09T23:59:59Z",
+        at="2099-02-09T23:59:59Z",
     ).total == Decimal("0.04625")
     assert quote(image, images=1, at="2027-01-02T00:00Z").total is None
-    assert quote(image, image_output_tokens=1, at="2027-02-10T00:00Z").total is None
+    assert quote(image, image_output_tokens=1, at="2099-02-10T00:00Z").total is None
 
 
 @pytest.mark.parametrize(

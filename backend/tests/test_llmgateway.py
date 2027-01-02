@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from catalog.services.schedule import schedule
+from catalog.sources import llmgateway
 from catalog.sources.registry import DEFAULT_SOURCES, SourceRegistry, source_origin
 from tests.llmgateway import (
     BASE,
@@ -161,7 +162,9 @@ def test_gateway_deactivation_stops_current_and_requested_rates_at_the_exact_min
     day = "2027-01-04T00:00:00.000Z"
     active = mapped("a/x", base=OFF, peak=WINDOWS, features={"deactivated_at": hour})
     stopped = mapped("b/x", base=BASE, features={"deactivated_at": day})
-    rows = parse(PROVIDER, page(active, stopped))
+    rows = llmgateway.parse(
+        page(active, stopped).encode(), at=datetime.fromisoformat("2027-01-03T12:00Z")
+    )
     before = "2027-01-04T02:59Z"
     earlier, until = schedule(rows, datetime.fromisoformat(before))
     assert until == datetime.fromisoformat(hour)
@@ -341,6 +344,7 @@ def test_gateway_daily_window_runs_until_midnight_without_excluded_days() -> Non
 @pytest.mark.parametrize(
     "entry",
     [
+        dict(GPT, free=True),
         mapped("a/b", outputs=()),
         mapped("a/b", request="1"),
         mapped("a/b", input_audio_cache_read="1", base=BASE),
@@ -404,3 +408,90 @@ def test_unlisted_tier_cache_columns_use_the_same_mappings_base_rates() -> None:
     assert quote(row, input_tokens=1000, cache_read_tokens=1000).total == Decimal(
         "0.00325"
     )
+
+
+def test_gateway_archive_blocks_stale_directory_prices_until_reopened() -> None:
+    from catalog.schemas.catalog import Catalog
+    from catalog.sources.listings import listing, tokens
+
+    async def directory(
+        _client: httpx.AsyncClient, _providers: frozenset[str]
+    ) -> Catalog:
+        rates = tokens(Decimal(1), Decimal(3))
+        return Catalog(
+            sources=[],
+            models=[
+                listing(PROVIDER, "Gateway", "https://directory.example", key, rates)
+                for key in ("tencent/step-5-preview", "other/step-5-preview")
+            ],
+        )
+
+    feed = next(f for f in DEFAULT_SOURCES.providers if f.provider == PROVIDER)
+    assert "include_deactivated=true" in feed.url
+    registry = SourceRegistry(providers=(feed,), directories=(directory,))
+    stop = "2024-01-02T16:00:00.000Z"
+    inactive = mapped(
+        "tencent/step-5-preview", base=BASE, features={"deactivated_at": stop}
+    )
+    other = mapped(
+        "past/only",
+        outputs=("video",),
+        features={"deactivated_at": "2024-01-01T00:00:00Z"},
+    )
+
+    def sync(*items: Row) -> Catalog:
+        return read(
+            registry, {feed.url: httpx.Response(200, text=page(WHISPER, *items))}
+        )
+
+    catalog = sync(inactive, other)
+    rows = {m.upstream_id: m for m in catalog.models}
+    assert set(rows) == {
+        "groq/whisper",
+        "tencent/step-5-preview",
+        "other/step-5-preview",
+    }
+    closed = rows["tencent/step-5-preview"]
+    assert closed.status == "retired" and closed.notice_source == feed.url
+    assert closed.summary and "16:00 UTC" in closed.summary
+    assert (
+        not closed.has_rates
+        and not closed.tariff
+        and not closed.prices
+        and not closed.price_source
+    )
+    assert quote(closed, input_tokens=1000).total is None
+    assert quote(rows["other/step-5-preview"], input_tokens=1000).total == Decimal(
+        "0.001"
+    )
+    notice = catalog.removed_notices[PROVIDER, "past/only"]
+    assert notice.status == "retired" and str(notice.retirement) == "2024-01-01"
+    retained = next(m for m in sync().models if m.upstream_id == closed.upstream_id)
+    assert (
+        retained.status == "retired"
+        and retained.notice_retained
+        and not retained.has_rates
+    )
+    reopened = next(
+        m
+        for m in sync(mapped(closed.upstream_id, base=BASE)).models
+        if m.upstream_id == closed.upstream_id
+    )
+    assert (
+        reopened.status == "active"
+        and not reopened.notice_retained
+        and reopened.price_source == feed.url
+    )
+
+
+def test_archived_gateway_mappings_must_agree_on_identity_and_cutoff() -> None:
+    old = mapped(
+        "a/closed", base=BASE, features={"deactivated_at": "2024-01-02T16:00:00Z"}
+    )
+    for invalid in (
+        dict(old, id="b/closed"),
+        dict(old, deactivated_at="2024-01-03T16:00:00Z"),
+        dict(old, deactivated_at="2024-01-02T16:00:00"),
+    ):
+        with pytest.raises(ValueError):
+            parse(PROVIDER, page(WHISPER, invalid))

@@ -41,6 +41,10 @@ export function ModelArticle({
   const limits = !!(m.context || m.output_limit);
   const media = !!(m.inputs?.length || m.outputs?.length);
   const sameId = sameModelId(m);
+  const retirementSummary =
+    !close && description && description !== m.summary && m.status === "retired"
+      ? m.summary
+      : null;
   return (
     <article>
       <div className="detail-head" role="group" aria-label="Model identity">
@@ -69,6 +73,9 @@ export function ModelArticle({
       {m.retirement || m.replacements?.length || m.notice_source ? (
         <div className="retirement">
           <div>
+            {!m.retirement && retirementSummary && (
+              <strong>{retirementSummary}</strong>
+            )}
             {m.retirement && (
               <strong>
                 {m.status === "retired" ? "Retired" : "Retirement"} ·{" "}

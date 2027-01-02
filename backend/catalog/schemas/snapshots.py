@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from .base import Record
 from .catalog import Offering
@@ -11,6 +11,11 @@ from .pricing import Rates, Tariff
 
 
 class Notice(Record):
+    # A confirmed withdrawal closes this exact route even if a directory
+    # continues to list it. This is distinct from a future retirement date.
+    withdrawn_at: AwareDatetime | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     status: Literal["deprecated", "retired"] = "deprecated"
     retirement: date | None = None
     replacements: list[str] = Field(default_factory=list)

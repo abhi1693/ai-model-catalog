@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from ..schemas.catalog import Offering
 from ..schemas.pricing import CacheCost, Condition, Rate, RateOverride
+from ..schemas.snapshots import Notice
 from .documents.tables import starting_at
 from .feeds import ProviderFeed
 from .listings import MILLION, decimal, listing
@@ -12,7 +13,7 @@ from .llmgateway_media import COLUMNS as MEDIA_COLUMNS, media_kind, media_rates
 from .llmgateway_rates import TOKEN_KEYS, service_tiers, token, token_rates
 from .references import Object, document, record, rows, text
 
-URL = "https://api.llmgateway.io/v1/models?mapped=true"
+URL = "https://api.llmgateway.io/v1/models?mapped=true&include_deactivated=true"
 PROVIDER = "llmgateway-providers"
 DYNAMIC = {"llmgateway/auto", "llmgateway/smart", "llmgateway/custom"}
 KINDS = {
@@ -46,13 +47,10 @@ CHARGES = TOKEN_KEYS | {
 }
 
 
-def pinned(row: Object, key: str, columns: set[str]) -> tuple[Object, Object]:
+def pinned(row: Object, columns: set[str]) -> tuple[Object, Object]:
     (mapping,) = rows(row["providers"])
     price = record(mapping["pricing"])
-    if (
-        not key.startswith(text(mapping["providerId"]) + "/")
-        or row["free"] is not False
-    ):
+    if row["free"] is not False:
         raise ValueError("Invalid gateway provider mapping")
     if record(row["pricing"]) != {**price, "internal_reasoning": "0"}:
         raise ValueError("Gateway prices disagree with the pinned mapping")
@@ -258,9 +256,7 @@ def model(row: Object, key: str) -> Offering | None:
     kind = media or operation(outputs, key, advertised)
     if not kind:
         return None
-    mapping, price = pinned(
-        row, key, BASE_COLUMNS | MEDIA_COLUMNS if media else CHARGES
-    )
+    mapping, price = pinned(row, BASE_COLUMNS | MEDIA_COLUMNS if media else CHARGES)
     reasoning = mapping["reasoning"]
     if not isinstance(reasoning, bool):
         raise TypeError("Invalid gateway reasoning flag")
@@ -297,11 +293,49 @@ def model(row: Object, key: str) -> Offering | None:
     return item
 
 
-def parse(body: bytes) -> list[Offering]:
+def entries(body: bytes) -> list[Object]:
     payload = document(body)
     if payload.keys() != {"data"}:
         raise ValueError("Incomplete gateway model list")
-    data = rows(payload["data"])
+    return rows(payload["data"])
+
+
+def deactivation(row: Object, key: str) -> datetime | None:
+    if key in DYNAMIC:
+        return None
+    (mapping,) = rows(row["providers"])
+    value = mapping.get("deactivated_at")
+    if row.get("deactivated_at", value) != value or not key.startswith(
+        text(mapping["providerId"]) + "/"
+    ):
+        raise ValueError("Mismatched gateway deactivation")
+    if value is None:
+        return None
+    instant = datetime.fromisoformat(text(value))
+    starting_at(instant)
+    return instant.astimezone(UTC)
+
+
+def notices(body: bytes, models: list[Offering]) -> dict[str, Notice | None]:
+    result: dict[str, Notice | None] = {}
+    active = {m.upstream_id for m in models}
+    now = datetime.now(UTC)
+    for row in entries(body):
+        key = text(row["id"])
+        end = deactivation(row, key)
+        if end is None or end > now or key in active:
+            result[key] = None
+            continue
+        # The public retirement date means midnight UTC. Keep a non-midnight
+        # withdrawal precise instead of reporting an earlier cutoff.
+        day = end.date() if not end.hour and not end.minute else None
+        result[key] = Notice(status="retired", retirement=day, withdrawn_at=end)
+    return result
+
+
+def parse(body: bytes, *, at: datetime | None = None) -> list[Offering]:
+    now = at or datetime.now(UTC)
+    data = entries(body)
     result = []
     seen = set()
     for row in data:
@@ -309,6 +343,11 @@ def parse(body: bytes) -> list[Offering]:
         if key in seen:
             raise ValueError("Duplicate gateway model ID")
         seen.add(key)
+        end = deactivation(row, key)
+        if end is not None and end <= now:
+            # Archived mappings can have obsolete pricing formats. They are
+            # lifecycle evidence only and must never create live listings.
+            continue
         if item := model(row, key):
             result.append(item)
     if not result:
@@ -322,5 +361,6 @@ feed = ProviderFeed(
     URL,
     parse,
     allow_directory_prices=False,
-    revision=2,
+    notices=notices,
+    revision=3,
 )

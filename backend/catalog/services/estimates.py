@@ -217,7 +217,7 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
         reason = (
             f"No estimate is available from the retirement date, {retirement} at 00:00 UTC."
             if retirement
-            else "This offering is retired. Its retirement date is unknown."
+            else "This offering is retired."
         )
         return unavailable(model, instant, sources, reason)
     attrs = attributes(work, instant)

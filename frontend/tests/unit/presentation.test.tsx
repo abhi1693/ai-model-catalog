@@ -470,6 +470,29 @@ void test("search allowances stay attached to the corresponding billing period",
   assert.doesNotMatch(markdown, /Effective from|Standard rates before/);
 });
 
+void test("a directory description preserves a provider's exact withdrawal time", () => {
+  const description = "Text and images";
+  const row = model({
+    status: "retired",
+    summary: "The provider disabled this route on Jan 2, 2027 at 16:00 UTC.",
+    notice_source: provider.url,
+    details: {
+      description,
+      input_formats: ["text"],
+      output_formats: ["text"],
+      protocols: { chat: { base_url: site, sdk: {} } },
+      recommended_api: "chat",
+    },
+  });
+  const html = render(
+    <ModelArticle model={row} sources={[provider]} description={description} />,
+  );
+  for (const content of [html, modelText(site, row)]) {
+    assert.match(content, /Text and images/);
+    assert.equal(content.split("16:00 UTC").length, 2);
+  }
+});
+
 void test("render documented tiers, request metadata and per-duration cache fees", () => {
   const row = model({
     details: {

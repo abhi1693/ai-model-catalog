@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, Field
 
 from .base import Record, bounds
-from .catalog import IconKey, Route, Status
+from .catalog import IconKey, Route, SourceOrigin, Status
 from .discovery import PageSize
 from .pricing import ComparisonField, PriceEvidence, Prices, Tariff
 
@@ -31,6 +31,10 @@ class ChangeFilters(Record):
 
 
 class ChangeQuery(ChangeFilters):
+    include_price_sources: bool = Field(
+        default=False,
+        description="With kind=price, also return switches of the selected price source. These retain their evidence kind and do not advance last_price_change.",
+    )
     compact: bool = Field(
         default=False,
         description="Omit full before and after records while retaining field changes.",
@@ -76,6 +80,16 @@ class ChangeValue(Record):
     label: str
     before: str | None = None
     after: str | None = None
+    before_origin: SourceOrigin | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Publisher of the previous source when identified for this provider.",
+    )
+    after_origin: SourceOrigin | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Publisher of the new source when identified for this provider.",
+    )
     unit: str | None = None
 
 

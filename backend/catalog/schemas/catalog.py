@@ -18,6 +18,7 @@ from .pricing import (
 )
 
 Access = Literal["api", "oauth_plan"]
+SourceOrigin = Literal["official", "third_party"]
 Status = Literal["active", "preview", "deprecated", "retired", "missing"]
 
 
@@ -217,6 +218,16 @@ class Offering(NoticeEvidence, PricingInfo):
 
 
 class Source(Record):
+    origin: SourceOrigin | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Publisher of this feed. Official means the named provider's own feed. Omitted for unclassified URLs. Check stale and checked_at separately.",
+    )
+    provider: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Provider ID for which this feed is official, including a gateway's own routes.",
+    )
     published_on: date | None = Field(
         default=None,
         exclude_if=lambda value: value is None,

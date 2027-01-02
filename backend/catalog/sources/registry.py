@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from urllib.parse import urlsplit
 
+from ..schemas.catalog import Source, SourceOrigin
 from . import (
     bedrock,
     cerebras,
@@ -32,6 +33,7 @@ from .documents import (
 )
 from .feeds import ComparisonFeed, DirectoryLoader, NoticeFeed, ProviderFeed, RateFeed
 from .models_dev import source as models_dev
+from .models_dev.endpoints import CATALOG, LABS, STABLE
 from .notices import (
     anthropic,
     gemini,
@@ -61,14 +63,17 @@ class SourceRegistry:
         )
 
     @property
-    def owners(self) -> frozenset[str]:
-        feeds: tuple[ProviderFeed | NoticeFeed | RateFeed, ...] = (
+    def official_feeds(self) -> tuple[ProviderFeed | NoticeFeed | RateFeed, ...]:
+        return (
             *self.providers,
             *self.notices,
             *self.regions,
             *self.supplements,
         )
-        return frozenset(f.provider for f in feeds)
+
+    @property
+    def owners(self) -> frozenset[str]:
+        return frozenset(f.provider for f in self.official_feeds)
 
     def selected(self, scope: Selection) -> "SourceRegistry":
         owners = scope.owners
@@ -99,11 +104,8 @@ class SourceRegistry:
             raise ValueError("A provider can have one direct feed and one notice feed")
         names: set[str] = set()
         feeds: tuple[ProviderFeed | NoticeFeed | ComparisonFeed | RateFeed, ...] = (
-            *self.providers,
-            *self.notices,
+            *self.official_feeds,
             *self.comparisons,
-            *self.supplements,
-            *self.regions,
         )
         for feed in feeds:
             if not isinstance(feed, ComparisonFeed) and not re.fullmatch(
@@ -169,3 +171,32 @@ HISTORY_NORMALIZERS = {
     for feed in DEFAULT_SOURCES.providers
     if feed.normalize_history is not None
 }
+
+OFFICIAL_PROVIDERS = {
+    feed.url: feed.provider for feed in DEFAULT_SOURCES.official_feeds
+}
+THIRD_PARTY = frozenset(
+    (CATALOG, STABLE, LABS, *(feed.url for feed in DEFAULT_SOURCES.comparisons))
+)
+
+
+def source_origin(url: str | None, provider: str | None) -> SourceOrigin | None:
+    """Match the entire registered URL before shortening it for display."""
+    if url in THIRD_PARTY:
+        return "third_party"
+    if url and provider and OFFICIAL_PROVIDERS.get(url) == provider:
+        return "official"
+    return None
+
+
+def public_sources(sources: list[Source]) -> list[Source]:
+    """Expose provenance on reads without changing receipts or stored snapshots."""
+    result = []
+    for source in sources:
+        owner = OFFICIAL_PROVIDERS.get(source.url)
+        result.append(
+            source.model_copy(
+                update={"provider": owner, "origin": source_origin(source.url, owner)}
+            )
+        )
+    return result

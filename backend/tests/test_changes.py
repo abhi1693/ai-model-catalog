@@ -107,6 +107,9 @@ def test_history_follows_prices_from_the_directory_to_a_live_route(
         assert source["label"] == "Price source"
         assert source["before"] == "models.dev"
         assert source["after"] == listing_source["after"] == "router.huggingface.co"
+        for detail in [source, listing_source]:
+            assert detail["before_origin"] == "third_party"
+            assert detail["after_origin"] == "official"
         feed = client.get("/v1/changes.rss", params=params)
         summary = ElementTree.fromstring(feed.content).findtext(
             ".//item/description", ""
@@ -114,6 +117,74 @@ def test_history_follows_prices_from_the_directory_to_a_live_route(
         assert "Pricing moved to cohere route" in summary
         assert "Rates unchanged" in summary and "$0.15 per 1M tokens" in summary
         assert "Removed" not in summary and "Unpriced" not in summary
+        assert "models.dev (third party) → router.huggingface.co (official)" in summary
+        route.source = original.source
+        assert route.tariff is not None
+        route.tariff.rates[0].price = Decimal("0.20")
+        client.portal.call(record, book(routed), START + timedelta(hours=2))
+        updates = client.get("/v1/changes", params=params).json()["items"]
+        rate, evidence = updates[0]["details"][0]["route_changes"]
+        assert rate["after"] == "$0.20" and "after_origin" not in rate
+        assert evidence["label"] == "Source"
+        assert evidence["before_origin"] == "official"
+        assert evidence["after_origin"] == "third_party"
+
+
+def test_price_source_switches_are_opt_in_and_do_not_move_the_last_price_date(
+    remote: Remote,
+) -> None:
+    from catalog.sources import nanogpt, openrouter
+    from catalog.sources.models_dev.endpoints import CATALOG
+
+    model = listing(
+        "nano-gpt", "NanoGPT", CATALOG, "a/B", tokens(Decimal("0.1"), Decimal("0.5"))
+    )
+    params = {"provider": "nano-gpt", "upstream_id": "a/B", "kind": "price"}
+    with TestClient(api.app, base_url="http://localhost:8100") as client:
+        startup.publish(client)
+        assert client.portal
+        record = History().record
+        client.portal.call(record, book(model), START)
+        model.price_source = nanogpt.URL
+        client.portal.call(record, book(model), START + timedelta(hours=1))
+        # A listing-only change must not displace a price source update.
+        model.source = nanogpt.URL
+        client.portal.call(record, book(model), START + timedelta(hours=2))
+        model.price_source = CATALOG
+        client.portal.call(record, book(model), START + timedelta(hours=3))
+        path = "/v1/changes"
+        assert not client.get(path, params=params).json()["items"]
+        options: dict[str, str | int | bool] = {
+            **params,
+            "compact": True,
+            "include_price_sources": True,
+            "limit": 1,
+        }
+        page = client.get(path, params=options).json()
+        assert page["last_price_change"] is None and page["has_more"]
+        (latest,) = page["items"]
+        assert latest["kinds"] == ["evidence"] and "before" not in latest
+        (change,) = latest["details"]
+        assert change["before_origin"] == "official"
+        assert change["after_origin"] == "third_party"
+        older = client.get(path, params={**options, "before": latest["id"]}).json()
+        assert not older["has_more"]
+        (first,) = older["items"]
+        assert first["details"][0]["after_origin"] == "official"
+        newer = rpc(
+            client,
+            "tools/call",
+            {"name": "list_changes", "arguments": {**options, "after": first["id"]}},
+        )
+        following = client.get(path, params={**options, "after": first["id"]}).json()
+        assert newer["structuredContent"] == following
+        assert following["items"] == [latest]
+        # A different provider or a lookalike URL is not authoritative.
+        for step, url in enumerate([openrouter.URL, nanogpt.URL + "&other=1"], 4):
+            model.price_source = url
+            client.portal.call(record, book(model), START + timedelta(hours=step))
+            event = client.get(path, params=options).json()["items"][0]
+            assert "after_origin" not in event["details"][0]
 
 
 def test_route_move_preserves_zero_rates_and_real_changes_in_both_directions() -> None:

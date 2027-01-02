@@ -38,7 +38,7 @@ CORRECTIONS = TypeAdapter(list[Correction])
 
 def policy(rules: list[Correction]) -> bytes:
     # Increment on incompatible changes to the projection or costing rules.
-    return sha256(b"1:" + CORRECTIONS.dump_json(rules)).digest()
+    return sha256(b"2:" + CORRECTIONS.dump_json(rules)).digest()
 
 
 @dataclass(frozen=True)

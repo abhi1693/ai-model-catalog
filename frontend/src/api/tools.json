@@ -735,6 +735,12 @@
           "title": "Compact",
           "type": "boolean"
         },
+        "include_price_sources": {
+          "default": false,
+          "description": "With kind=price, also return switches of the selected price source. These retain their evidence kind and do not advance last_price_change.",
+          "title": "Include Price Sources",
+          "type": "boolean"
+        },
         "kind": {
           "anyOf": [
             {

@@ -7,6 +7,7 @@ from html import escape
 from urllib.parse import quote, urlencode
 from xml.etree import ElementTree as xml
 
+from ..schemas.catalog import SourceOrigin
 from ..schemas.changes import ChangeFilters, ChangePage, ChangeValue, Kind
 from .publication import Document
 
@@ -27,10 +28,15 @@ def add(parent: xml.Element, name: str, value: str, **attrs: str) -> None:
 
 
 def description(row: ChangeValue) -> str:
+    def origin(value: SourceOrigin | None) -> str:
+        return f" ({value.replace('_', ' ')})" if value else ""
+
     body = row.after or ("Unpriced" if row.unit else "Removed")
+    body += origin(row.after_origin)
     if row.before:
         body = (
             row.before
+            + origin(row.before_origin)
             + ((" " + row.unit) if row.unit and not row.after else "")
             + " → "
             + body

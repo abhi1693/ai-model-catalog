@@ -543,10 +543,25 @@ export interface Provider {
   source_id?: string | null;
 }
 
+/**
+ * Publisher of this feed. Official means the named provider's own feed. Omitted for unclassified URLs. Check stale and checked_at separately.
+ */
+export type SourceOrigin =
+  (typeof SourceOrigin)[keyof typeof SourceOrigin] | null;
+
+export const SourceOrigin = {
+  official: "official",
+  third_party: "third_party",
+} as const;
+
 export interface Source {
   checked_at: string | null;
   /** @minLength 1 */
   name: string;
+  /** Publisher of this feed. Official means the named provider's own feed. Omitted for unclassified URLs. Check stale and checked_at separately. */
+  origin?: SourceOrigin;
+  /** Provider ID for which this feed is official, including a gateway's own routes. */
+  provider?: string | null;
   /** Upstream publication date when the source declares one. */
   published_on?: string | null;
   stale: boolean;
@@ -672,6 +687,29 @@ export interface ChangeState {
   tariff?: Tariff | null;
 }
 
+/**
+ * Publisher of the new source when identified for this provider.
+ */
+export type ChangeDetailAfterOrigin =
+  (typeof ChangeDetailAfterOrigin)[keyof typeof ChangeDetailAfterOrigin] | null;
+
+export const ChangeDetailAfterOrigin = {
+  official: "official",
+  third_party: "third_party",
+} as const;
+
+/**
+ * Publisher of the previous source when identified for this provider.
+ */
+export type ChangeDetailBeforeOrigin =
+  | (typeof ChangeDetailBeforeOrigin)[keyof typeof ChangeDetailBeforeOrigin]
+  | null;
+
+export const ChangeDetailBeforeOrigin = {
+  official: "official",
+  third_party: "third_party",
+} as const;
+
 export type ChangeDetailKind =
   (typeof ChangeDetailKind)[keyof typeof ChangeDetailKind];
 
@@ -685,9 +723,35 @@ export const ChangeDetailKind = {
   evidence: "evidence",
 } as const;
 
+/**
+ * Publisher of the new source when identified for this provider.
+ */
+export type ChangeValueAfterOrigin =
+  (typeof ChangeValueAfterOrigin)[keyof typeof ChangeValueAfterOrigin] | null;
+
+export const ChangeValueAfterOrigin = {
+  official: "official",
+  third_party: "third_party",
+} as const;
+
+/**
+ * Publisher of the previous source when identified for this provider.
+ */
+export type ChangeValueBeforeOrigin =
+  (typeof ChangeValueBeforeOrigin)[keyof typeof ChangeValueBeforeOrigin] | null;
+
+export const ChangeValueBeforeOrigin = {
+  official: "official",
+  third_party: "third_party",
+} as const;
+
 export interface ChangeValue {
   after?: string | null;
+  /** Publisher of the new source when identified for this provider. */
+  after_origin?: ChangeValueAfterOrigin;
   before?: string | null;
+  /** Publisher of the previous source when identified for this provider. */
+  before_origin?: ChangeValueBeforeOrigin;
   /** @minLength 1 */
   label: string;
   unit?: string | null;
@@ -695,7 +759,11 @@ export interface ChangeValue {
 
 export interface ChangeDetail {
   after?: string | null;
+  /** Publisher of the new source when identified for this provider. */
+  after_origin?: ChangeDetailAfterOrigin;
   before?: string | null;
+  /** Publisher of the previous source when identified for this provider. */
+  before_origin?: ChangeDetailBeforeOrigin;
   kind: ChangeDetailKind;
   /** @minLength 1 */
   label: string;
@@ -986,6 +1054,8 @@ export type ListChangesParams = {
   kind?: ListChangesKind;
   /** Include changes observed on or after this instant. */
   since?: string | null;
+  /** With kind=price, also return switches of the selected price source. These retain their evidence kind and do not advance last_price_change. */
+  include_price_sources?: boolean;
   /** Omit full before and after records while retaining field changes. */
   compact?: boolean;
   /** Read older events with smaller IDs, newest first. */

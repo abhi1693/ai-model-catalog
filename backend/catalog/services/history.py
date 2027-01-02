@@ -23,7 +23,7 @@ from ..schemas.changes import Change, ChangePage, ChangeQuery, ChangeState, Kind
 from ..schemas.pricing import Tariff
 from ..schemas.snapshots import Notice
 from . import change_cache
-from .change_details import comparison_changes, describe
+from .change_details import comparison_changes, describe, price_source
 
 EVENT_KINDS = TypeAdapter(list[Kind])
 PRICE_KINDS: frozenset[Kind] = frozenset({"price", "schedule"})
@@ -149,11 +149,18 @@ def recorded_change(
             continue
         if kind not in kinds:
             kinds.append(kind)
-    details = describe(kinds, old, new, sources)
+    details = describe(kinds, old, new, sources, event.provider)
     if "evidence" in kinds and not any(d.kind == "evidence" for d in details):
         # Old confirmations share a cursor with real changes from the same refresh.
         kinds.remove("evidence")
-    if not kinds or (query.kind is not None and query.kind not in kinds):
+    include_switch = (
+        query.kind == "price"
+        and query.include_price_sources
+        and "evidence" in kinds
+        and old is not None
+        and price_source(old) != price_source(new)
+    )
+    if not kinds or (query.kind and query.kind not in kinds and not include_switch):
         return None
     assert event.id is not None
     return Change(
@@ -379,7 +386,9 @@ class History:
             # The user supplied literal text, including any LIKE metacharacters.
             term = query.q.replace("!", "!!").replace("%", "!%").replace("_", "!_")
             events = events.where(EVENT_LABEL.like(func.lower(f"%{term}%"), escape="!"))
-        if query.kind is not None:
+        if query.kind == "price" and query.include_price_sources:
+            events = events.where(col(Event.kinds).bool_op("&&")(["price", "evidence"]))
+        elif query.kind is not None:
             events = events.where(col(Event.kinds).contains([query.kind]))
         if query.before is not None:
             events = events.where(col(Event.id) < query.before)

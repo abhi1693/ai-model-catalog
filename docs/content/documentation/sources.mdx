@@ -32,6 +32,10 @@ Find `inkling-2-small` in `models`. Follow the URLs on the listing to see which 
 
 The same URL can appear in several fields. Match a feed URL to `sources[].url` for its [last successful check](./freshness.mdx). A manual review can cite a page outside the scheduled feeds.
 
+Check `sources[].origin` for each URL. An `official` feed comes from the provider identified by `sources[].provider`. A gateway’s price is official for its own offering. Direct access to the underlying model can cost a different amount. A `third_party` feed comes from a directory or comparison service such as Models.dev or LiteLLM. An unclassified URL has no origin label.
+
+The listing and its prices can come from different publishers. Use `price_source` for the default rates and check `stale` and `checked_at` on that feed. Even an official rate can be stale.
+
 ## Which sources are checked?
 
 | Source                                                                                                                                                                                                                                                                                                                  | What the catalog uses                                                                                                                                |

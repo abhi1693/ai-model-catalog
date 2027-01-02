@@ -222,12 +222,25 @@ def test_public_snapshots_and_provider_isolation(
             (provider, key) for provider, keys in expected.items() for key in keys
         )
         assert all(not source["stale"] for source in payload["sources"])
+        origins = {s["name"]: s["origin"] for s in payload["sources"]}
+        assert origins["Models.dev"] == "third_party"
+        assert origins["NanoGPT pricing"] == "official"
+        assert origins["Anthropic notices"] == "official"
+        assert origins["LiteLLM"] == "third_party"
+        for path in ["/v1/index.json", "/v1/browse"]:
+            sources = client.get(path).json()["sources"]
+            assert {s["name"]: s["origin"] for s in sources} == origins
         estimate = client.get(
             "/v1/estimate?provider=nano-gpt&upstream_id=sample/rapid"
             "&input_tokens=250000&output_tokens=1000"
         )
         assert estimate.status_code == 200
         assert Decimal(estimate.json()["total"]) == Decimal("1.018")
+        checked = {s["url"]: s for s in estimate.json()["sources"]}
+        primary = checked[estimate.json()["lines"][0]["source"]]
+        assert primary["origin"] == "official"
+        assert primary["provider"] == "nano-gpt"
+        assert primary["checked_at"] and not primary["stale"]
         active = client.get("/v1/browse?status=active&limit=50").json()
         assert "active" in active["statuses"] and "listed" not in active["statuses"]
         assert {m["status"] for m in active["models"]} == {"active"}
@@ -259,6 +272,7 @@ def test_public_snapshots_and_provider_isolation(
         fallback = client.get("/v1/catalog.json").json()
         assert fallback["models"] == payload["models"]
         assert all(source["stale"] for source in fallback["sources"])
+        assert {s["name"]: s["origin"] for s in fallback["sources"]} == origins
         assert [s["checked_at"] for s in fallback["sources"]] == [
             s["checked_at"] for s in payload["sources"]
         ]

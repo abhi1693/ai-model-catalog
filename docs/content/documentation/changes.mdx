@@ -34,7 +34,9 @@ Open a listing’s **Full specs** and select **Price history**. Compare **Previo
 
 When pricing moves between the default listing and a single route, **Rates unchanged** means the published amounts stayed the same. Select the named route in **Estimate cost** if the listing now requires one. **Rates changed** shows the charges that changed during the move. Consecutive route updates with identical charges share one rate summary. A combined **Price and listing source** row means both sources changed together.
 
-If a new source confirms the same rates, the **Changes** feed records the update under **Sources** (`kind=evidence`). Reordering identical charges does not count as a price change. NanoGPT history uses the same 15 significant digits as its current prices. A rounding correction alone leaves the last price change date unchanged.
+When the selected price source changes but the rates stay the same, the **Changes** feed records a **Sources** update (`kind=evidence`). Use `kind=price&include_price_sources=true` on `/v1/changes` to see these switches alongside price changes. The event keeps its original kind. Where known, `before_origin` and `after_origin` identify the [publisher of each source](./sources.mdx#trace-one-listing), even with `compact=true`.
+
+A source switch alone leaves `last_price_change` unchanged. Reordering identical charges also leaves that date unchanged. NanoGPT history uses the same 15 significant digits as its current prices so a rounding correction alone produces no price change.
 
 ![A price history entry with lower input, cache read and output rates alongside reduced context and output limits](./images/price-history.png)
 

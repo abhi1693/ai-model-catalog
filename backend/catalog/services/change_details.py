@@ -368,7 +368,10 @@ def describe(
     before: ChangeState | None,
     after: ChangeState,
     sources: Mapping[str, str],
+    provider: str,
 ) -> list[ChangeDetail]:
+    from ..sources.registry import source_origin
+
     if not before:
         initial = [
             ChangeDetail(kind="listed", label="Status", after=after.status.capitalize())
@@ -403,7 +406,13 @@ def describe(
             )
 
         if kind in {"price", "schedule"}:
-            result.extend(rate_changes(before, after, kind))
+            prices = rate_changes(before, after, kind)
+            for price in prices:
+                for row in price.route_changes:
+                    if row.label == "Source":
+                        row.before_origin = source_origin(row.before, provider)
+                        row.after_origin = source_origin(row.after, provider)
+            result.extend(prices)
         elif kind == "limits":
             for name, old, new in (
                 ("Context window", before.context, after.context),
@@ -443,8 +452,19 @@ def describe(
                 ("Listing source", before.source, after.source),
                 ("Notice source", before.notice_source, after.notice_source),
             ):
+                if left == right:
+                    continue
                 a, b = source_host(left), source_host(right)
-                add(name, a if a != b else left, b if a != b else right)
+                result.append(
+                    ChangeDetail(
+                        kind=kind,
+                        label=name,
+                        before=a if a != b else left,
+                        after=b if a != b else right,
+                        before_origin=source_origin(left, provider),
+                        after_origin=source_origin(right, provider),
+                    )
+                )
             for url, message in comparison_changes(before, after):
                 host = (source_host(url) or url).removeprefix("www.")
                 feed_label = sources.get(url, host) + " comparison"

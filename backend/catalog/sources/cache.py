@@ -4,6 +4,7 @@ import asyncio
 import json
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import httpx
@@ -16,7 +17,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from ..database import StoredSnapshot, database
 from ..schemas.catalog import Source
 from ..schemas.snapshots import Checked, Downloaded, Receipt
-from .diagnostics import get, sync_checked, sync_failed, sync_started
+from .diagnostics import get, send, sync_checked, sync_failed, sync_started
 
 # Bump when a collector changes how an unchanged document is interpreted.
 REVISION = 1
@@ -141,6 +142,20 @@ async def commit_snapshot[T: Checked](
         return winner
 
 
+@dataclass(frozen=True)
+class PublicQuery:
+    """A fixed GraphQL read used by a provider's public price page."""
+
+    url: str
+    query: str
+    headers: tuple[tuple[str, str], ...] = ()
+
+    def request(self, client: httpx.AsyncClient) -> httpx.Request:
+        return client.build_request(
+            "POST", self.url, headers=dict(self.headers), json={"query": self.query}
+        )
+
+
 async def download[T: Downloaded](
     client: httpx.AsyncClient,
     category: str,
@@ -150,12 +165,13 @@ async def download[T: Downloaded](
     schema: type[T],
     *,
     document_url: str | None = None,
+    query: PublicQuery | None = None,
     validate: Callable[[T], None] | None = None,
     reconcile: Callable[[T, T | None, bytes], Awaitable[None]] | None = None,
     revision: int = REVISION,
     cache_only: bool = False,
 ) -> tuple[Source, T | None]:
-    target = document_url or url
+    target = query.url if query else document_url or url
 
     async def previous(minimum_revision: int = revision) -> T | None:
         try:
@@ -207,13 +223,17 @@ async def download[T: Downloaded](
     # Older, readable revisions are eligible only as a fallback.
     cached = await previous(REVISION)
     headers = {}
-    if cached and cached.receipt and cached.receipt.revision == revision:
+    if not query and cached and cached.receipt and cached.receipt.revision == revision:
         if cached.receipt.etag:
             headers["If-None-Match"] = cached.receipt.etag
         if cached.receipt.last_modified:
             headers["If-Modified-Since"] = cached.receipt.last_modified
     try:
-        result = await get(client, target, headers=headers)
+        result = (
+            await send(client, query.request(client))
+            if query
+            else await get(client, target, headers=headers)
+        )
         if result.status_code == 304 and cached and headers:
             snapshot = cached
         else:

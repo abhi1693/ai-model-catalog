@@ -11,7 +11,12 @@ test("the local provider icons cover the directory and fit the picker and model 
   await expect(alpha.locator("img")).toBeVisible();
   const links = page.locator("main a[href^='/providers/']");
   await expect(links).toHaveCount(providers.length);
-  for (const name of [/Amazon Polly/, /Perplexity Orchestrator/, /Voyage AI/]) {
+  for (const name of [
+    /Amazon Polly/,
+    /OpenInfer/,
+    /Perplexity Orchestrator/,
+    /Voyage AI/,
+  ]) {
     const provider = page.getByRole("link", { name });
     await provider.scrollIntoViewIfNeeded();
     const icon = provider.locator("img");

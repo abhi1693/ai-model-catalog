@@ -14,6 +14,7 @@ from catalog.sources import (
     morph,
     nanogpt,
     nebius,
+    openinfer,
     openrouter_video,
     ovhcloud,
     polly,
@@ -67,6 +68,7 @@ _MARKET_IDS = {
         "abliterated-model-large-flash-v2",
         "abliterated-model-large",
     ],
+    "openinfer": ["@oi/GLM-5.3-Flash", "z-image"],
     "aimlapi": [
         "openai/gpt-4o",
         "moonshotai/kimi-k3.2-flash",
@@ -234,6 +236,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
             return httpx.Response(200, json=pricelist(region))
     docs = {
         abliteration.URL: rate_fixtures.ABLITERATION,
+        openinfer.ENDPOINT: rate_fixtures.OPENINFER,
         ovhcloud.CATALOG: ovhcloud_fixtures.CATALOG,
         inferenceapis.URL: rate_fixtures.INFERENCE_APIS,
         aimlapi.URL: AIML,

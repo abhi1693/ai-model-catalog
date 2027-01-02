@@ -511,3 +511,15 @@ Reused tokens cost **10% of the model's standard input rate**. **Cache creation*
 | - | - |
 | Developer | \$20 |
 """
+
+OPENINFER = """
+{"data":{"publicPricing":[
+    {"contextLength":1048576,"name":"GLM-5.3-Flash-FP4","prices":[
+        {"currency":"USD","sku":"completion","unitPrice":"0.22","unitSize":1000000},
+        {"currency":"USD","sku":"prompt","unitPrice":"0.07","unitSize":1000000}
+    ],"slug":"@oi/GLM-5.3-Flash","type":"text_gen"},
+    {"contextLength":4096,"name":"Z-Image Turbo","prices":[
+        {"currency":"USD","sku":"image","unitPrice":"0.0035","unitSize":1}
+    ],"slug":"z-image","type":"image_gen"}
+]}}
+"""

@@ -12,9 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from ..console import elapsed_ms, log
 
-type Fetch = Callable[
-    [httpx.AsyncClient, str, dict[str, str] | None], Awaitable[httpx.Response]
-]
+type Fetch = Callable[[httpx.AsyncClient, httpx.Request], Awaitable[httpx.Response]]
 type Fallback = Literal["cache", "none", "stable_feed"]
 
 
@@ -46,9 +44,13 @@ def capture_failures(fetch: Fetch) -> Generator[list[Failure], None, None]:
 async def get(
     client: httpx.AsyncClient, url: str, *, headers: dict[str, str] | None = None
 ) -> httpx.Response:
+    return await send(client, client.build_request("GET", url, headers=headers))
+
+
+async def send(client: httpx.AsyncClient, request: httpx.Request) -> httpx.Response:
     if sync := _sync.get():
-        return await sync.fetch(client, url, headers)
-    return await client.get(url, headers=headers)
+        return await sync.fetch(client, request)
+    return await client.send(request)
 
 
 def reason(error: Exception) -> str:

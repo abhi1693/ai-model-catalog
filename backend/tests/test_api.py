@@ -202,6 +202,7 @@ def test_public_snapshots_and_provider_isolation(
                 "lyceum",
                 "minimax",
                 "morph",
+                "openinfer",
                 "ovhcloud",
                 "perplexity-agent",
                 "perplexity-orchestrator",

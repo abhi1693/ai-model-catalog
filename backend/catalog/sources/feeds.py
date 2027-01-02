@@ -20,7 +20,7 @@ from ..schemas.snapshots import (
     ReferencePrice,
     Snapshot,
 )
-from .cache import REVISION, download
+from .cache import REVISION, PublicQuery, download
 from .lifecycle import NOTICE_REVISION, retain_notices
 
 type DirectoryLoader = Callable[[httpx.AsyncClient, frozenset[str]], Awaitable[Catalog]]
@@ -57,6 +57,7 @@ class ProviderFeed:
     notices: Callable[[bytes, list[Offering]], Mapping[str, Notice | None]] | None = (
         None
     )
+    query: PublicQuery | None = None
 
     async def fetch(self, client: httpx.AsyncClient) -> tuple[Source, Snapshot | None]:
         def parse(body: bytes) -> Snapshot:
@@ -96,6 +97,7 @@ class ProviderFeed:
             self.url,
             parse,
             Snapshot,
+            query=self.query,
             validate=validate,
             reconcile=reconcile if self.notices else None,
             revision=(

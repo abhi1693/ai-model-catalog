@@ -21,6 +21,7 @@ from . import (
     morph,
     nanogpt,
     nebius,
+    openinfer,
     openrouter,
     openrouter_video,
     ovhcloud,
@@ -140,6 +141,8 @@ class SourceRegistry:
             urls = [feed.url]
             if isinstance(feed, NoticeFeed) and feed.document_url:
                 urls.append(feed.document_url)
+            if isinstance(feed, ProviderFeed) and feed.query:
+                urls.append(feed.query.url)
             for url in urls:
                 address = urlsplit(url)
                 if (
@@ -170,6 +173,7 @@ DEFAULT_SOURCES = SourceRegistry(
         ovhcloud.feed,
         nanogpt.feed,
         nebius.feed,
+        openinfer.feed,
         openai_prices.feed,
         deepseek.feed,
         gemini_prices.feed,

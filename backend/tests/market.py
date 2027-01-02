@@ -59,6 +59,7 @@ _MARKET_IDS = {
         "openai/gpt-4o",
         "moonshotai/kimi-k3.2-flash",
         "openai/text-embedding-3-small",
+        "tencent/hy4.1-flash",
     ],
     "amazon-polly": ["standard", "neural", "long-form", "generative"],
     "inferenceapis": [

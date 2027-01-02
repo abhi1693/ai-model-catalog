@@ -74,7 +74,9 @@ export function steppedPrice(rate: BaseRate) {
 
 export function missingRates(model: Offering) {
   if (model.pricing_status === "variable")
-    return "Pricing depends on which models handle the request.";
+    return model.variable_reason === "provider_reported"
+      ? "The provider reports the final charge. Listed token prices are estimates."
+      : "Pricing depends on which models handle the request.";
   if (
     model.pricing_status !== "partial" ||
     !model.missing_components?.length ||

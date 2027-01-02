@@ -421,6 +421,26 @@ test("video estimates use the selected mode and fractional megapixel-seconds", a
   ).toContainText("2.5 × $0.05 / 1 megapixel-second");
 });
 
+test("provider-reported billing identifies its source and never quotes the fallback", async ({
+  page,
+  request,
+}) => {
+  const path = "/models/aimlapi/tencent/hy4.1-flash";
+  await page.goto(path);
+  const notice =
+    "The provider reports the final charge. Listed token prices are estimates.";
+  await expect(page.getByText(notice)).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Current price source" }),
+  ).toContainText("Official");
+  await expect(page.getByRole("button", { name: "Estimate cost" })).toHaveCount(
+    0,
+  );
+  const markdown = await request.get(path + ".md");
+  expect(markdown.ok()).toBeTruthy();
+  expect(await markdown.text()).toContain(notice);
+});
+
 test("a router explains variable pricing without offering a fixed quote", async ({
   page,
 }) => {

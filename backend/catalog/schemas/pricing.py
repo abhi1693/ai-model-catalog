@@ -39,7 +39,12 @@ class PriceValidity(Record):
 class PricingInfo(PriceValidity):
     pricing_status: Literal["complete", "partial", "unknown", "variable"] = Field(
         default="unknown",
-        description="Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.",
+        description="Coverage of the operation's core charges at standard rates. Variable pricing depends on routing or the serving provider’s reported bill.",
+    )
+    variable_reason: Literal["routing", "provider_reported"] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Why a variable price has no fixed quote. Older snapshots can omit this field.",
     )
     priced_components: list[str] = Field(
         default_factory=list,

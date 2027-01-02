@@ -270,6 +270,13 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
     rules = tariff.multipliers if tariff else []
     rates = tariff.rates if tariff else []
     if model.pricing_status == "variable":
+        if model.variable_reason == "provider_reported":
+            return unavailable(
+                model,
+                instant,
+                sources,
+                "The provider reports the final charge. Listed token prices are estimates.",
+            )
         warnings.append("Variable pricing depends on the model selected by the router.")
     if model.access != "api" or model.status == "missing":
         warnings.append("No billable API offering.")

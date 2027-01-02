@@ -5,8 +5,24 @@ from decimal import Decimal
 import httpx
 import pytest
 
+from catalog.schemas.catalog import Offering
+from catalog.services.merge import enrich
+from catalog.services.pricing_info import describe_prices
 from catalog.sources.registry import DEFAULT_SOURCES, source_origin
-from tests.aimlapi import CHAT, EMBED, GPT, KIMI, PRICES, VECTOR, body, charge, row
+from tests.aimlapi import (
+    CHAT,
+    EMBED,
+    FIXED,
+    GPT,
+    KIMI,
+    PRICES,
+    REPORTED,
+    VECTOR,
+    body,
+    charge,
+    reported,
+    row,
+)
 from tests.test_documents import parse
 from tests.test_estimates import quote
 
@@ -15,7 +31,7 @@ URL = "https://api.aimlapi.com/v1/models?include=pricing,modalities"
 
 
 def test_chat_and_embedding_endpoints_keep_their_own_prices() -> None:
-    gpt, kimi, vector = parse(PROVIDER, PRICES)
+    gpt, kimi, vector = parse(PROVIDER, FIXED)
     assert [m.upstream_id for m in (gpt, kimi, vector)] == [GPT, KIMI, VECTOR]
     assert (
         source_origin(URL, PROVIDER) == "official"
@@ -156,3 +172,51 @@ async def test_bad_payload_preserves_prices_and_verification_time() -> None:
             assert current and current.model_dump(mode="json") == saved.model_dump(
                 mode="json"
             )
+
+
+def test_provider_reported_usage_blocks_fallback_and_directory_quotes() -> None:
+    (m,) = parse(PROVIDER, body(reported()))
+    assert m.upstream_id == REPORTED and m.price_source == URL
+    (directory,) = parse(
+        PROVIDER, body(row(REPORTED, charge("provided", 1), charge("generated", 2)))
+    )
+    directory.price_source = directory.source = "https://models.dev/api.json"
+    combined = describe_prices(enrich(m, directory))
+    assert (
+        combined.pricing_status == "variable"
+        and combined.variable_reason == "provider_reported"
+    )
+    assert not combined.has_rates and combined.prices is None and not combined.tariff
+    assert combined.price_source == URL
+    result = quote(combined, input_tokens=1000)
+    assert result.total is None and not result.lines
+    assert any(
+        "provider reports the final charge" in warning for warning in result.warnings
+    )
+    assert Offering.model_validate_json(combined.model_dump_json()) == combined
+
+
+def test_preexisting_fixed_and_router_listings_load_without_an_explicit_reason() -> (
+    None
+):
+    (old,) = parse(
+        PROVIDER, body(row(GPT, charge("provided", 1), charge("generated", 2)))
+    )
+    legacy = old.model_dump(mode="json")
+    assert "variable_reason" not in legacy
+    assert describe_prices(Offering.model_validate(legacy)).variable_reason is None
+    legacy.update(
+        pricing_status="variable",
+        prices=None,
+        tariff=None,
+        price_source=None,
+        has_rates=False,
+    )
+    router = describe_prices(Offering.model_validate(legacy))
+    assert router.variable_reason == "routing"
+    assert "router" in quote(router, input_tokens=1000).warnings[0]
+
+
+def test_reject_ambiguous_provider_reported_policy() -> None:
+    with pytest.raises(ValueError, match="billing policy"):
+        parse(PROVIDER, body(reported()).replace("listed-token-estimate", "fixed"))

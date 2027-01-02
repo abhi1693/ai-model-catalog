@@ -137,6 +137,42 @@ def rates(pricing: Object, embedding: bool) -> list[Rate]:
     return token_rates(pricing, embedding)
 
 
+def provider_reported(pricing: Object) -> bool:
+    if pricing["kind"] != "variable" or "billing" not in pricing:
+        return False
+    if (
+        pricing["variable"] is not True
+        or pricing["currency"] != "USD"
+        or pricing["billing"]
+        != {"source": "provider-reported", "fallback": "listed-token-estimate"}
+    ):
+        raise ValueError("Unknown AI/ML API variable billing policy")
+    return True
+
+
+def model(row: Object, prices: list[Rate], embedding: bool) -> Offering:
+    info = record(row["info"])
+    modalities = record(row["modalities"])
+    return listing(
+        PROVIDER,
+        NAME,
+        URL,
+        text(row["id"]),
+        prices,
+        name=text(info["name"]),
+        kind="embedding" if embedding else "chat",
+        context=limit(info.get("contextLength")),
+        output_limit=limit(info.get("outputMax")),
+        inputs=modes(modalities["input"]),
+        outputs=modes(modalities["output"]),
+        summary=(
+            None
+            if embedding or not prices
+            else "These rates apply to the Chat Completions endpoint."
+        ),
+    )
+
+
 def parse(body: bytes) -> list[Offering]:
     payload = document(body)
     if payload["object"] != "list" or payload.keys() != {"object", "data"}:
@@ -146,32 +182,18 @@ def parse(body: bytes) -> list[Offering]:
         if row["type"] not in (CHAT, EMBED):
             continue
         embedding = row["type"] == EMBED
-        prices = rates(record(row["pricing"]), embedding)
-        if not prices:
-            continue
-        info = record(row["info"])
-        modalities = record(row["modalities"])
-        result.append(
-            listing(
-                PROVIDER,
-                NAME,
-                URL,
-                text(row["id"]),
-                prices,
-                name=text(info["name"]),
-                kind="embedding" if embedding else "chat",
-                context=limit(info.get("contextLength")),
-                output_limit=limit(info.get("outputMax")),
-                inputs=modes(modalities["input"]),
-                outputs=modes(modalities["output"]),
-                summary=(
-                    None
-                    if embedding
-                    else "These rates apply to the Chat Completions endpoint."
-                ),
-            )
-        )
+        pricing = record(row["pricing"])
+        if not embedding and provider_reported(pricing):
+            # A listed estimate is not the charge. This evidence also prevents
+            # a directory fallback from supplying a fixed quote for this ID.
+            item = model(row, [], False)
+            item.pricing_status = "variable"
+            item.variable_reason = "provider_reported"
+            item.price_source = URL
+            result.append(item)
+        elif prices := rates(pricing, embedding):
+            result.append(model(row, prices, embedding))
     return result
 
 
-feed = ProviderFeed(PROVIDER, "AI ML API prices", URL, parse)
+feed = ProviderFeed(PROVIDER, "AI ML API prices", URL, parse, revision=2)

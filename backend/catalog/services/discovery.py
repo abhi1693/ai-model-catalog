@@ -477,6 +477,7 @@ def summaries(
                 base_rates=base_rates(m),
                 valid_until=m.valid_until,
                 pricing_status=m.pricing_status,
+                variable_reason=m.variable_reason,
                 priced_components=m.priced_components,
                 missing_components=m.missing_components,
                 input_usd_per_million=str(m.prices.input) if m.prices else None,

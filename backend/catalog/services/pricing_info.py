@@ -64,6 +64,9 @@ def describe_prices(model: Offering) -> Offering:
             ),
             "has_rates": available,
             "pricing_status": status,
+            "variable_reason": (
+                (model.variable_reason or "routing") if status == "variable" else None
+            ),
             "priced_components": sorted(components),
             "missing_components": missing,
         }

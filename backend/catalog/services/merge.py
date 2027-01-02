@@ -100,6 +100,7 @@ def enrich(
                 "prices": primary.prices,
                 "price_source": primary.price_source,
                 "pricing_status": primary.pricing_status,
+                "variable_reason": primary.variable_reason,
                 "tariff": tariff,
                 "has_rates": bool(primary.prices or tariff),
                 "comparisons": evidence,

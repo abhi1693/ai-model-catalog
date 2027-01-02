@@ -65,7 +65,7 @@ def body(*items: dict[str, object]) -> str:
     return json.dumps({"object": "list", "data": items})
 
 
-PRICES = body(
+FIXED = body(
     row(GPT, charge("generated", 999), endpoint="openai/responses/submit"),
     row(
         GPT,
@@ -92,3 +92,20 @@ PRICES = body(
         batch=[charge("provided", 0.01)],
     ),
 )
+
+REPORTED = "tencent/hy4.1-flash"
+
+
+def reported() -> dict[str, object]:
+    sample = row(REPORTED, charge("provided", 0.03703), charge("generated", 0.148649))
+    pricing = sample["pricing"]
+    assert isinstance(pricing, dict)
+    pricing.update(
+        kind="variable",
+        variable=True,
+        billing={"source": "provider-reported", "fallback": "listed-token-estimate"},
+    )
+    return sample
+
+
+PRICES = body(*json.loads(FIXED)["data"], reported())

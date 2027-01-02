@@ -209,6 +209,16 @@ def test_public_snapshots_and_provider_isolation(
                 "zai",
             }:
                 assert (row["provider"], row["price_source"]) in official
+        reported = client.get("/v1/search?provider=aimlapi&q=hy4.1-flash").json()[
+            "results"
+        ]
+        assert (
+            len(reported) == 1 and reported[0]["variable_reason"] == "provider_reported"
+        )
+        assert (
+            not reported[0]["has_rates"]
+            and reported[0]["input_usd_per_million"] is None
+        )
         for path in ["/v1/index.json", "/v1/browse"]:
             sources = client.get(path).json()["sources"]
             assert {s["name"]: s["origin"] for s in sources} == origins

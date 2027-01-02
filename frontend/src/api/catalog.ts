@@ -394,7 +394,7 @@ export interface Prices {
 }
 
 /**
- * Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.
+ * Coverage of the operation's core charges at standard rates. Variable pricing depends on routing or the serving provider’s reported bill.
  */
 export type OfferingPricingStatus =
   (typeof OfferingPricingStatus)[keyof typeof OfferingPricingStatus];
@@ -443,6 +443,17 @@ export const OfferingStatus = {
   deprecated: "deprecated",
   retired: "retired",
   missing: "missing",
+} as const;
+
+/**
+ * Why a variable price has no fixed quote. Older snapshots can omit this field.
+ */
+export type OfferingVariableReason =
+  (typeof OfferingVariableReason)[keyof typeof OfferingVariableReason] | null;
+
+export const OfferingVariableReason = {
+  routing: "routing",
+  provider_reported: "provider_reported",
 } as const;
 
 export type OfferingAppliedRulesItem = { [key: string]: unknown };
@@ -498,7 +509,7 @@ export interface Offering {
    */
   priced_components?: string[];
   prices?: Prices | null;
-  /** Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage. */
+  /** Coverage of the operation's core charges at standard rates. Variable pricing depends on routing or the serving provider’s reported bill. */
   pricing_status?: OfferingPricingStatus;
   /** @minLength 1 */
   provider: string;
@@ -520,6 +531,8 @@ export interface Offering {
   upstream_id: string;
   /** Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner. */
   valid_until?: string | null;
+  /** Why a variable price has no fixed quote. Older snapshots can omit this field. */
+  variable_reason?: OfferingVariableReason;
 }
 
 export type OverviewTypes = { [key: string]: number };
@@ -899,7 +912,7 @@ export const SummaryAccess = {
 } as const;
 
 /**
- * Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage.
+ * Coverage of the operation's core charges at standard rates. Variable pricing depends on routing or the serving provider’s reported bill.
  */
 export type SummaryPricingStatus =
   (typeof SummaryPricingStatus)[keyof typeof SummaryPricingStatus];
@@ -919,6 +932,17 @@ export const SummaryStatus = {
   deprecated: "deprecated",
   retired: "retired",
   missing: "missing",
+} as const;
+
+/**
+ * Why a variable price has no fixed quote. Older snapshots can omit this field.
+ */
+export type SummaryVariableReason =
+  (typeof SummaryVariableReason)[keyof typeof SummaryVariableReason] | null;
+
+export const SummaryVariableReason = {
+  routing: "routing",
+  provider_reported: "provider_reported",
 } as const;
 
 export interface Summary {
@@ -941,7 +965,7 @@ export interface Summary {
    * @items.minLength 1
    */
   priced_components?: string[];
-  /** Coverage of the operation's core charges at standard rates. Variable pricing depends on the selected route. Use an estimate for specific usage. */
+  /** Coverage of the operation's core charges at standard rates. Variable pricing depends on routing or the serving provider’s reported bill. */
   pricing_status?: SummaryPricingStatus;
   /** @minLength 1 */
   provider: string;
@@ -954,6 +978,8 @@ export interface Summary {
   upstream_id: string;
   /** Exclusive UTC deadline to re-evaluate these prices. An upstream refresh can change them sooner. */
   valid_until?: string | null;
+  /** Why a variable price has no fixed quote. Older snapshots can omit this field. */
+  variable_reason?: SummaryVariableReason;
 }
 
 export interface Page {

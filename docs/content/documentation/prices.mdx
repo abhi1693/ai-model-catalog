@@ -115,12 +115,14 @@ In the API, supply `at` with a time zone. The estimator applies the published ru
 
 Check `pricing_status` before using a listing for a quote. A model can have `has_rates: true` because it has a search charge or a priced route.
 
-| Status     | What you can rely on                                                                                                                             |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `complete` | The standard tariff covers the model type’s core charges. Specific options, tiers and cache operations may still need separate rates.            |
-| `partial`  | Some rates are known. Check the available charges, conditions and routes before estimating.                                                      |
-| `variable` | The router determines which models handle a request. Use the actual route and usage to check the charge. The catalog cannot quote a fixed total. |
-| `unknown`  | There are no verified rates for the current selection.                                                                                           |
+| Status     | What you can rely on                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `complete` | The standard tariff covers the model type’s core charges. Specific options, tiers and cache operations may still need separate rates. |
+| `partial`  | Some rates are known. Check the available charges, conditions and routes before estimating.                                           |
+| `variable` | The catalog cannot quote a fixed total. Check the route or the amount the provider reports for the completed request.                 |
+| `unknown`  | There are no verified rates for the current selection.                                                                                |
+
+For variable prices, `variable_reason` identifies what determines the final charge. With `routing`, check which models served the request. With `provider_reported`, use the amount on the provider’s usage record. Older snapshots may omit this field.
 
 For a chat model, look for `text_input` and `text_output` in `priced_components`. If only image input and web search have prices, both text charges appear in `missing_components`. These lists describe the base offering. An alternative route or price comparison cannot fill a gap.
 

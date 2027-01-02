@@ -196,6 +196,7 @@ def test_public_snapshots_and_provider_isolation(
         for row in payload["models"]:
             if row["provider"] in {
                 "amazon-polly",
+                "inferenceapis",
                 "minimax",
                 "morph",
                 "ovhcloud",

@@ -7,6 +7,7 @@ from catalog.sources import (
     bedrock,
     deepinfra,
     huggingface,
+    inferenceapis,
     litellm,
     morph,
     nanogpt,
@@ -53,6 +54,14 @@ from tests.references import reference
 # The exact identities the synthetic feeds below must contribute to a refresh.
 _MARKET_IDS = {
     "amazon-polly": ["standard", "neural", "long-form", "generative"],
+    "inferenceapis": [
+        "openai/gpt-oss-120b",
+        "Qwen/Qwen3-VL",
+        "BAAI/bge-m3",
+        "Qwen/Qwen3-Reranker-8B",
+        "hexgrad/Kokoro-82M",
+        "openai/whisper-large-v3",
+    ],
     "sambanova": ["GLM-5.3", "gemma-4-31B-it"],
     "nebius": [
         "deepseek-ai/DeepSeek-V4.1-Flash-1214",
@@ -196,6 +205,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
             return httpx.Response(200, json=pricelist(region))
     docs = {
         ovhcloud.CATALOG: ovhcloud_fixtures.CATALOG,
+        inferenceapis.URL: rate_fixtures.INFERENCE_APIS,
         sambanova.URL: rate_fixtures.SAMBANOVA,
         nebius.URL: NEBIUS,
         morph.URL: rate_fixtures.MORPH,

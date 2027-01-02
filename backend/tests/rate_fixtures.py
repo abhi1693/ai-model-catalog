@@ -451,3 +451,33 @@ SAMBANOVA = """{
          "pricing": {"prompt": "0.00000038", "completion": "0.00000115"}}
     ]
 }"""
+
+
+INFERENCE_APIS = """{
+  "object":"list","docs":"https://inferenceapis.com/llms.txt",
+  "data":[
+    {"id":"gpt-oss-120b","object":"model","owned_by":"inferenceapis",
+     "type":"chat","canonical":"openai/gpt-oss-120b"},
+    {"id":"openai/gpt-oss-120b","object":"model","owned_by":"inferenceapis",
+     "type":"chat","canonical":"openai/gpt-oss-120b","aliases":["gpt-oss-120b"],
+     "pricing":{"input":0.05,"output":0.22,"cached_input":0.025,"unit":"USD per 1M tokens"},
+     "context_length":131072,"capabilities":{"tools":true,"vision":false,"reasoning":true}},
+    {"id":"Qwen/Qwen3-VL","object":"model","owned_by":"inferenceapis",
+     "type":"chat","canonical":"Qwen/Qwen3-VL","aliases":[],
+     "pricing":{"input":0.4,"output":1.3,"unit":"USD per 1M tokens"},
+     "capabilities":{"vision":true,"reasoning":false}},
+    {"id":"BAAI/bge-m3","object":"model","owned_by":"inferenceapis",
+     "type":"embedding","canonical":"BAAI/bge-m3","aliases":[],"context_length":8192,
+     "pricing":{"price":0.02,"unit":"USD per 1M tokens"}},
+    {"id":"Qwen/Qwen3-Reranker-8B","object":"model","owned_by":"inferenceapis",
+     "type":"rerank","canonical":"Qwen/Qwen3-Reranker-8B","aliases":[],
+     "pricing":{"price":0.07,"unit":"USD per 1M tokens"}},
+    {"id":"hexgrad/Kokoro-82M","object":"model","owned_by":"inferenceapis",
+     "type":"tts","canonical":"hexgrad/Kokoro-82M","aliases":[],
+     "pricing":{"price":4.8,"unit":"USD per 1M characters"}},
+    {"id":"openai/whisper-large-v3","object":"model","owned_by":"inferenceapis",
+     "type":"stt","canonical":"openai/whisper-large-v3","aliases":[],
+     "capabilities":{"diarization":true,"word_timestamps":true},
+     "pricing":{"price":0.001,"unit":"USD per audio minute"}}
+  ]
+}"""

@@ -91,8 +91,17 @@ class ProviderFeed:
                     self.notices(body, current.models),
                 )
 
+            # An inventory card with an alias but no published listing was
+            # explicitly filtered by the adapter (e.g. a disabled endpoint).
+            excluded = current.price_keys.keys() - {
+                m.upstream_id for m in current.models
+            }
+            for key in excluded:
+                del current.price_keys[key]
             if previous:
-                retention.retain(current, previous, self.allow_directory_prices)
+                retention.retain(
+                    current, previous, self.allow_directory_prices, excluded
+                )
 
         def validate(snapshot: Snapshot) -> None:
             for item in [*snapshot.models, *snapshot.retained]:

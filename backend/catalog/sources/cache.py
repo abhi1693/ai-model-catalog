@@ -194,10 +194,10 @@ async def download[T: Downloaded](
 
     async def read(response: httpx.Response) -> T:
         data = await asyncio.to_thread(parse, response.content)
-        if reconcile:
-            await reconcile(data, cached, response.content)
         if validate:
             validate(data)
+        if reconcile:
+            await reconcile(data, cached, response.content)
         data.receipt = Receipt(
             source_url=url,
             request_url=target,

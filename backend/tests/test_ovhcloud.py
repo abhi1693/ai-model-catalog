@@ -188,3 +188,29 @@ def test_ovh_never_promotes_an_unavailable_entry_or_opaque_billing_units() -> No
         card["metadata"] = {**original, **change}
         with pytest.raises((TypeError, ValueError)):
             parse(sample.page(card).encode())
+
+
+def test_disabled_card_cannot_regain_router_pricing() -> None:
+    book()
+    disabled = sample.card(sample.BGE, "Embeddings", {"million_input_tokens": 0.01})
+    disabled["available"] = False
+    data = book(sample.page(disabled, sample.VOICE_CARD))
+    assert not any(s.stale for s in data.sources)
+    assert sample.BGE not in {m.upstream_id for m in data.models}
+
+
+def test_current_router_price_replaces_only_retained_free_card() -> None:
+    prices = json.dumps(
+        {"object": "list", "data": [sample.item(sample.FREE, "0.000001", "0.000002")]}
+    )
+    free = next(m for m in book(prices=prices).models if m.upstream_id == sample.FREE)
+    assert free.prices and free.prices.input == 0
+    paid = sample.card(
+        sample.FREE,
+        "Text Generation",
+        {"million_input_tokens": 1, "million_output_tokens": 2},
+    )
+    row = book(sample.page(paid), prices).models[0]
+    assert row.upstream_id == sample.FREE
+    assert row.price_source == MODELS and row.prices and row.prices.input == 1
+    assert not row.retained_prices

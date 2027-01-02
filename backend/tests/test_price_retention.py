@@ -5,7 +5,7 @@ import pytest
 
 from catalog.schemas.catalog import Catalog, Offering, Route
 from catalog.services.discovery import select
-from catalog.sources import retention
+from catalog.sources import cerebras, retention
 from catalog.sources.documents import mistral
 from catalog.sources.feeds import ProviderFeed
 from catalog.sources.registry import SourceRegistry
@@ -185,3 +185,17 @@ async def test_sheet_rechecks_do_not_renew_retained_rates(
         for _ in range(2):
             _, expired = await feed.fetch(client)
             assert expired and key not in expired.tariffs
+
+
+def test_cerebras_retains_verified_chat_price() -> None:
+    def sync(extra: dict[str, object]) -> Catalog:
+        item = {"id": "chat", "name": "Chat", **extra}
+        return read(
+            SourceRegistry(providers=(cerebras.feed,)),
+            {cerebras.URL: httpx.Response(200, json={"data": [item]})},
+        )
+
+    first = sync({"pricing": {"prompt": "0.000001", "completion": "0.000002"}})
+    row = sync({}).models[0]
+    assert row.model_type == "chat" and row.prices and row.prices.input == 1
+    assert row.retained_prices == {cerebras.URL: first.sources[0].checked_at}

@@ -38,11 +38,15 @@ def eligible(old: Offering, current: Offering | None, allow_fallback: bool) -> b
     )
 
 
-def retain(current: Snapshot, previous: Snapshot, allow_fallback: bool) -> None:
+def retain(
+    current: Snapshot, previous: Snapshot, allow_fallback: bool, excluded: set[str]
+) -> None:
     reported = {m.upstream_id: m for m in current.models}
     threshold = cutoff()
     for old in [*previous.models, *previous.retained]:
         key = old.upstream_id
+        if key in excluded:
+            continue
         source = old.price_source or old.source
         seen = old.retained_prices.get(source, previous.checked_at)
         notice = current.notices.get(key)
@@ -67,13 +71,18 @@ def restore(snapshot: Snapshot) -> None:
         return
     threshold = cutoff()
     reported = {m.upstream_id: m for m in snapshot.models}
-    for old in snapshot.retained:
+    # Only restored listings carry stale inventory aliases into the merge.
+    retained = snapshot.retained
+    snapshot.retained = []
+    for old in retained:
         if not any(t > threshold for t in old.retained_prices.values()):
-            snapshot.price_keys.pop(old.upstream_id, None)
+            if old.upstream_id not in reported:
+                snapshot.price_keys.pop(old.upstream_id, None)
             continue
         current = reported.get(old.upstream_id)
         if current is None:
             snapshot.models.append(old)
+            snapshot.retained.append(old)
         else:
             current.prices = old.prices
             current.tariff = old.tariff

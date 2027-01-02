@@ -188,12 +188,22 @@ def fill_tariffs(
             key = row.upstream_id if keys is None else keys.get(row.upstream_id)
             if key is None or key not in sheet.tariffs:
                 continue
-            # A dedicated price sheet may supersede a directory fallback only
-            # when the provider's inventory independently verifies this ID.
+            # Current inventory prices (including zero) take precedence.
+            # A fresh sheet can replace a retained inventory price.
+            alias_seen = retained_aliases.get((row.provider, row.upstream_id))
+            replaces_retained = (
+                inventory in row.retained_prices
+                and not alias_seen
+                and not source.stale
+                and key not in sheet.last_seen
+            )
             if (row.has_rates or row.tariff or row.prices) and not (
                 feed.prefer_over_directory
                 and source_origin(row.source, row.provider) == "official"
-                and source_origin(row.price_source, row.provider) == "third_party"
+                and (
+                    replaces_retained
+                    or source_origin(row.price_source, row.provider) == "third_party"
+                )
             ):
                 continue
             # The price depends on both the inventory's alias and the rate
@@ -202,8 +212,9 @@ def fill_tariffs(
                 row.metadata_source, row.source = row.source, inventory
             row.tariff = sheet.tariffs[key]
             row.price_source = source.url
-            alias_seen = retained_aliases.get((row.provider, row.upstream_id))
-            if alias_seen:
+            if replaces_retained:
+                row.retained_prices = {}
+            elif alias_seen:
                 row.retained_prices = {
                     row.source: alias_seen,
                     source.url: min(alias_seen, sheet.last_seen.get(key, alias_seen)),

@@ -62,6 +62,8 @@ The listing and its prices can come from different publishers. Use `price_source
 
 A pricing page can confirm a rate without establishing availability. The catalog reads supported tables and leaves unrecognized or ambiguous charges unpriced. The directory covers more providers than the direct feeds.
 
+For **OpenAI**, use the exact API ID in the [pricing table](https://developers.openai.com/api/docs/pricing). Specialized configurations such as `gpt-6.3-astra-healthcare` have their own rates and access requirements. The catalog pairs short and long prices within the same configuration and speed. It treats an explicit free moderation price as zero and leaves absent charges unpriced.
+
 For **NanoGPT**, keep the full ID, including any `:thinking` suffix. Each prompt-size threshold applies to the entire request once you exceed it. The catalog converts cache and long-context rates from USD per thousand tokens to USD per million. It keeps 15 significant digits to remove rounding noise before comparing sources. The automatic selector has variable pricing. Capped and modality-dependent plans without a complete rate table stay unpriced.
 
 Bedrock routes cover `us-east-1`, `us-west-2`, `eu-west-1`, `eu-central-1`, `ap-south-1` and `ap-southeast-1`. They require an existing listing with the same upstream ID. Keep the route ID when estimating a request. Other endpoints and provisioned throughput can have different prices.

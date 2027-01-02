@@ -51,7 +51,9 @@ On a full model page, **Pricing** shows the current rates. **Additional rates** 
 
 ![GPT-6.2 Sol showing cache reads, 30-minute and 12-hour writes for prompts over 272,000 tokens and the expiry of a promotional rate](./images/conditions.png)
 
-In this example, a prompt of exactly 272,000 tokens uses the smaller band. At 272,001 the long-context prices apply to the whole request. The Ultrafast price changes at the UTC time shown. A dash means there is no separate rate listed for that field.
+In this example, a prompt of exactly 272,000 tokens, including cached input, uses the smaller band. At 272,001 the long-context prices apply to the whole request. The Ultrafast price changes at the UTC time shown. A dash means there is no separate rate listed for that field.
+
+Where OpenAI lists [Fast mode](https://developers.openai.com/api/docs/guides/fast-mode), `service_tier=fast` and `service_tier=priority` select the same rates. If the selected tier has no cache-write price, a request with cache writes returns a null total. Check the provider’s terms for regional pricing and access to specialized models.
 
 | When you use            | What to enter in [Estimate cost](/api-reference/models/estimate-cost/)                                                                                                                                |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

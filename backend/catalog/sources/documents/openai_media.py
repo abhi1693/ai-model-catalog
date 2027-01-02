@@ -14,11 +14,9 @@ from ...schemas.pricing import (
     Unit,
 )
 from ..listings import MILLION, listing, tokens
-from .tables import optional, tables, usd
+from .openai_tables import CATEGORY, INPUT_ONLY, grouped
+from .tables import optional, usd
 
-GROUP = re.compile(
-    r"^### (?:Grouped )?Pricing Table data\s*\n((?:\|[^\n]+\n?)+)", re.MULTILINE
-)
 LIVE = ["Model", "Active audio", "Active audio and video", "Standby"]
 TRANSCRIPTION = [
     "Model",
@@ -38,15 +36,6 @@ MINUTE_TRANSCRIPTION = {
     ("Whisper", "Transcription"): "whisper-1",
 }
 MULTIMODAL = ["Model", "Modality", "Input", "Output"]
-EMBEDDING = [
-    "Category",
-    "Model",
-    "Input",
-    "Output",
-    "Cached input",
-    "30m write",
-    "12h write",
-]
 MODES: dict[str, Modality] = {"Audio": "audio", "Text": "text", "Image": "image"}
 
 
@@ -168,10 +157,7 @@ def component(
 def media(text: str, url: str, text_models: dict[str, list[Rate]]) -> list[Offering]:
     models: dict[str, list[Rate]] = {}
     kinds: dict[str, str] = {}
-    for match in GROUP.finditer(text):
-        previous = text[: match.start()].rstrip().splitlines()
-        section = previous[-1].strip() if previous else ""
-        _, header, rows = next(tables(match[1]))
+    for section, header, rows in grouped(text):
         for key, *cells in rows:
             if header == LIVE and "GPT-Live bills sessions per second" in text:
                 models[key] = live_rates(cells)
@@ -183,17 +169,21 @@ def media(text: str, url: str, text_models: dict[str, list[Rate]]) -> list[Offer
                         raise ValueError("Duplicate OpenAI transcription price")
                     models[model_id] = charges
                     kinds[model_id] = kind
-            elif header == EMBEDDING and key == "Embedding" and section == "Standard":
-                key, first, *_ = cells
+            elif header == CATEGORY and key in INPUT_ONLY:
+                kind = key.lower()
+                key, first, *others = cells
+                if key in models or any(cell != "-" for cell in others):
+                    raise ValueError("Unexpected input-only price")
+                free = kind == "moderation" and first == "Free"
                 models[key] = [
                     Rate(
                         modality="text",
                         direction="input",
                         quantity=MILLION,
-                        price=usd(first),
+                        price=Decimal(0) if free else usd(first),
                     )
                 ]
-                kinds[key] = "embedding"
+                kinds[key] = kind
             elif header[:4] == MULTIMODAL and header[-1] in {
                 "Estimated cost",
                 "Cached input",

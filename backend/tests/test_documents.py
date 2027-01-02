@@ -455,3 +455,147 @@ def test_openai_media_rejects_unpaired_tiers_and_unknown_session_units() -> None
     ]:
         with pytest.raises(ValueError, match=reason):
             parse("openai", text)
+
+
+SPECIALIZED = """
+Specialized models
+
+Prices per 1M tokens.
+
+Standard
+
+### Grouped Pricing Table data
+| Category | Model | Input | Output | Cached input | 30m write | 12h write |
+| --- | --- | --- | --- | --- | --- | --- |
+| <a id="special"></a>Configurations | example-special (short context) | $2 | $10 | $0.20 | $2.50 | $5 |
+| Configurations | example-special (long context) | $4 | $15 | $0.40 | $5 | $10 |
+| Configurations | example-basic (short context) | $3 | $7 | - | - | - |
+| Configurations | example-basic (long context) | - | - | - | - | - |
+| Codex | example-code | $1.75 | $14 | $0.175 | - | - |
+| Search | example-search | $1.25 | $10 | - | - | - |
+| Embedding | example-embed | $0.1 | - | - | - | - |
+| Moderation | example-moderation | Free | - | - | - | - |
+
+Fast
+
+### Grouped Pricing Table data
+| Category | Model | Input | Output | Cached input |
+| --- | --- | --- | --- | --- |
+| Configurations | example-special (short context) | $4 | $20 | $0.40 |
+| Configurations | example-special (long context) | $8 | $30 | $0.80 |
+| Codex | example-code | $3.50 | $28 | $0.35 |
+"""
+
+
+def test_specialized_openai_tables_use_exact_ids_and_replace_the_entire_cache_tier() -> (
+    None
+):
+    models = {m.upstream_id: m for m in parse("openai", OPENAI + SPECIALIZED)}
+    assert set(models) == {
+        "example-a",
+        "example-special",
+        "example-basic",
+        "example-code",
+        "example-search",
+        "example-embed",
+        "example-moderation",
+    }
+    special = models["example-special"]
+    assert quote(
+        special, input_tokens=271000, cache_read_tokens=1000, output_tokens=1000
+    ).total == Decimal("0.5522")
+    assert quote(
+        special, input_tokens=271001, cache_read_tokens=1000, output_tokens=1000
+    ).total == Decimal("1.099404")
+    assert quote(special, cache_write_tokens=1000, cache_ttl="12h").total == Decimal(
+        "0.005"
+    )
+    for speed in ("fast", "priority"):
+        assert quote(
+            special,
+            service_tier=speed,
+            input_tokens=271001,
+            cache_read_tokens=1000,
+            output_tokens=1000,
+        ).total == Decimal("2.198808")
+        assert (
+            quote(
+                special, service_tier=speed, cache_write_tokens=1000, cache_ttl="12h"
+            ).total
+            is None
+        )
+        assert quote(
+            models["example-code"],
+            service_tier=speed,
+            input_tokens=1000,
+            output_tokens=1000,
+        ).total == Decimal("0.0315")
+    assert quote(models["example-basic"], input_tokens=300000).total == Decimal("0.9")
+    assert quote(
+        models["example-search"], input_tokens=1000, output_tokens=1000
+    ).total == Decimal("0.01125")
+    assert (
+        quote(models["example-search"], input_tokens=1000, service_tier="fast").total
+        is None
+    )
+    assert quote(models["example-embed"], input_tokens=1000).total == Decimal("0.0001")
+    free = models["example-moderation"]
+    assert free.model_type == "moderation"
+    assert quote(free, input_tokens=1000).total == Decimal(0)
+    assert quote(free, output_tokens=1000).total is None
+    assert quote(free, cache_read_tokens=1000).total is None
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("example-special (long context)", "unpaired (long context)"),
+        ("example-basic (long context)", "example-basic (short context)"),
+        ("example-code | $3.50", "fast-only | $3.50"),
+        ("example-search", "example-a"),
+        ("example-search", "Example Name"),
+        ("$4 | $15 | $0.40", "$4 | - | $0.40"),
+        (
+            "example-basic (long context) | - | - | -",
+            "example-basic (long context) | - | - | $0.12",
+        ),
+        ("Fast\n", "Experimental\n"),
+        ("$1.25 | $10 | - | - | -", "$1.25 | $10 | - | -"),
+        ("example-moderation | Free", "example-moderation | unknown"),
+        ("example-moderation | Free", "example-embed | Free"),
+        ("example-embed | $0.1 | -", "example-embed | $0.1 | $1"),
+        ("| Category | Model |", "| Model | Category |"),
+        ("| Category | Model |", "| Category |\n\n| Category | Model |"),
+        ("Prices per 1M tokens.", "Prices per 1K tokens."),
+    ],
+)
+def test_reject_ambiguous_specialized_openai_rows(old: str, new: str) -> None:
+    with pytest.raises(ValueError):
+        parse("openai", OPENAI + SPECIALIZED.replace(old, new, 1))
+
+
+def test_openai_categories_can_reorder_context_bands_without_repricing_other_models() -> (
+    None
+):
+    lines = SPECIALIZED.splitlines()
+    lines.append(
+        lines.pop(
+            next(
+                i
+                for i, line in enumerate(lines)
+                if "example-special (short context) | $4" in line
+            )
+        )
+    )
+    model = next(
+        row
+        for row in parse("openai", OPENAI + "\n".join(lines))
+        if row.upstream_id == "example-special"
+    )
+    assert quote(model, input_tokens=1000, service_tier="fast").total == Decimal(
+        "0.004"
+    )
+    assert quote(model, input_tokens=1000, service_tier="priority").total == Decimal(
+        "0.004"
+    )
+    assert quote(model, input_tokens=1000, region="regional").total is None

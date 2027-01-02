@@ -523,3 +523,27 @@ OPENINFER = """
     ],"slug":"z-image","type":"image_gen"}
 ]}}
 """
+
+CORALBRICKS = """{
+  "source":"dynamodb",
+  "models":[
+    {"slug":"deepseek-v4.1-flash-fast","name":"DeepSeek V4.1 Flash Fast",
+     "type":"chat","baseModel":"deepseek-ai/DeepSeek-V4.1-Flash",
+     "products":{"tokenApi":true,"privateEndpoint":true},
+     "inputPerM":0.22,"outputPerM":0.9,"cacheReadPerM":0.0045,"cacheWritePerM":0,
+     "openRouter":{"inputPerM":0.3,"outputPerM":1.2,"cachedPerM":0.006},
+     "deprecatedSlugs":["deepseek-v4.1-flash-fast-fp4"]},
+    {"slug":"deepseek-v4.1-flash-value","name":"DeepSeek V4.1 Flash Value",
+     "type":"chat","baseModel":"deepseek-ai/DeepSeek-V4.1-Flash",
+     "products":{"tokenApi":true,"privateEndpoint":false},
+     "inputPerM":0.0037,"outputPerM":0.1615,"cacheReadPerM":0.00165,"cacheWritePerM":0,
+     "flex":{"discountBps":4600,"inputPerM":0.001998,"cacheReadPerM":0.000891,"outputPerM":0.08721}},
+    {"slug":"clef-2","name":"Clef 2","type":"decision","products":{"tokenApi":true},
+     "inputPerM":0.06,"outputPerM":0,"cacheReadPerM":0.06,"cacheWritePerM":0},
+    {"slug":"qwen3-tts","name":"Qwen3-TTS","type":"speech","unit":"per_1m_chars",
+     "products":{"tokenApi":true},"inputPerM":12.857142,"outputPerM":0,"cacheReadPerM":0,"cacheWritePerM":0},
+    {"slug":"qwen3-asr-1.7b-value","name":"Qwen3-ASR 1.7B Value",
+     "type":"transcription","unit":"per_1m_sec","products":{"tokenApi":true},
+     "inputPerM":1.875,"outputPerM":0,"cacheReadPerM":0,"cacheWritePerM":0}
+  ]
+}"""

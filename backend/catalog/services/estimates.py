@@ -443,7 +443,7 @@ def estimate(model: Offering, work: Workload, sources: list[Source]) -> Estimate
             warnings.append(f"No applicable {option} rate for this transcription mode.")
     if not lines and not warnings:
         warnings.append("No priced quantities supplied.")
-    if any(
+    if model.price_last_seen or any(
         s.stale
         and (s.url == model.source or any(line.source == s.url for line in lines))
         for s in sources

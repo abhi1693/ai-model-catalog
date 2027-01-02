@@ -26,6 +26,14 @@ Each source has its own `checked_at` time. A model or provider page uses that pr
 
 If one provider’s data fails validation, its last successful time stays in place and its source is marked stale. The catalog can still record changes for other providers that passed validation. When a feed reports a publication date, `published_on` tells you when the upstream data changed. A successful check today can confirm a price list published several days ago.
 
+### When a Hugging Face listing disappears
+
+If the [router](https://router.huggingface.co/v1/models) omits an entire model, the catalog keeps its prices for up to 24 hours from the last time the router listed it. An explicit offline status or a change to the live routes takes effect immediately.
+
+The model page marks retained prices as stale. The listing’s `price_last_seen` gives the original verification time. Estimates return a subtotal and a warning with no confirmed total. Other models can still receive fresh prices. On the first sync after the grace period, the catalog can use a directory price for the same ID.
+
+Set `CATALOG_HF_PRICE_GRACE_HOURS` on the scheduler, workers and manual sync process to adjust the grace period. In Compose, set it in `.env` and restart Watch. Use `0` for immediate directory fallback.
+
 ## Follow changes
 
 The first refresh establishes a baseline. Later refreshes record changes to public API listings. The [Changes and RSS guide](./changes.mdx) explains how to compare prices over time, subscribe to a filtered feed and poll for new records. Each installation keeps its own history.

@@ -2185,6 +2185,19 @@
             "title": "Parameters",
             "type": "object"
           },
+          "price_last_seen": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last verified time for retained prices absent from the latest provider listing. These prices are stale.",
+            "title": "Price Last Seen"
+          },
           "price_review": {
             "anyOf": [
               {

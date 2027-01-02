@@ -51,6 +51,15 @@ def retirement_notices(
     }
 
 
+def retain_missing(current: Snapshot, previous: Snapshot, cutoff: datetime) -> None:
+    """An explicit listing, including one without usable rates, always wins."""
+    reported = {item.upstream_id for item in current.models}
+    for item in previous.models:
+        seen = item.price_last_seen or previous.checked_at
+        if item.has_rates and item.upstream_id not in reported and seen > cutoff:
+            current.models.append(item.model_copy(update={"price_last_seen": seen}))
+
+
 @dataclass(frozen=True)
 class ProviderFeed:
     provider: str
@@ -63,6 +72,7 @@ class ProviderFeed:
     inventory_only: bool = False
     requires_listing: bool = False
     revision: int = REVISION
+    retention_cutoff: Callable[[], datetime] | None = None
     normalize_history: Callable[[ChangeState], None] | None = None
     price_keys: Callable[[bytes], dict[str, str]] | None = None
     notices: Callable[[bytes, list[Offering]], Mapping[str, Notice | None]] | None = (
@@ -82,13 +92,15 @@ class ProviderFeed:
         async def reconcile(
             current: Snapshot, previous: Snapshot | None, body: bytes
         ) -> None:
-            assert self.notices is not None
-            current.notices = await retain_notices(
-                self.provider,
-                self.url,
-                previous,
-                self.notices(body, current.models),
-            )
+            if self.retention_cutoff and previous:
+                retain_missing(current, previous, self.retention_cutoff())
+            if self.notices:
+                current.notices = await retain_notices(
+                    self.provider,
+                    self.url,
+                    previous,
+                    self.notices(body, current.models),
+                )
 
         def validate(snapshot: Snapshot) -> None:
             for item in snapshot.models:
@@ -102,7 +114,7 @@ class ProviderFeed:
                     or any(r.tariff for r in item.routes)
                 )
 
-        return await download(
+        source, snapshot = await download(
             client,
             "tariffs",
             self.name,
@@ -112,11 +124,20 @@ class ProviderFeed:
             query=self.query,
             document_url=self.document_url,
             validate=validate,
-            reconcile=reconcile if self.notices else None,
+            reconcile=reconcile if self.notices or self.retention_cutoff else None,
             revision=(
                 max(self.revision, NOTICE_REVISION) if self.notices else self.revision
             ),
         )
+        if self.retention_cutoff and snapshot:
+            # A 304 rechecks the feed, never the listings missing from it.
+            cutoff = self.retention_cutoff()
+            snapshot.models = [
+                item
+                for item in snapshot.models
+                if item.price_last_seen is None or item.price_last_seen > cutoff
+            ]
+        return source, snapshot
 
 
 @dataclass(frozen=True)

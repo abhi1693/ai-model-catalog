@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field, PositiveInt, PrivateAttr
+from pydantic import AfterValidator, AwareDatetime, Field, PositiveInt, PrivateAttr
 
 from .base import Record, bounds
 from .pricing import (
@@ -157,6 +157,11 @@ class NoticeEvidence(Record):
 
 
 class Offering(NoticeEvidence, PricingInfo):
+    price_last_seen: AwareDatetime | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Last verified time for retained prices absent from the latest provider listing. These prices are stale.",
+    )
     listed_prices: ListedPrices | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

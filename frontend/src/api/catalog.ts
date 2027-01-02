@@ -524,6 +524,8 @@ export interface Offering {
   /** @items.minLength 1 */
   outputs?: string[];
   parameters?: OfferingParameters;
+  /** Last verified time for retained prices absent from the latest provider listing. These prices are stale. */
+  price_last_seen?: string | null;
   price_review?: PriceReview | null;
   price_source?: string | null;
   /**

@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Sequence
+from datetime import datetime
 from decimal import Decimal
 from functools import cached_property
 from typing import Literal
@@ -84,7 +85,10 @@ def model_types(models: list[Offering]) -> list[str]:
 def select(catalog: Catalog, models: list[Offering]) -> Catalog:
     owners: dict[str | None, set[str]] = defaultdict(set)
     metadata: dict[str, ModelMetadata] = {}
+    retained: dict[str, datetime] = {}
     for model in models:
+        if seen := model.price_last_seen:
+            retained[model.source] = min(retained.get(model.source, seen), seen)
         for url in evidence(model):
             owners[url].add(model.provider)
         key = model.canonical_id
@@ -99,7 +103,12 @@ def select(catalog: Catalog, models: list[Offering]) -> Catalog:
     return Catalog(
         models=models,
         sources=[
-            checked_source(s, catalog.provider_checks.get(s.name, {}), owners[s.url])
+            checked_source(
+                s,
+                catalog.provider_checks.get(s.name, {}),
+                owners[s.url],
+                retained.get(s.url),
+            )
             for s in catalog.sources
             if s.url in owners
         ],

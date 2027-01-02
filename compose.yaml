@@ -10,6 +10,7 @@ x-database: &database
   PGPASSWORD: ${POSTGRES_PASSWORD:-catalog}
 
 x-services-env: &services-env
+  CATALOG_HF_PRICE_GRACE_HOURS: ${CATALOG_HF_PRICE_GRACE_HOURS:-24}
   <<: *database
   VALKEY_URL: ${VALKEY_URL:-valkey://valkey:6379/0}
   VALKEY_SENTINELS: ${VALKEY_SENTINELS:-}

@@ -1,5 +1,7 @@
 """Prices belong to a particular live route on the Hugging Face router."""
 
+import os
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import NotRequired, TypedDict
 
@@ -54,7 +56,9 @@ def parse(data: ModelList[Model]) -> list[Offering]:
                     source=URL,
                 )
             )
-        if routes:
+        # Keep an explicitly offline listing unpriced. Omitting it would
+        # restore the last live route or let a directory advertise a quote.
+        if item["providers"]:
             arch = item["architecture"]
             result.append(
                 listing(
@@ -64,6 +68,7 @@ def parse(data: ModelList[Model]) -> list[Offering]:
                     item["id"],
                     [],
                     routes=routes,
+                    summary=None if routes else "The router reports no live provider.",
                     inputs=arch["input_modalities"],
                     outputs=arch["output_modalities"],
                 )
@@ -71,7 +76,18 @@ def parse(data: ModelList[Model]) -> list[Offering]:
     return result
 
 
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+def cutoff() -> datetime:
+    hours = int(os.getenv("CATALOG_HF_PRICE_GRACE_HOURS", "24"))
+    return now() - timedelta(hours=max(0, hours))
+
+
 feed = ProviderFeed(
+    retention_cutoff=cutoff,
+    revision=2,
     provider="huggingface",
     name="Hugging Face",
     url=URL,

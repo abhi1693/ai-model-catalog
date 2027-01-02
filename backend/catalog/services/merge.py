@@ -215,7 +215,13 @@ def assemble(
         if not snapshot:
             continue
         for item in snapshot.models:
-            extra = extras.pop((item.provider, item.upstream_id), None)
+            identity = (item.provider, item.upstream_id)
+            if feed.requires_listing:
+                # An invoicing SKU does not establish deployment availability.
+                known = extras.get(identity)
+                if known is None or known.access != "api":
+                    continue
+            extra = extras.pop(identity, None)
             if extra and feed.inventory_only:
                 # The source verifies IDs and operation types. Keep all other
                 # directory metadata and rates with their original attribution.

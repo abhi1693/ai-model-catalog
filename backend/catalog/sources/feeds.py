@@ -50,6 +50,7 @@ class ProviderFeed:
     text_model_type: str | None = None
     pricing_only: bool = False
     inventory_only: bool = False
+    requires_listing: bool = False
     revision: int = REVISION
     normalize_history: Callable[[ChangeState], None] | None = None
     price_keys: Callable[[bytes], dict[str, str]] | None = None

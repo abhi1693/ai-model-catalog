@@ -3,6 +3,7 @@
 import httpx
 
 from catalog.sources import (
+    azure,
     bedrock,
     deepinfra,
     huggingface,
@@ -42,6 +43,7 @@ from tests import (
     perplexity_fixtures,
     rate_fixtures,
 )
+from tests.azure import page as azure_prices
 from tests.bedrock import pricelist
 from tests.polly import polly_prices
 from tests.references import reference
@@ -220,6 +222,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
     if url in docs:
         return httpx.Response(200, text=docs[url])
     records = {
+        azure.URL: azure_prices(),
         polly.URL: polly_prices(),
         ovhcloud.MODELS: ovhcloud_fixtures.MODELS,
         nanogpt.URL: {

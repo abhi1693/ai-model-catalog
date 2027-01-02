@@ -7,9 +7,8 @@ from decimal import Decimal
 
 from ..schemas.catalog import Offering
 from ..schemas.pricing import Rate, Tariff
-from ..schemas.snapshots import Notice
 from .amounts import per_million
-from .feeds import ProviderFeed, RateFeed
+from .feeds import ProviderFeed, RateFeed, retirement_notices
 from .listings import MILLION, decimal, listing, tokens
 from .references import Object, document, record, rows, text, unique
 
@@ -150,15 +149,6 @@ def parse(body: bytes) -> list[Offering]:
     return result
 
 
-def notices(_body: bytes, models: list[Offering]) -> dict[str, Notice | None]:
-    return {
-        item.upstream_id: (
-            Notice(retirement=item.retirement) if item.retirement else None
-        )
-        for item in models
-    }
-
-
 def token_rates(row: Object) -> list[Rate]:
     price = record(row["pricing"])
     if row["object"] != "model" or any(
@@ -206,7 +196,7 @@ feed = ProviderFeed(
     CATALOG,
     parse,
     price_keys=price_keys,
-    notices=notices,
+    notices=retirement_notices,
 )
 pricing = RateFeed(
     "ovhcloud", "OVHcloud token prices", MODELS, token_sheet, prefer_over_directory=True

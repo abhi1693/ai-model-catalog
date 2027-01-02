@@ -13,6 +13,7 @@ test("the local provider icons cover the directory and fit the picker and model 
   await expect(links).toHaveCount(providers.length);
   for (const name of [
     /Amazon Polly/,
+    /AssemblyAI LLM Gateway/,
     /OpenInfer/,
     /Perplexity Orchestrator/,
     /Voyage AI/,

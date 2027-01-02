@@ -886,3 +886,30 @@ NEURALWATT = """{
         "cached_output_per_million":null,"flex_discount_multiplier":null}}}
 ]}
 """
+
+ASSEMBLYAI_GATEWAY = """{"data":[{
+  "id":"claude-haiku-5-5","name":"Haiku 5.5","retirement_date":0,
+  "context_length":1000000,"top_provider":{"context_length":1000000,"max_completion_tokens":128000},
+  "supported_parameters":["max_tokens","reasoning_effort","image_input","stream","tools"],
+  "available_regions":["us","eu","global"],"default_provider":{"id":"bedrock","name":"AWS Bedrock"},
+  "pricing":{
+    "us":{"prompt":0.11,"completions":0.55,"input_cache_read":0.011,"input_cache_write":0.1375,"input_cache_write_1h":0.22},
+    "eu":{"prompt":0.11,"completions":0.55,"input_cache_read":0.011,"input_cache_write":0.1375,"input_cache_write_1h":0.22},
+    "global":{"prompt":0.1,"completions":0.5,"input_cache_read":0.01,"input_cache_write":0.125,"input_cache_write_1h":0.2},
+    "regional_increase_percent":0.1
+  },
+  "providers":[{"id":"bedrock","name":"AWS Bedrock","prices":[
+    {"tier":"default","endpoints":["chat_completions"],"geo":"us",
+     "input":[{"prompt_size":"0-100K","price":0.11},{"prompt_size":"100K+","price":0.55}],
+     "output":[{"prompt_size":"0-100K","price":0.55},{"prompt_size":"100K+","price":2.75}],
+     "cached_input":0.011,"cache_write":[{"ttl":"5m","price":0.1375},{"ttl":"1h","price":0.22}]},
+    {"tier":"default","endpoints":["chat_completions"],"geo":"eu",
+     "input":[{"prompt_size":"0-100K","price":0.11},{"prompt_size":"100K+","price":0.55}],
+     "output":[{"prompt_size":"0-100K","price":0.55},{"prompt_size":"100K+","price":2.75}],
+     "cached_input":0.011,"cache_write":[{"ttl":"5m","price":0.1375},{"ttl":"1h","price":0.22}]},
+    {"tier":"default","endpoints":["chat_completions"],"geo":"global",
+     "input":[{"prompt_size":"0-100K","price":0.1},{"prompt_size":"100K+","price":0.5}],
+     "output":[{"prompt_size":"0-100K","price":0.5},{"prompt_size":"100K+","price":2.5}],
+     "cached_input":0.01,"cache_write":[{"ttl":"5m","price":0.125},{"ttl":"1h","price":0.2}]}
+  ]}]
+}]}"""

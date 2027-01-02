@@ -4,6 +4,7 @@ import httpx
 
 from catalog.sources import (
     aimlapi,
+    assemblyai_gateway,
     azure,
     bedrock,
     chutes,
@@ -90,6 +91,7 @@ _MARKET_IDS = {
         "qwen/qwen3-embedding-8b",
         "qwen/qwen3-asr-1.7b",
     ],
+    "assemblyai-llm-gateway": ["claude-haiku-5-5"],
     "assemblyai": [
         "assemblyai-tts-1",
         "assemblyai-tts-1-1",
@@ -300,6 +302,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
             return httpx.Response(200, json=pricelist(region))
     docs = {
         abliteration.URL: rate_fixtures.ABLITERATION,
+        assemblyai_gateway.URL: rate_fixtures.ASSEMBLYAI_GATEWAY,
         assemblyai.URL + ".md": rate_fixtures.ASSEMBLYAI,
         openinfer.ENDPOINT: rate_fixtures.OPENINFER,
         ovhcloud.CATALOG: ovhcloud_fixtures.CATALOG,

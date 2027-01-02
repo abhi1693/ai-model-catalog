@@ -199,6 +199,7 @@ def test_public_snapshots_and_provider_isolation(
                 "aimlapi",
                 "amazon-polly",
                 "assemblyai",
+                "assemblyai-llm-gateway",
                 "chutes",
                 "coralbricks",
                 "inferenceapis",

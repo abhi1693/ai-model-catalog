@@ -40,6 +40,17 @@ def json_models[T](parse: Callable[[T], list[Offering]]) -> ModelParser:
     return decode
 
 
+def retirement_notices(
+    _body: bytes, models: list[Offering]
+) -> dict[str, Notice | None]:
+    return {
+        item.upstream_id: (
+            Notice(retirement=item.retirement) if item.retirement else None
+        )
+        for item in models
+    }
+
+
 @dataclass(frozen=True)
 class ProviderFeed:
     provider: str

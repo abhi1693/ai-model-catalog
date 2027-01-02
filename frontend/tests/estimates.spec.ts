@@ -619,3 +619,37 @@ test("energy billing labels the listed rates and keeps them out of fixed estimat
     expect(markdown).not.toContain("Example cost");
   }
 });
+
+test("AssemblyAI Gateway starts with US rates and switches to global routing explicitly", async ({
+  page,
+}) => {
+  await page.goto("/models/assemblyai-llm-gateway/claude-haiku-5-5");
+  await expect(
+    page.getByText(/Default prices apply to the US endpoint/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Estimate cost" }).press("Enter");
+  const form = page.getByRole("form", { name: "Usage per request" });
+  await form.getByLabel("Uncached input tokens").fill("1000");
+  await form.getByLabel("Output tokens", { exact: true }).fill("1000");
+  const calculate = form.getByRole("button", { name: "Calculate" });
+  const result = page.getByRole("region", { name: "Cost breakdown" });
+  await calculate.click();
+  await expect(result).toContainText("$0.00066 USD");
+  await chooseOption(page, "Route", "global");
+  await expect(result).toHaveCount(0);
+  await calculate.click();
+  await expect(result).toContainText("$0.0006 USD");
+  await expect(result.getByText("Official")).toBeVisible();
+  await expect(page).toHaveURL(/route=global/);
+  const logo = page
+    .getByRole("group", { name: "Model identity" })
+    .locator("img");
+  await expect(logo).toHaveAttribute("src", /\/logos\/assemblyai\.svg$/);
+  await expect
+    .poll(() =>
+      logo.evaluate(
+        (el) => el instanceof HTMLImageElement && el.naturalWidth > 0,
+      ),
+    )
+    .toBe(true);
+});

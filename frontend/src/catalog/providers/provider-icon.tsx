@@ -159,7 +159,8 @@ export function ProviderIcon({
   iconKey?: Provider["icon_key"];
 }) {
   const [failed, setFailed] = useState<string>();
-  const key = iconKey && hasLogo(iconKey) ? iconKey : id;
+  const brandKey = id === "assemblyai-llm-gateway" ? "assemblyai" : id;
+  const key = iconKey && hasLogo(iconKey) ? iconKey : brandKey;
   if (!hasLogo(key) || failed === key)
     return <Building2 aria-hidden className="logo" />;
   const brand = Object.hasOwn(colored, key) ? colored[key] : undefined;

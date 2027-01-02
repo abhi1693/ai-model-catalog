@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from ..schemas.catalog import Source, SourceOrigin
 from . import (
     aimlapi,
+    assemblyai_gateway,
     azure,
     bedrock,
     cerebras,
@@ -171,6 +172,7 @@ DEFAULT_SOURCES = SourceRegistry(
         abliteration.feed,
         aimlapi.feed,
         assemblyai.feed,
+        assemblyai_gateway.feed,
         azure.feed,
         cerebras.feed,
         openrouter.feed,

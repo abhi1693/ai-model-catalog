@@ -363,3 +363,37 @@ async def test_cancellation_propagates_without_logging_a_server_failure(
     assert access["level"] == "DEBUG" and access["error"] == "cancelled"
     assert any(row["event"] == "refresh.cancelled" for row in rows)
     assert not any(row["level"] == "ERROR" for row in rows)
+
+
+def test_request_id_can_be_hidden_without_breaking_request_correlation(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("CATALOG_LOG_OMIT_FIELDS", "request_id, refresh_id")
+    with TestClient(api.app, base_url="http://127.0.0.1:8100") as client:
+        startup.publish(client)
+        response = client.get("/v1/browse?q=private-query")
+        assert re.fullmatch(r"[a-f0-9]{32}", response.headers["x-request-id"])
+    rows = events(capsys)
+    assert all("request_id" not in row and "refresh_id" not in row for row in rows)
+    assert any(
+        row["event"] == "http.request" and row.get("status") == 200 for row in rows
+    )
+
+
+def test_selected_fields_preserve_order_drop_empty_events_and_do_not_expose_record_attributes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from catalog.console import console, correlate, log
+
+    monkeypatch.setenv("CATALOG_LOG_FIELDS", "status, pathname,request_id,status,route")
+    monkeypatch.setenv("CATALOG_LOG_OMIT_FIELDS", "request_id")
+    with console("backend"), correlate("request_id"):
+        log("empty")
+        log("http.request", route="/v1/browse", status=200)
+    assert capsys.readouterr().out == '{"status":200,"route":"/v1/browse"}\n'
+
+    monkeypatch.setenv("CATALOG_LOG_FORMAT", "plain")
+    monkeypatch.setenv("CATALOG_LOG_FIELDS", "level,event,request_id,route")
+    with console("backend"), correlate("request_id"):
+        log("http.request", route="/v1/browse", status=200)
+    assert capsys.readouterr().out == "INFO http.request route=/v1/browse\n"

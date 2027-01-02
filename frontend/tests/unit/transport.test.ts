@@ -24,15 +24,24 @@ const page: ChangePage = {
   last_price_change: null,
 };
 
-const { CATALOG_LOG_LEVEL, CATALOG_LOG_FORMAT } = process.env;
+const {
+  CATALOG_LOG_LEVEL,
+  CATALOG_LOG_FORMAT,
+  CATALOG_LOG_FIELDS,
+  CATALOG_LOG_OMIT_FIELDS,
+} = process.env;
 beforeEach(() => {
   process.env.CATALOG_LOG_LEVEL = "INFO";
   process.env.CATALOG_LOG_FORMAT = "json";
+  delete process.env.CATALOG_LOG_FIELDS;
+  delete process.env.CATALOG_LOG_OMIT_FIELDS;
 });
 afterEach(() => {
   for (const [key, value] of Object.entries({
     CATALOG_LOG_LEVEL,
     CATALOG_LOG_FORMAT,
+    CATALOG_LOG_FIELDS,
+    CATALOG_LOG_OMIT_FIELDS,
   })) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -458,4 +467,35 @@ void test("server lookups forward a single proxy-verified IP only on the private
     [null, null, null, null, "IN", null, null],
   );
   assert.ok(requests.every((h) => !h.has("cookie") && !h.has("X-Real-IP")));
+});
+
+void test("server logs can omit IDs or select safe fields without changing request headers", async (context) => {
+  const info = context.mock.method(console, "info", () => {});
+  const response = () =>
+    Response.json({ models: [], sources: [] } satisfies Catalog, {
+      headers: { "x-request-id": "c".repeat(32) },
+    });
+  context.mock.method(globalThis, "fetch", async () => response());
+  process.env.CATALOG_LOG_OMIT_FIELDS = " request_id, runtime";
+  await getProvider("private-provider");
+  const first = String(info.mock.calls[0]?.arguments[0]);
+  assert.match(first, /"event":"api.request"/);
+  assert.doesNotMatch(first, /request_id|runtime|private/);
+
+  process.env.CATALOG_LOG_FIELDS =
+    "status,event,request_id,status, pathname,__proto__";
+  await getProvider("private-provider");
+  assert.equal(
+    info.mock.calls[1]?.arguments[0],
+    '{"status":200,"event":"api.request"}',
+  );
+  process.env.CATALOG_LOG_FORMAT = "plain";
+  await getProvider("private-provider");
+  assert.equal(info.mock.calls[2]?.arguments[0], "status=200 api.request");
+  process.env.CATALOG_LOG_FIELDS = "request_id";
+  await getProvider("private-provider");
+  process.env.CATALOG_LOG_LEVEL = "critical";
+  delete process.env.CATALOG_LOG_FIELDS;
+  await getProvider("private-provider");
+  assert.equal(info.mock.calls.length, 3);
 });

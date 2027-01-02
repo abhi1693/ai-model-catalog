@@ -11,7 +11,7 @@ import httpx
 from sqlalchemy.exc import SQLAlchemyError
 
 from .cli_output import show_schedule, show_sync
-from .console import LOG_LEVELS, console, elapsed_ms, log, log_level
+from .console import LOG_LEVELS, command_logs, console, elapsed_ms, log
 from .database import close_database
 from .services.change_cache import close_cache
 from .services.collection import collect
@@ -39,6 +39,16 @@ def model_id(value: str) -> tuple[str, str]:
     if not key.strip() or key != key.strip():
         raise argparse.ArgumentTypeError("Use provider/upstream_id")
     return provider_id(owner), key
+
+
+def log_fields(value: str) -> str:
+    if not all(
+        re.fullmatch(r"[a-z][a-z0-9_]*", field.strip()) for field in value.split(",")
+    ):
+        raise argparse.ArgumentTypeError(
+            "Use comma-separated log fields, for example level,event,source"
+        )
+    return value
 
 
 def parse(argv: list[str]) -> argparse.Namespace:
@@ -106,6 +116,20 @@ def parse(argv: list[str]) -> argparse.Namespace:
             default=argparse.SUPPRESS,
             help="Minimum log level on stderr (default CATALOG_LOG_LEVEL or info)",
         )
+        sub.add_argument(
+            "--log-fields",
+            type=log_fields,
+            metavar="FIELDS",
+            default=argparse.SUPPRESS,
+            help="Keep only these log fields, in order (e.g. level,event,source)",
+        )
+        sub.add_argument(
+            "--omit-log-fields",
+            type=log_fields,
+            metavar="FIELDS",
+            default=argparse.SUPPRESS,
+            help="Remove these fields from logs (e.g. request_id,refresh_id)",
+        )
     for sub in (parser, run, schedule, show, change, reset):
         output = sub.add_mutually_exclusive_group()
         output.add_argument(
@@ -123,7 +147,9 @@ def parse(argv: list[str]) -> argparse.Namespace:
                 default=argparse.SUPPRESS,
                 help="Alias for --output json",
             )
-    parser.set_defaults(log_level=None, output="none")
+    parser.set_defaults(
+        log_level=None, log_fields=None, omit_log_fields=None, output="none"
+    )
     args = parser.parse_args(argv)
     if args.command == "sync":
         if args.all == bool(args.provider or args.model):
@@ -147,8 +173,9 @@ async def command(
 async def execute(
     args: argparse.Namespace, transport: httpx.AsyncBaseTransport | None
 ) -> None:
-    with console(
-        "scheduler" if args.command == "scheduler" else "cli", level=args.log_level
+    with (
+        command_logs(args.log_level, args.log_fields, args.omit_log_fields),
+        console("scheduler" if args.command == "scheduler" else "cli"),
     ):
         try:
             if args.command == "scheduler":
@@ -241,18 +268,21 @@ def cli() -> int:
 
         from .worker import run_worker
 
-        try:
-            run_worker(log_level(args.log_level))
-        except (ValueError, RedisError) as exc:
-            with console("worker", level=args.log_level):
-                log(
-                    "command.failed",
-                    level=logging.CRITICAL,
-                    command="worker",
-                    detail=f"RQ unavailable ({type(exc).__name__}). Check Valkey configuration.",
-                )
-            return 1
-        return 0
+        with command_logs(
+            args.log_level, args.log_fields, args.omit_log_fields
+        ) as level:
+            try:
+                run_worker(level)
+            except (ValueError, RedisError) as exc:
+                with console("worker"):
+                    log(
+                        "command.failed",
+                        level=logging.CRITICAL,
+                        command="worker",
+                        detail=f"RQ unavailable ({type(exc).__name__}). Check Valkey configuration.",
+                    )
+                return 1
+            return 0
     return asyncio.run(main(args))
 
 

@@ -8,6 +8,7 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from logging.handlers import QueueListener
 from queue import Full, Queue
@@ -21,11 +22,43 @@ _context: ContextVar[dict[str, str] | None] = ContextVar(
     "catalog_log_context", default=None
 )
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+_HEADERS = {"timestamp", "level", "service", "event"}
 
 
-def log_level(override: str | None = None) -> str:
-    level = (override or os.getenv("CATALOG_LOG_LEVEL", "")).upper()
-    return level if level in LOG_LEVELS else "INFO"
+@dataclass(frozen=True)
+class LogOptions:
+    level: str | None = None
+    fields: str | None = None
+    omit: str | None = None
+
+    @property
+    def threshold(self) -> str:
+        level = (self.level or os.getenv("CATALOG_LOG_LEVEL", "")).upper()
+        return level if level in LOG_LEVELS else "INFO"
+
+
+_options: ContextVar[LogOptions | None] = ContextVar(
+    "catalog_log_options", default=None
+)
+
+
+@contextmanager
+def command_logs(
+    level: str | None, fields: str | None, omit: str | None
+) -> Iterator[str]:
+    """Scope overrides to one command, including the jobs forked by its RQ worker."""
+    options = LogOptions(level, fields, omit)
+    token = _options.set(options)
+    try:
+        yield options.threshold
+    finally:
+        _options.reset(token)
+
+
+def field_names(value: str) -> tuple[str, ...]:
+    return tuple(
+        dict.fromkeys(name.strip() for name in value.split(",") if name.strip())
+    )
 
 
 def elapsed_ms(started: float) -> float:
@@ -60,32 +93,47 @@ class ConsoleFormatter(logging.Formatter):
         super().__init__()
         self.service = service
         self.plain = os.getenv("CATALOG_LOG_FORMAT", "").lower() == "plain"
+        options = _options.get() or LogOptions()
+        self.threshold = options.threshold
+        self.fields = field_names(options.fields or os.getenv("CATALOG_LOG_FIELDS", ""))
+        self.omit = frozenset(
+            field_names(options.omit or os.getenv("CATALOG_LOG_OMIT_FIELDS", ""))
+        )
+
+    def has_fields(self, record: logging.LogRecord) -> bool:
+        available = _HEADERS.union(getattr(record, "fields", {}))
+        return any(
+            key in available and key not in self.omit
+            for key in self.fields or available
+        )
 
     def format(self, record: logging.LogRecord) -> str:
-        timestamp = datetime.fromtimestamp(record.created, UTC).isoformat(
-            timespec="milliseconds"
-        )
-        fields: dict[str, Field] = getattr(record, "fields", {})
+        # Select exclusively from public event fields. A LogRecord also carries
+        # internal details such as source paths and exception information.
+        fields: dict[str, Field] = {
+            "timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(
+                timespec="milliseconds"
+            ),
+            "level": record.levelname,
+            "service": self.service,
+            "event": record.getMessage(),
+            **getattr(record, "fields", {}),
+        }
+        if self.fields or self.omit:
+            fields = {
+                key: fields[key]
+                for key in self.fields or fields
+                if key in fields and key not in self.omit
+            }
         if self.plain:
-            return " ".join(
-                [
-                    timestamp,
-                    record.levelname,
-                    self.service,
-                    plain_value(record.getMessage()),
-                    *(f"{key}={plain_value(value)}" for key, value in fields.items()),
-                ]
-            )
-        return json.dumps(
-            {
-                "timestamp": timestamp,
-                "level": record.levelname,
-                "service": self.service,
-                "event": record.getMessage(),
-                **fields,
-            },
-            separators=(",", ":"),
-        )
+            return " ".join(plain_field(key, value) for key, value in fields.items())
+        return json.dumps(fields, separators=(",", ":"))
+
+
+def plain_field(key: str, value: Field) -> str:
+    if key in _HEADERS:
+        return plain_value(value) if key == "event" else str(value)
+    return f"{key}={plain_value(value)}"
 
 
 class ConsoleQueue(logging.Handler):
@@ -110,15 +158,16 @@ class ConsoleQueue(logging.Handler):
 @contextmanager
 def console(
     service: Literal["backend", "migrate", "cli", "scheduler", "worker"],
-    *,
-    level: str | None = None,
 ) -> Iterator[None]:
     records: Queue[logging.LogRecord] = Queue(maxsize=4096)
     handler = ConsoleQueue(records)
     output = logging.StreamHandler(
         sys.stderr if service in {"cli", "scheduler", "worker"} else sys.stdout
     )
-    output.setFormatter(ConsoleFormatter(service))
+    formatter = ConsoleFormatter(service)
+    if formatter.fields or formatter.omit:
+        output.addFilter(formatter.has_fields)
+    output.setFormatter(formatter)
     listener = QueueListener(records, output)
     access = logging.getLogger("uvicorn.access")
     httpx = logging.getLogger("httpx")
@@ -126,7 +175,7 @@ def console(
     # The framework defaults include raw paths and query parameters.
     access.disabled = True
     httpx.setLevel(max(httpx.getEffectiveLevel(), logging.WARNING))
-    _logger.setLevel(log_level(level))
+    _logger.setLevel(formatter.threshold)
     _logger.propagate = False
     _logger.addHandler(handler)
     listener.start()

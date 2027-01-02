@@ -86,10 +86,8 @@ async def run_job(telemetry: Telemetry | None) -> None:
 
 def sync_due() -> None:
     """The work horse opens its own loop and connections after the fork."""
-    # The fork inherits RQ's configured level, but starts a fresh console listener.
-    worker_log = logging.getLogger("rq.worker")
-    level = logging.getLevelName(worker_log.level) if worker_log.level else None
-    with console("worker", level=level), monitoring() as telemetry:
+    # Start the listener in the job process after RQ has forked.
+    with console("worker"), monitoring() as telemetry:
         try:
             asyncio.run(run_job(telemetry))
         except (

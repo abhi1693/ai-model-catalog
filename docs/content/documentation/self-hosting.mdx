@@ -252,6 +252,15 @@ CATALOG_LOG_LEVEL=INFO
 
 Choose `plain` for readable lines or `json` for one JSON object per catalog event. Outside Compose the default is `json`. The settings apply to migrations, the API, scheduler, workers and web service. Reload any open browser tabs after restarting. Framework messages and Compose prefixes have their own formatting.
 
+To hide request and refresh IDs in catalog logs, set `CATALOG_LOG_OMIT_FIELDS=request_id,refresh_id`. The API still returns the `X-Request-ID` header. To keep a shorter list in a specific order, set `CATALOG_LOG_FIELDS=level,event,route,status,source,duration_ms`. Leave both unset for all fields.
+
+Override either list for one command with `--log-fields` or `--omit-log-fields`. Omission takes precedence. A field appears only on events that supply it. An event with no selected fields produces no line. Include `event` and `detail` to keep failure messages. These options apply to both plain text and JSON logs and leave the command result unchanged.
+
+```bash
+docker compose exec backend .venv/bin/python -m catalog sync --provider anthropic --omit-log-fields refresh_id
+docker compose exec -T backend .venv/bin/python -m catalog schedule list --log-fields level,event,action,targets,detail --output json
+```
+
 - **Trace a request.** For a browser request, copy the `X-Request-ID` response header from the Network panel. For a server-rendered page, find `request_id` in the web server’s `api.request` log. Match the ID to `http.request` on the API. Compare the route, status and `duration_ms`. Catalog events omit query strings, provider path values, credentials and request and response bodies.
 - **Find throttled requests.** Filter the backend console for `rate_limit.exceeded`. Each rejection produces one `http.request` warning with status `429`, the limiting `budget` (`client`, `global`, `download` or `global_download`), the decision `source` (`postgresql` or `valkey`) and `retry_after` in seconds. The log omits the client IP.
 - **Check a restart.** Look for `catalog.restored` followed by `service.ready` when the API can use the saved catalog immediately. A request log includes `error` only when an exception or cancellation occurred.

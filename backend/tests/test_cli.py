@@ -205,3 +205,71 @@ def test_cli_invocation_uses_table_without_exposing_untrusted_diagnostics(
     assert "anthropic" in out and "enabled" in out and "@directory" in out
     assert json.loads(err.splitlines()[-1])["event"] == "command.finished"
     assert "private" not in failure_detail(ValueError("private-upstream-payload"))
+
+
+@pytest.mark.anyio
+async def test_log_field_flags_preserve_stdout_and_do_not_leak_between_commands(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("CATALOG_LOG_FIELDS", "timestamp,level,event")
+    await command(
+        [
+            "--log-fields",
+            "event, source,refresh_id,event",
+            "sync",
+            "--all",
+            "--omit-log-fields",
+            "refresh_id",
+            "--output",
+            "json",
+        ],
+        transport=startup.transport,
+    )
+    out, err = streams(capsys)
+    assert json.loads(out)["history_available"] is True
+    records = [json.loads(line) for line in err.splitlines()]
+    assert records[0] == {"event": "command.started"}
+    assert all(row.keys() <= {"event", "source"} for row in records)
+    assert any(row.get("source") for row in records)
+
+    monkeypatch.setenv("CATALOG_LOG_FORMAT", "plain")
+    await command(
+        [
+            "schedule",
+            "list",
+            "--provider",
+            "anthropic",
+            "--log-fields",
+            "action,event,targets",
+        ]
+    )
+    assert streams(capsys) == (
+        "",
+        "action=list command.started\naction=list command.finished targets=1\n",
+    )
+    await command(["schedule", "list"])
+    _, err = streams(capsys)
+    assert " INFO command.finished" in err and "targets=" not in err
+
+
+@pytest.mark.parametrize(
+    "fields",
+    ["", "event,,status", "service,*", "level --output", "request_id\nprivate"],
+)
+def test_invalid_log_field_names_are_rejected(fields: str) -> None:
+    with pytest.raises(SystemExit, match="2"):
+        parse(["schedule", "list", "--log-fields", fields])
+
+
+def test_worker_filters_startup_errors(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        sys, "argv", ["catalog", "worker", "--log-fields", "event,command"]
+    )
+    assert cli() == 1
+    out, err = streams(capsys)
+    assert not out and json.loads(err) == {
+        "event": "command.failed",
+        "command": "worker",
+    }

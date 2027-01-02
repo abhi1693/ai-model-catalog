@@ -1,4 +1,4 @@
-const levels = { DEBUG: 10, INFO: 20, WARNING: 30, ERROR: 40 };
+const levels = { DEBUG: 10, INFO: 20, WARNING: 30, ERROR: 40, CRITICAL: 50 };
 type Level = keyof typeof levels;
 type Outcome =
   | "success"
@@ -9,11 +9,46 @@ type Outcome =
   | "network_error"
   | "missing_origin";
 
+function fieldNames(value?: string) {
+  return new Set(
+    value
+      ?.split(",")
+      .map((key) => key.trim())
+      .filter(Boolean),
+  );
+}
+
+function formatLog(
+  fields: Record<string, string | number | null>,
+  format: string,
+) {
+  const keep = fieldNames(process.env.CATALOG_LOG_FIELDS);
+  const omit = fieldNames(process.env.CATALOG_LOG_OMIT_FIELDS);
+  const keys = keep.size ? [...keep] : Object.keys(fields);
+  const selected = keys.filter(
+    (key) => Object.hasOwn(fields, key) && !omit.has(key),
+  );
+  if (!selected.length) return;
+  if (format === "plain") {
+    return selected
+      .map((key) =>
+        ["timestamp", "level", "service", "event"].includes(key)
+          ? fields[key]
+          : `${key}=${fields[key]}`,
+      )
+      .join(" ");
+  }
+  return JSON.stringify(fields, selected);
+}
+
 function consoleSettings() {
   const level = process.env.CATALOG_LOG_LEVEL?.toUpperCase();
   const format = process.env.CATALOG_LOG_FORMAT;
   const logLevel: Level =
-    level === "DEBUG" || level === "WARNING" || level === "ERROR"
+    level === "DEBUG" ||
+    level === "WARNING" ||
+    level === "ERROR" ||
+    level === "CRITICAL"
       ? level
       : "INFO";
   return {
@@ -54,30 +89,22 @@ export function logRequest(
 
   const id = response?.headers.get("x-request-id");
   const timestamp = new Date().toISOString();
-  const fields = {
-    runtime: "server",
-    route: routeTemplate(url),
-    outcome,
-    status: response?.status ?? null,
-    duration_ms: Math.round((performance.now() - started) * 100) / 100,
-    request_id: id && /^[a-f0-9]{32}$/.test(id) ? id : null,
-  };
-  const message =
-    logFormat === "plain"
-      ? [
-          timestamp,
-          level,
-          "frontend",
-          "api.request",
-          ...Object.entries(fields).map(([key, value]) => `${key}=${value}`),
-        ].join(" ")
-      : JSON.stringify({
-          timestamp,
-          level,
-          service: "frontend",
-          event: "api.request",
-          ...fields,
-        });
+  const message = formatLog(
+    {
+      timestamp,
+      level,
+      service: "frontend",
+      event: "api.request",
+      runtime: "server",
+      route: routeTemplate(url),
+      outcome,
+      status: response?.status ?? null,
+      duration_ms: Math.round((performance.now() - started) * 100) / 100,
+      request_id: id && /^[a-f0-9]{32}$/.test(id) ? id : null,
+    },
+    logFormat,
+  );
+  if (!message) return;
   // React replays server console calls in the browser during development.
   if (process.env.NODE_ENV === "development") {
     const stream =

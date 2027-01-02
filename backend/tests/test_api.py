@@ -201,6 +201,7 @@ def test_public_snapshots_and_provider_isolation(
                 "coralbricks",
                 "inferenceapis",
                 "lyceum",
+                "meta",
                 "minimax",
                 "moonshotai",
                 "morph",

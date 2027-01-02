@@ -640,3 +640,100 @@ Kimi K3.2 Flash Flex cached input is free (\$0.00 per 1M tokens) through January
 
 Call it with `model: "accounts/fireworks/models/rune"` for decisions.
 """
+
+
+META = """
+# Pricing and rate limits
+
+## Pricing modes
+
+Contributor applies to Muse Code. Removed: `muse-spark-1.2-contributor`.
+[Muse Realtime Voice](https://dev.meta.ai/docs/muse-realtime-voice)
+
+## Model pricing
+
+### Muse Wonder
+
+Model: `muse-wonder-1.0`.
+
+| Usage | Standard mode (per 1M tokens) |
+| - | - |
+| Cached input | $0.20 |
+| Input | $4.00 |
+| Output | $20.00 |
+
+### Muse Spark
+
+Models: `muse-spark-1.3`, `muse-spark-1.2`, and `muse-spark-1.1`, in Standard mode.
+
+| Usage | Standard mode (per 1M tokens) |
+| - | - |
+| Input | $1.25 |
+| Output | $4.25 |
+| Cached input | $0.15 |
+
+### Muse Ember
+
+Models: `muse-ember-1.1` and `muse-ember-1.0`, in Standard mode only.
+
+Muse Ember 1.1 (`muse-ember-1.1`) rates:
+
+| Usage | Standard mode (per 1M tokens) |
+| - | - |
+| Cached input | $0.002 |
+| Input | $0.07 |
+| Output | $0.35 |
+
+Muse Ember 1.0 (`muse-ember-1.0`) has two price tiers, cached tokens included. Long-context rates in full.
+
+| Usage | Up to 200K input tokens (per 1M tokens) | Over 200K input tokens (per 1M tokens) |
+| - | - | - |
+| Cached input | $0.004 | $0.012 |
+| Input | $0.10 | $0.30 |
+| Output | $0.50 | $1.50 |
+
+### Token pricing notes
+
+- **Web search grounding**: **$2.50 per 1,000 search queries**, plus tokens.
+
+### Muse Image
+
+| Model | Usage | Price |
+| - | - | - |
+| `muse-image-2.0` | Generated image | $0.01 per image |
+| `muse-image-1.0` | Generated image | $0.01 per image |
+
+### Muse Video
+
+Model: `muse-video-2.0`.
+
+| Usage | Price |
+| - | - |
+| Generated video | $0.08 per second |
+| Input video | $0.07 per second |
+
+### Muse Voice Transcribe
+
+| Usage | Price |
+| - | - |
+| Audio processed | $0.18 per hour |
+
+### Muse Realtime Voice
+
+| Usage | Price |
+| - | - |
+| Session time | $0.02 per minute |
+
+### Segment Anything Model 3.1
+
+| Usage | Price |
+| - | - |
+| Video segmentation | $0.20 per 1,000 frames |
+
+## Rate limits
+
+| Model | Requests per minute (RPM) |
+| - | - |
+| `muse-voice-transcribe-1.0` | None |
+| `sam-3.1` | 3000 |
+"""

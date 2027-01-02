@@ -33,6 +33,7 @@ from .documents import (
     voyage,
     workers_ai,
     xai,
+    xiaomi,
     zai,
 )
 from .feeds import ComparisonFeed, DirectoryLoader, NoticeFeed, ProviderFeed, RateFeed
@@ -155,6 +156,7 @@ DEFAULT_SOURCES = SourceRegistry(
         mistral.feed,
         voyage.feed,
         workers_ai.feed,
+        xiaomi.feed,
         xai.feed,
         zai.feed,
     ),

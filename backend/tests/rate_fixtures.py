@@ -343,3 +343,50 @@ The Batch API offers a **33% discount** compared to our standard endpoints.
 | `voyage-3-lite`<br />`rerank-2.5-lite` | $0.00002 | $0.02 |
 | `voyage-01`<br />`voyage-2` | $0.0001 | $0.1 |
 """
+
+XIAOMI = """
+- Billing Unit: China：RMB / M tokens; Overseas: dollar / M tokens
+- Cache Write: Limited-time Free
+
+### Domestic Pricing of the Model
+
+<table><tbody><tr><td>`mimo-v2.6-pro`</td><td>¥3</td></tr></tbody></table>
+
+### Overseas Pricing of the Model
+
+**Language Models**
+
+<table>
+<thead><tr>
+<th>**Inference Type**</th><th>**Model Name**</th>
+<th>**Input (Cache Hit)**</th><th>**Input (Cache Miss)**</th><th>**Output**</th>
+</tr></thead>
+<tbody>
+<tr><td rowspan="2"><span>**Real-time API**</span></td>
+<td>`mimo-v2.6-pro`</td><td>$0.0036</td><td>$0.435</td><td>$0.87</td></tr>
+<tr><td>`mimo-v2.6-pro-ultraspeed`</td><td>$0.036</td><td>$4.35</td><td>$8.70</td></tr>
+<tr><td>**Batch API**</td>
+<td>`mimo-v2.6-pro`</td><td>$0.0018</td><td>$0.2175</td><td>$0.435</td></tr>
+</tbody></table>
+
+**ASR Series**
+
+<table>
+<thead><tr><th>**Model Name**</th><th>**Input audio duration**</th></tr></thead>
+<tbody><tr><td>`mimo-v2.5-asr`</td><td>$0.074 /h</td></tr></tbody>
+</table>
+
+**TTS Series**
+
+Free for a limited time: `mimo-v2.5-tts`, `mimo-v2.5-tts-voiceclone`
+
+### Pricing for Web Search Plugins
+
+<table>
+<thead><tr><th>**Service Item**</th><th>**Price**</th><th>**Description**</th></tr></thead>
+<tbody>
+<tr><td>Domestic Internet Connectivity Service</td><td>¥16 /1000 times</td><td>Domestic</td></tr>
+<tr><td>Overseas Internet Connectivity Service</td><td>$5 /1000 times</td><td>Overseas</td></tr>
+</tbody>
+</table>
+"""

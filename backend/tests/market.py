@@ -24,6 +24,7 @@ from catalog.sources.documents import (
     voyage,
     workers_ai,
     xai,
+    xiaomi,
     zai,
 )
 from catalog.sources.notices import groq as groq_notices, together as together_notices
@@ -52,6 +53,7 @@ def market(url: str, *, previous: bool = False) -> httpx.Response | None:
         mistral_prices.URL: rate_fixtures.PRICES,
         voyage.URL: rate_fixtures.VOYAGE,
         workers_ai.URL: rate_fixtures.WORKERS_ALL,
+        xiaomi.URL: rate_fixtures.XIAOMI,
         xai.URL: rate_fixtures.GROK,
         zai.URL: rate_fixtures.ZAI,
         groq_notices.URL + ".md": notice_fixtures.GROQ,

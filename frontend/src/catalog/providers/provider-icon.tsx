@@ -49,6 +49,7 @@ import upstage from "@lobehub/icons-static-svg/icons/upstage-color.svg";
 import venice from "@lobehub/icons-static-svg/icons/venice-color.svg";
 import vertexai from "@lobehub/icons-static-svg/icons/vertexai-color.svg";
 import volcengine from "@lobehub/icons-static-svg/icons/volcengine-color.svg";
+import voyage from "@lobehub/icons-static-svg/icons/voyage-color.svg";
 import wandb from "@lobehub/icons-static-svg/icons/wandb-color.svg";
 import workersai from "@lobehub/icons-static-svg/icons/workersai-color.svg";
 import zhipu from "@lobehub/icons-static-svg/icons/zhipu-color.svg";
@@ -96,6 +97,7 @@ const colored: Record<string, StaticImageData> = {
   "openai-codex": codex,
   openrouter,
   perplexity,
+  "perplexity-orchestrator": perplexity,
   phala,
   poe,
   poolside,
@@ -111,6 +113,7 @@ const colored: Record<string, StaticImageData> = {
   upstage,
   venice,
   volcengine,
+  voyage,
   wandb,
   zhipuai: zhipu,
   "zhipuai-coding-plan": zhipu,

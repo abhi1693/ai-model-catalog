@@ -11,6 +11,20 @@ test("the local provider icons cover the directory and fit the picker and model 
   await expect(alpha.locator("img")).toBeVisible();
   const links = page.locator("main a[href^='/providers/']");
   await expect(links).toHaveCount(providers.length);
+  for (const name of [/Perplexity Orchestrator/, /Voyage AI/]) {
+    const provider = page.getByRole("link", { name });
+    await provider.scrollIntoViewIfNeeded();
+    const icon = provider.locator("img");
+    await expect(icon).toBeVisible();
+    await expect
+      .poll(() =>
+        icon.evaluate(
+          (image) =>
+            image instanceof HTMLImageElement && image.naturalWidth > 0,
+        ),
+      )
+      .toBe(true);
+  }
   expect(
     await links.evaluateAll((nodes) =>
       nodes.every((node) => {
